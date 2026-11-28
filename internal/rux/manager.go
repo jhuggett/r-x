@@ -183,7 +183,7 @@ var str = func(desc string) map[string]any { return map[string]any{"type": "stri
 
 var managerTools = []mcpTool{
 	{"list_threads", "List the worker threads in this project: id, title, status, branch, model, when it last changed, and the start of its latest message.",
-		obj(map[string]any{"include_removed": map[string]any{"type": "boolean", "description": "also list threads whose guests were removed"}})},
+		obj(map[string]any{"include_removed": map[string]any{"type": "boolean", "description": "also list archived threads and threads whose guests were removed"}})},
 	{"start_thread", "Start a worker thread: a new sandboxed guest with the project's repo cloned, running Claude Code on the prompt. It works independently; you're told when it finishes a turn. Workers can push branches; only the user merges. Give it cpus and memory for heavy work (big builds, many tests); each guest takes them from its host.",
 		obj(map[string]any{"prompt": str("the task, written so a fresh agent with no other context can do it"), "title": str("a short title for the thread, shown to the user (a few words)"), "branch": str("branch to start from (default: the project's)"),
 			"model": str("model alias such as opus, sonnet, haiku, fable (default: the project's)"), "effort": str("low, medium, high, xhigh or max (default: the project's)"),
@@ -198,10 +198,10 @@ var managerTools = []mcpTool{
 	{"view_file", "View a file a worker shared (a screenshot, log, etc.). Images come back as images.",
 		obj(map[string]any{"thread_id": str("worker thread id"), "file": str("the shared file's name, as read_thread lists it")}, "thread_id", "file")},
 	{"interrupt_thread", "Stop a worker's current turn.", obj(map[string]any{"thread_id": str("worker thread id")}, "thread_id")},
-	{"remove_thread", "Remove a worker's guest (its files are deleted; the transcript stays). Do this once its work is pushed or no longer needed, since each guest uses memory.",
+	{"remove_thread", "Archive a worker thread and remove its guest (its files are deleted; the transcript stays, and the user can unarchive it in the app). Do this once its work is pushed or no longer needed, since each guest uses memory. Archived workers are left out of list_threads and thread_stats unless include_removed is set.",
 		obj(map[string]any{"thread_id": str("worker thread id")}, "thread_id")},
 	{"thread_stats", "Activity data for this project's worker threads, for answering \"how's it going\" and for charts (render them with rux ui: Timeline, Chart, Table, Stat): per thread its status, turns, cost, busy time, tool calls, when it was working (intervals), and tool calls per hour over the last 24 hours; plus project totals.",
-		obj(map[string]any{"include_removed": map[string]any{"type": "boolean", "description": "also include threads whose guests were removed"}, "hours": map[string]any{"type": "integer", "description": "how far back the hourly series goes (default 24, max 168)"}})},
+		obj(map[string]any{"include_removed": map[string]any{"type": "boolean", "description": "also include archived threads and threads whose guests were removed"}, "hours": map[string]any{"type": "integer", "description": "how far back the hourly series goes (default 24, max 168)"}})},
 	{"get_project", "The project's name, repo, defaults for new threads, and notes.", obj(map[string]any{})},
 	{"update_notes", "Replace the project's notes, which every new worker (and you) get in the system prompt. Use them as the project's memory: conventions, how to build and test, decisions. Keep them concise.",
 		obj(map[string]any{"notes": str("the full new notes")}, "notes")},
@@ -488,11 +488,18 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 		if err != nil {
 			return nil, err
 		}
-		if st := t.view().Status; st == "destroyed" || st == "destroying" {
-			return textContent("Already removed."), nil
+		// Archive it, as the app does: it leaves the project's lists and its guest is
+		// removed. The transcript stays, and the user can unarchive it.
+		v := t.view()
+		gone := v.Status == "destroyed" || v.Status == "destroying"
+		if v.Archived && gone {
+			return textContent("Already archived."), nil
 		}
-		s.destroyThread(t)
-		return textContent("Removing its guest."), nil
+		s.archiveThread(t)
+		if gone {
+			return textContent("Archived (its guest was already removed)."), nil
+		}
+		return textContent("Archived; removing its guest."), nil
 
 	case "thread_stats":
 		hours := a.Hours
@@ -544,7 +551,7 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			lines := make([][]byte, len(t.events))
 			copy(lines, t.events)
 			t.mu.Unlock()
-			if m.Status == "destroyed" && !a.IncludeRemoved {
+			if (m.Status == "destroyed" || m.Archived) && !a.IncludeRemoved {
 				continue
 			}
 			st := stat{ID: m.ID, Title: m.Title, Status: m.Status, Model: s.effectiveModel(m.Model), Branch: m.Branch,
