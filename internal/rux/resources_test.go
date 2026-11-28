@@ -469,3 +469,78 @@ func TestZonedResourcesPlacedRemotely(t *testing.T) {
 		t.Errorf("rox up on b: %s", args)
 	}
 }
+
+// A thread created by project id lands on an authority without the project: the project's repo,
+// branch, zone and size travel with it, and that authority adopts the repo's project, applying
+// its own zone for it once it has one.
+func TestProjectIDPlacedRemotely(t *testing.T) {
+	rix := &fakeRix{vals: map[string]string{"ANTHROPIC_API_KEY": "sk-ant-api03-FAKE"}}
+	homeDir(t)
+	a := newTestAuthority(t, "a", &hostVault{base: rix, local: newLocalVault()})
+	b := newTestAuthority(t, "b", rix)
+	a.s.caps.kinds = []string{"container:docker", "host"} // a can't run linux VMs
+	b.s.caps.kinds = []string{"linux", "host"}            // b can
+	log := fakeRoxOK(t, b.s)
+	t.Cleanup(func() { settle(t, b.s); settle(t, a.s) })
+	if err := a.s.node.Create(); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "a leads", 10*time.Second, func() bool { return a.s.node.IsLeader() })
+	waitUntil(t, "invite", 10*time.Second, func() bool { _, _, err := a.s.node.Invite(); return err == nil })
+	code, _, _ := a.s.node.Invite()
+	if err := b.s.node.Join(context.Background(), a.qURL, code); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "both authorities up with their capabilities", 15*time.Second, func() bool {
+		n := 0
+		for _, x := range a.pack(t).Authorities {
+			if x.Status == "up" && len(x.Host.Caps) > 0 && x.Host.Mem > 0 {
+				n++
+			}
+		}
+		return n == 2
+	})
+	repo, _ := normalizeRepo("acme/app")
+	a.s.mu.Lock()
+	p := a.s.ensureProjectLocked(repo)
+	p.Branch, p.Zone, p.CPUs, p.Memory = "dev", []string{"linux"}, 1, "512M"
+	pid := p.ID
+	a.s.mu.Unlock()
+	b.s.mu.Lock()
+	hasIt := b.s.projects[pid] != nil
+	b.s.mu.Unlock()
+	if hasIt {
+		t.Fatal("b has the project already")
+	}
+
+	st, out := a.createThread(t, `{"project":"`+pid+`","prompt":"x"}`)
+	if st != 201 || out["authority"] != "b" || out["project"] != pid || out["repo"] != repo || out["branch"] != "dev" ||
+		out["runtime"] != "linux" || out["cpus"] != float64(1) || out["memory"] != "512M" {
+		t.Fatalf("placed by project id: %d %v", st, out)
+	}
+	waitFor(t, "rox up on b", func() bool { return strings.Contains(readLog(log), "up linux") })
+	if args := readLog(log); !strings.Contains(args, "--cpus 1 --memory 512M ") || !strings.Contains(args, "dev") {
+		t.Errorf("rox up on b: %s", args)
+	}
+	b.s.mu.Lock()
+	bp := b.s.projects[pid]
+	if bp == nil || bp.Repo != repo {
+		t.Errorf("b's project: %+v", bp)
+	} else {
+		bp.Zone = []string{"container:docker"} // b's own zone for it, which shares nothing with a's
+	}
+	b.s.mu.Unlock()
+
+	// b's own zone applies too.
+	st, out = a.createThread(t, `{"project":"`+pid+`","prompt":"y"}`)
+	if msg, _ := out["error"].(string); st == 201 || !strings.Contains(msg, "share no guest type") {
+		t.Errorf("b's zone not applied: %d %v", st, out)
+	}
+	// A project neither has: 404, from a.
+	if st, out := a.createThread(t, `{"project":"nope","prompt":"z"}`); st != 404 {
+		t.Errorf("unknown project: %d %v", st, out)
+	}
+	if n := countCalls(log, "up"); n != 1 {
+		t.Errorf("rox up ran %d times on b, want 1", n)
+	}
+}

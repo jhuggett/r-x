@@ -132,6 +132,9 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 	// guest it allows (or the one asked for). The guest size travels too, with the project's
 	// defaults apart from the request's own, and the leader places it only on a host big enough.
 	pid := req.Project
+	if err := s.resolveProject(&req); err != nil {
+		return nil, err
+	}
 	if r, err := normalizeRepo(strings.TrimSpace(req.Repo)); pid == "" && err == nil {
 		pid = projectIDFor(r)
 	}
@@ -178,12 +181,47 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 		return s.viewOf(t), nil
 	}
 	req.Placement.Authority = p.Authority
+	// The project id is this authority's; the one that runs the thread may not have it, so it
+	// gets the repo resolveProject filled in instead, and adopts (or makes) the repo's project.
+	req.Project = ""
 	payload, _ := json.Marshal(req)
 	res, err := s.node.Execute(ctx, p, payload)
 	if err != nil {
 		return nil, placementError(err)
 	}
 	return json.RawMessage(res), nil
+}
+
+// resolveProject fills in what a request's project supplies (its repo and branch, model and
+// effort), as createThread would, so the request can run on an authority that doesn't have the
+// project. A project this authority doesn't have either is an error, unless the request is a
+// sub-agent of another authority's thread, which createThread makes the project for from its repo.
+func (s *server) resolveProject(req *createReq) error {
+	if req.Project == "" {
+		return nil
+	}
+	s.mu.Lock()
+	p := s.projects[req.Project]
+	var proj project
+	if p != nil {
+		proj = *p
+	}
+	s.mu.Unlock()
+	if p == nil {
+		if req.ParentAuthority == "" {
+			return &reqError{404, "no such project"}
+		}
+		return nil
+	}
+	req.Repo, req.Branch = strings.TrimSpace(req.Repo), strings.TrimSpace(req.Branch)
+	if req.Repo == "" {
+		req.Repo = proj.Repo
+	}
+	if req.Repo == proj.Repo {
+		req.Branch = cmp.Or(req.Branch, proj.Branch)
+	}
+	req.Model, req.Effort = cmp.Or(req.Model, proj.Model), cmp.Or(req.Effort, proj.Effort)
+	return nil
 }
 
 func placementError(err error) error {
