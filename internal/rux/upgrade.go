@@ -153,7 +153,7 @@ func (s *server) upgradeLegacy(t *thread, m threadMeta) {
 	// runnerCommand downloads the runner and execs it; run it detached instead
 	// of the old one. [r]ux keeps pkill from matching this shell itself.
 	script := `set -e; pkill -f '[r]ux-runner runner --server' || true; sleep 1; ` +
-		`set -a; . "$HOME/.rox/agents.env" 2>/dev/null || true; set +a; ` +
+		loadAgentEnv +
 		`mkdir -p "$HOME/.rux"; nohup bash -lc ` + shQuote(cmd) + ` >>"$HOME/.rux/runner.log" 2>&1 </dev/null &`
 	t.event(ruxEv("rux_setup", "text", "upgrading this guest's runner (claude resumes on the next message)"))
 	out, err := exec.Command(s.roxBin, "exec", m.Guest, "--", "sh", "-c", script).CombinedOutput()

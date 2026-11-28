@@ -107,7 +107,7 @@ func (s *server) provisionShared(t *thread, m threadMeta) {
 			m.Guest, agentName, outputLine(string(out), err), agent))
 		return
 	}
-	script := `set -a; . "$HOME/.rox/agents.env" 2>/dev/null || true; set +a; ` +
+	script := loadAgentEnv +
 		`mkdir -p "$HOME/.rux"; nohup bash -lc ` + shQuote(s.runnerCommand(&m, s.advertiseFor(record.Backend))) +
 		` >>"$HOME/.rux/runner-` + m.ID + `.log" 2>&1 </dev/null &`
 	t.event(ruxEv("rux_setup", "text", "starting the runner in "+m.Guest))

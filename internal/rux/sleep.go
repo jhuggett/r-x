@@ -163,7 +163,7 @@ func (s *server) wakeThread(t *thread, m threadMeta) {
 	}
 	// The runner died with the guest. It takes a lock on its state, so a second copy, such
 	// as one the guest's Rex restores, exits at once.
-	script := `set -a; . "$HOME/.rox/agents.env" 2>/dev/null || true; set +a; ` +
+	script := loadAgentEnv +
 		`mkdir -p "$HOME/.rux"; nohup bash -lc ` + shQuote(s.runnerCommand(&m, s.advertiseFor(m.Runtime))) +
 		` >>"$HOME/.rux/runner.log" 2>&1 </dev/null &`
 	if out, err := exec.Command(s.roxBin, "exec", m.Guest, "--", "sh", "-c", script).CombinedOutput(); err != nil {
@@ -224,3 +224,10 @@ func (s *server) handleWake(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSONResp(w, 202, map[string]bool{"ok": true})
 }
+
+// loadAgentEnv is the start of every script that relaunches a runner through `sh -c`.
+// It exports the guest's ~/.rox/agents.env when there is one. `. file 2>/dev/null || true`
+// isn't enough: the guests' sh is dash, where `.` is a special builtin, so a missing file
+// exits a non-interactive shell with status 2 before `|| true` runs. Test the file first;
+// an `if` with a false condition returns 0, so it is also safe under `set -e`.
+const loadAgentEnv = `set -a; if [ -r "$HOME/.rox/agents.env" ]; then . "$HOME/.rox/agents.env"; fi; set +a; `
