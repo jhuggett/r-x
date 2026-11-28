@@ -26,6 +26,8 @@ type project struct {
 	Authority string `json:"authority,omitempty"`
 	Model     string `json:"model,omitempty"`
 	Effort    string `json:"effort,omitempty"`
+	CPUs      int    `json:"cpus,omitempty"`   // default rox up --cpus for new threads' guests; 0: rox's
+	Memory    string `json:"memory,omitempty"` // default rox up --memory, such as 8G; "": the authority's
 	Notes     string `json:"notes,omitempty"`
 	Archived  bool   `json:"archived,omitempty"`
 	// Host tools turned on for the project, the ones that run without asking,
@@ -263,6 +265,8 @@ func (s *server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name, Branch, Model, Effort, Notes *string
+		CPUs                               *int `json:"cpus"`
+		Memory                             *string
 		Tools                              *[]string
 		ToolsAllowed                       *[]string                    `json:"tools_allowed"`
 		ToolSettings                       map[string]map[string]string `json:"tool_settings"`
@@ -295,6 +299,21 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		var err error
 		if next.Model, next.Effort, err = validSettings(m, e); err != nil {
+			s.mu.Unlock()
+			httpErr(w, 400, err.Error())
+			return
+		}
+	}
+	if req.CPUs != nil || req.Memory != nil {
+		c, m := next.CPUs, next.Memory
+		if req.CPUs != nil {
+			c = *req.CPUs
+		}
+		if req.Memory != nil {
+			m = *req.Memory
+		}
+		var err error
+		if next.CPUs, next.Memory, err = validResources(c, m); err != nil {
 			s.mu.Unlock()
 			httpErr(w, 400, err.Error())
 			return

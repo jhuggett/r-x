@@ -149,6 +149,33 @@ instead (unsandboxed, in `~/.rux/threads/ID/work`). `authority` pins to an autho
 in a quorum only its own name is accepted. `vault` (`local` or `leader`) picks where the thread's model
 keys come from.
 
+### Guest size
+
+`POST /api/threads` and the `start_thread` tool take the guest's size:
+
+```json
+{"prompt": "...", "cpus": 4, "memory": "8G"}
+```
+
+`cpus` is a positive whole number and `memory` a size such as `8G` or `512M` (a number and `K`, `M`, `G`
+or `T`, as `rox up --memory` takes it). They go to `rox up` as `--cpus` and `--memory`, only when set.
+Unset, a thread gets what it got before: `--memory` from `rux serve --memory` (4G) for a container, and
+rox's own defaults (and the repo's `.rox.json`) otherwise. A [project](projects-and-managers.md) can set
+defaults for both, used where a thread leaves them unset.
+
+The size is saved with the thread (`cpus` and `memory` in `/api/threads`, the thread's `ThreadSummary` in
+the pack, and `list_threads` and `read_thread` for managers). A size doesn't apply to an existing
+`guest`, an unsandboxed `placement.local` thread, or a `railway` guest (Railway sizes sandboxes by plan),
+so asking for one there is a 400; a project's defaults are simply not used for them. A request for more
+CPUs or memory than the authority's host has is refused with a 400 that says what the host has (`fly`
+guests, which run elsewhere, aren't checked).
+
+In a pack the size travels with the request, with the project's defaults filled in, since the authority it
+lands on may not have the project. The leader only places it on an authority whose host has at least that
+many CPUs and that much memory (hosts that don't report their size count as big enough), and answers 400,
+`no authority in the pack has the CPUs and memory asked for`, if none does or if the pinned one is too
+small.
+
 ## Run it
 
 ```sh

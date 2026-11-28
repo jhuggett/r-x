@@ -52,6 +52,7 @@ prints the log, `wait` and `stop` work as usual, and `send` and `focus` need a p
 | `--guest NAME` | | work in an existing guest, in its own checkout; `stop` leaves the guest running |
 | `--host` | this machine | a Rex host to run the guest on (see [remote hosts](remote-hosts.md)) |
 | `--memory` | 4G for containers | guest memory, such as `8G` |
+| `--cpus` | rox's | guest CPUs, a positive whole number |
 | `--model` | the CLI's | the CLI's model |
 | `--permission-mode` | skipped | `claude --permission-mode`, instead of skipping permission prompts |
 | `--beside` | `$REX_BLOCK` | the pane to open beside |

@@ -92,6 +92,9 @@ type ThreadSummary struct {
 	Cost            float64 `json:"cost"`
 	Updated         string  `json:"updated"`        // RFC 3339
 	Kind            string  `json:"kind,omitempty"` // "manager" for a project's manager, else ""
+	// CPUs and Memory are the guest's size when the thread asked for one (rox up --cpus, --memory).
+	CPUs   int    `json:"cpus,omitempty"`
+	Memory string `json:"memory,omitempty"`
 }
 
 // Event types carried by PackEvent.

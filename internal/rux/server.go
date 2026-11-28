@@ -106,6 +106,8 @@ type threadMeta struct {
 	Token           string    `json:"token,omitempty"`
 	Vault           string    `json:"vault,omitempty"`  // which vault source serves this thread's model keys: "local" or "leader"
 	Engine          string    `json:"engine,omitempty"` // "" or claude-code: claude -p; "harness": rux's own agent loop (anthropic/… or openai/… models) via the model proxy
+	CPUs            int       `json:"cpus,omitempty"`   // the guest's rox up --cpus; 0: the default
+	Memory          string    `json:"memory,omitempty"` // the guest's rox up --memory; "": the default
 }
 
 type storedEvent struct {
@@ -592,6 +594,10 @@ type createReq struct {
 	Vault                                        string            `json:"vault"`    // "local" or "leader"; default: authority.json, else local
 	Engine                                       string            `json:"engine"`   // "claude-code" (default) or "harness", which takes a provider/model such as anthropic/claude-sonnet-5-5
 	Provider                                     string            `json:"provider"` // optional: claude-code, codex, anthropic or openai; sets engine and model prefix
+
+	// The new guest's size, rox up --cpus and --memory (such as 8G); unset: the defaults (see resources.go).
+	CPUs   int    `json:"cpus,omitempty"`
+	Memory string `json:"memory,omitempty"`
 }
 
 type reqError struct {
@@ -709,6 +715,9 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	if err != nil {
 		return nil, &reqError{400, err.Error()}
 	}
+	if err := checkResources(&req); err != nil {
+		return nil, err
+	}
 	if local && proj.Dir != "" {
 		return nil, &reqError{400, "project " + proj.ID + " is a local directory, which threads get a copy of in a guest; it can't run unsandboxed on the host"}
 	}
@@ -724,6 +733,10 @@ func (s *server) createThread(req createReq) (*thread, error) {
 		req.Project, proj = p.ID, *p
 	}
 	s.mu.Unlock()
+	projectResources(&req, &proj)
+	if err := s.checkFits(req.Runtime, req.CPUs, req.Memory); err != nil {
+		return nil, err
+	}
 	now := time.Now()
 	title := req.Prompt
 	if i := strings.IndexByte(title, '\n'); i >= 0 {
@@ -744,6 +757,7 @@ func (s *server) createThread(req createReq) (*thread, error) {
 		Repo: req.Repo, Branch: req.Branch, Prompt: req.Prompt, Model: req.Model, Effort: req.Effort,
 		Status: "provisioning", Backend: s.backend, Created: now, Updated: now, Token: randHex(24),
 		Runtime: req.Runtime, Guest: req.Guest, SharedGuest: req.Guest != "", Vault: vault, Engine: engine, LocalDir: proj.Dir,
+		CPUs: req.CPUs, Memory: req.Memory,
 	}
 	if local {
 		meta.Backend = "local"
@@ -1329,9 +1343,7 @@ func (s *server) provisionRox(t *thread) {
 		// (Fly, Railway) need the tailnet.
 		args = append(args, "--no-tailscale")
 	}
-	if runtime == "container" {
-		args = append(args, "--memory", s.memory)
-	}
+	args = append(args, roxResourceArgs(runtime, m.CPUs, m.Memory, s.memory)...)
 	args = append(args, "--", "bash", "-lc", s.runnerCommand(&m, s.advertiseFor(runtime)))
 	err := s.runLoggedIn(t, dir, s.roxBin, args, func(line string) {
 		if name := guestNameRe.FindString(line); name != "" {

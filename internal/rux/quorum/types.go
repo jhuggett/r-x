@@ -23,6 +23,7 @@ var (
 	ErrStaleTerm        = errors.New("placement is from an older leader term")
 	ErrNoCapacity       = errors.New("no authority in the pack has a free guest slot")
 	ErrUnknownAuthority = errors.New("no such authority in the pack")
+	ErrTooSmall         = errors.New("no authority in the pack has the CPUs and memory asked for")
 	ErrVaultUnreachable = errors.New("vault unreachable")
 	ErrVaultDenied      = errors.New("the vault host's policy doesn't allow this secret")
 	ErrSecretMissing    = errors.New("the vault host doesn't have this secret")
@@ -99,6 +100,8 @@ type PackSource interface {
 type PlaceRequest struct {
 	Requester string `json:"requester"`
 	Pinned    string `json:"pinned,omitempty"` // "placement": {"authority": NAME}
+	CPUs      int    `json:"cpus,omitempty"`   // the guest's CPUs: only hosts with at least this many
+	Mem       uint64 `json:"mem,omitempty"`    // the guest's memory in bytes: only hosts with at least this much
 }
 
 // Placement is a decision, to be executed by Authority. Executors reject a Term older than

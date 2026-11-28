@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"time"
@@ -23,19 +24,39 @@ func (c candidate) free() int {
 	return c.Host.GuestsMax - c.Host.GuestsUsed
 }
 
-// schedule picks the authority: pinned wins; otherwise the most free guest slots, then the
-// lowest load, then the requester (locality), then the name.
+// fits reports whether the host has the CPUs and memory a request asks for. A host that
+// doesn't report them is taken to fit.
+func (c candidate) fits(req PlaceRequest) bool {
+	return (req.CPUs <= 0 || c.Host.CPUs <= 0 || c.Host.CPUs >= req.CPUs) &&
+		(req.Mem == 0 || c.Host.Mem == 0 || c.Host.Mem >= req.Mem)
+}
+
+// schedule picks the authority: pinned wins, if it's big enough for the request; otherwise
+// among the hosts big enough, the most free guest slots, then the lowest load, then the
+// requester (locality), then the name.
 func schedule(cands []candidate, req PlaceRequest) (candidate, error) {
 	if req.Pinned != "" {
 		for _, c := range cands {
 			if c.Name == req.Pinned {
+				if !c.fits(req) {
+					return candidate{}, fmt.Errorf("%w: %s has %d CPUs and %.1fG of memory", ErrTooSmall, c.Name, c.Host.CPUs, float64(c.Host.Mem)/(1<<30))
+				}
 				return c, nil
 			}
 		}
 		return candidate{}, ErrUnknownAuthority
 	}
-	var ok []candidate
+	var big []candidate
 	for _, c := range cands {
+		if c.fits(req) {
+			big = append(big, c)
+		}
+	}
+	if len(big) == 0 && len(cands) > 0 {
+		return candidate{}, ErrTooSmall
+	}
+	var ok []candidate
+	for _, c := range big {
 		if c.Host.GuestsMax <= 0 || c.free() > 0 {
 			ok = append(ok, c)
 		}
@@ -133,7 +154,7 @@ func (n *Node) Place(ctx context.Context, req PlaceRequest) (Placement, error) {
 }
 
 func retryable(err error) bool {
-	if errors.Is(err, ErrNoCapacity) || errors.Is(err, ErrUnknownAuthority) || errors.Is(err, ErrNotInPack) {
+	if errors.Is(err, ErrNoCapacity) || errors.Is(err, ErrTooSmall) || errors.Is(err, ErrUnknownAuthority) || errors.Is(err, ErrNotInPack) {
 		return false
 	}
 	return true // no leader, leader changed, network errors, errNotReady

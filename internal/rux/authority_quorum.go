@@ -126,7 +126,19 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 		}
 		return s.viewOf(t), nil
 	}
-	p, err := s.node.Place(ctx, quorum.PlaceRequest{Pinned: req.Placement.Authority})
+	// The guest size travels in the payload (with the project's defaults, which the other
+	// authority may not have), and the leader places it only where it fits.
+	if err := checkResources(&req); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	projectResources(&req, s.projects[req.Project])
+	s.mu.Unlock()
+	place := quorum.PlaceRequest{Pinned: req.Placement.Authority}
+	if !remoteRuntime(req.Runtime) { // a Fly guest doesn't run on the authority's host
+		place.CPUs, place.Mem = req.CPUs, memoryBytes(req.Memory)
+	}
+	p, err := s.node.Place(ctx, place)
 	if err != nil {
 		return nil, placementError(err)
 	}
@@ -157,6 +169,8 @@ func placementError(err error) error {
 		code = 404
 	case errors.Is(err, quorum.ErrStaleTerm):
 		code = 409
+	case errors.Is(err, quorum.ErrTooSmall):
+		code = 400
 	case errors.Is(err, quorum.ErrNoCapacity), errors.Is(err, quorum.ErrNoLeader):
 		code = 503
 	}
