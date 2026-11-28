@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"time"
@@ -24,15 +25,31 @@ func (c candidate) free() int {
 }
 
 // schedule picks the authority: pinned wins; otherwise the most free guest slots, then the
-// lowest load, then the requester (locality), then the name.
+// lowest load, then the requester (locality), then the name. A request with an OS only
+// considers authorities on it.
 func schedule(cands []candidate, req PlaceRequest) (candidate, error) {
 	if req.Pinned != "" {
 		for _, c := range cands {
 			if c.Name == req.Pinned {
+				if req.OS != "" && c.Host.OS != req.OS {
+					return candidate{}, fmt.Errorf("%w: %s runs %s, and they need %s", ErrWrongOS, c.Name, c.Host.OS, req.OS)
+				}
 				return c, nil
 			}
 		}
 		return candidate{}, ErrUnknownAuthority
+	}
+	if req.OS != "" {
+		var on []candidate
+		for _, c := range cands {
+			if c.Host.OS == req.OS {
+				on = append(on, c)
+			}
+		}
+		if len(on) == 0 {
+			return candidate{}, fmt.Errorf("%w: they need %s", ErrWrongOS, req.OS)
+		}
+		cands = on
 	}
 	var ok []candidate
 	for _, c := range cands {
@@ -133,7 +150,7 @@ func (n *Node) Place(ctx context.Context, req PlaceRequest) (Placement, error) {
 }
 
 func retryable(err error) bool {
-	if errors.Is(err, ErrNoCapacity) || errors.Is(err, ErrUnknownAuthority) || errors.Is(err, ErrNotInPack) {
+	if errors.Is(err, ErrNoCapacity) || errors.Is(err, ErrWrongOS) || errors.Is(err, ErrUnknownAuthority) || errors.Is(err, ErrNotInPack) {
 		return false
 	}
 	return true // no leader, leader changed, network errors, errNotReady

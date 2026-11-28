@@ -78,6 +78,8 @@ func Main(version string, args []string) int {
 		runSandbox(os.Args[2:])
 	case "theme":
 		runTheme(os.Args[2:])
+	case "project", "projects":
+		runProject(os.Args[2:])
 	case "agent":
 		if hasFlag(os.Args[2:], "--headless") {
 			runHeadless(without(os.Args[2:], "--headless")) // the harness without a UI, in stream-json
@@ -172,6 +174,7 @@ func help(w io.Writer) {
 			{"rux quorum create|invite|join HOST CODE|leave|status|promote HOST|policy", "join authorities into a pack (see docs/rux/quorum.md)"},
 			{"rux authority start|stop|status|logs", "the daemon: web app, threads in rox guests, model proxy (rux serve is a hidden alias of start --foreground)"},
 			{"rux authority rename|mascot", "name your authority; draw a custom mascot from a description (--reset: back to the T-rex)"},
+			{"rux project ls|zone [PROJECT] [TYPE...|--clear]", "list projects; limit which guest types (macos, linux, container:docker, fly…) a project's threads run on"},
 			{"rux theme [use PRESET|set TOKEN=#hex...|reset]", "show or change how every rux screen looks (web app and TUIs); works from a thread too"},
 		}},
 		{"Tools for agents", []cmd{

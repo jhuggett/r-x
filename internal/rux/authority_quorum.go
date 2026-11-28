@@ -126,7 +126,24 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 		}
 		return s.viewOf(t), nil
 	}
-	p, err := s.node.Place(ctx, quorum.PlaceRequest{Pinned: req.Placement.Authority})
+	// A zoned project's zone travels with the request, since the authority that runs it may not
+	// have the project; one that only allows Mac guests only goes to a Mac.
+	pid := req.Project
+	if r, err := normalizeRepo(strings.TrimSpace(req.Repo)); pid == "" && err == nil {
+		pid = projectIDFor(r)
+	}
+	zone, ok := intersectZones(s.projectZone(pid), req.Zone)
+	if !ok {
+		return nil, &reqError{400, fmt.Sprintf("project %s's zone (%s) shares no guest type with the request's (%s)",
+			pid, strings.Join(s.projectZone(pid), ", "), strings.Join(req.Zone, ", "))}
+	}
+	if req.Guest == "" {
+		if _, _, err := zoneRuntime(zone, req.Runtime, pid); err != nil {
+			return nil, err // fail before placing, with the zone in the message
+		}
+	}
+	req.Zone = zone
+	p, err := s.node.Place(ctx, quorum.PlaceRequest{Pinned: req.Placement.Authority, OS: zoneHostOS(zone)})
 	if err != nil {
 		return nil, placementError(err)
 	}
@@ -155,7 +172,7 @@ func placementError(err error) error {
 	switch {
 	case errors.Is(err, quorum.ErrUnknownAuthority):
 		code = 404
-	case errors.Is(err, quorum.ErrStaleTerm):
+	case errors.Is(err, quorum.ErrStaleTerm), errors.Is(err, quorum.ErrWrongOS):
 		code = 409
 	case errors.Is(err, quorum.ErrNoCapacity), errors.Is(err, quorum.ErrNoLeader):
 		code = 503

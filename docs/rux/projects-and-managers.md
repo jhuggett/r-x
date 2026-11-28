@@ -10,7 +10,8 @@ In [`rux serve`](serve.md), threads are grouped into projects, and each project 
 ## Projects and managers
 
 Threads are grouped into projects, one per repo; blank threads go in `scratch`. A project has defaults
-for new threads (branch, model, effort) and notes that every thread in it gets in its system prompt.
+for new threads (branch, model, effort) and notes that every thread in it gets in its system prompt. It can
+also be [zoned](#zoning-a-project) to the kinds of guest its threads may run on.
 
 The project page is a conversation with the project's **manager**: a long-lived thread, started by
 your first message, with the repo checked out. It runs worker threads through an MCP server that
@@ -54,5 +55,50 @@ Adding a local directory, and the directory browser behind the picker (`GET /api
 from the machine itself: over the authority's unix socket or from loopback. A request that came through
 `tailscale serve` (or any proxy that sets `Tailscale-User-Login`, `X-Forwarded-For` or `Forwarded`), or from
 another host, gets 403. The web app on your phone can add GitHub projects but not directories.
+
+### Zoning a project
+
+A project's **zone** limits the kinds of guest its threads run on. Unzoned (the default), anything goes,
+as before. Each entry names a rox runtime and, for containers, the engine:
+
+| Zone value | Guest |
+| --- | --- |
+| `container` | a container on any engine |
+| `container:apple`, `container:docker`, `container:podman` | a container on that engine (rox's engine `container` is Apple's) |
+| `linux`, `macos` | a Tart VM (Mac authorities only) |
+| `fly`, `railway` | a cloud guest, over Tailscale |
+
+Set it from the authority's machine, or in the app's project settings (the **zone** checkboxes):
+
+```sh
+rux project ls                                   # projects and their zones
+rux project zone acme-web                        # show one
+rux project zone acme-web container:docker fly   # zone it (replaces the zone)
+rux project zone acme-web --clear                # unzone it
+rux project zone container:podman                # this checkout's project (from its origin remote)
+```
+
+It's stored in the project's file as `"zone": [...]` and served on `GET /api/projects` and
+`GET /api/projects/{id}`; `PATCH /api/projects/{id} {"zone": [...]}` sets it (`[]` clears it). Unknown
+values are refused with the list of valid ones. Agents in threads can't change it: `rux project` refuses to
+run in a thread, and the guest settings API doesn't expose it.
+
+A zone is enforced wherever a guest is chosen for the project's threads (workers, the manager, and
+sub-agents from `start_thread`):
+
+- A thread that names a `runtime` outside the zone fails with a 400 that names the zone. `runtime` also
+  takes `container:ENGINE`, which runs `rox up container --engine ENGINE`.
+- A thread that doesn't name one gets a container if the zone allows one (on this host's default engine if
+  it can, so Docker or Podman zones get `--engine`), and otherwise the zone's first type, in the order
+  `container:*`, `linux`, `macos`, `fly`, `railway`. Asking for `container` in a Podman-only zone gets Podman.
+- An existing guest (`guest`) is checked with `rox inspect`; one of another kind is refused.
+- Unsandboxed `placement.local` threads are refused: they run in no guest at all.
+- In a pack, the zone travels with the placed request, and the authority that runs it applies its own
+  project's zone too (the thread gets what both allow). A zone of only Mac kinds (`macos`, `linux`,
+  `container:apple`) is placed only on macOS authorities; a pin to another OS is refused.
+
+Threads already running keep their guests when the zone changes. A local-directory project's zone must keep
+a local runtime.
+
 
 Managers also have a `thread_stats` tool, and answer "how's it going?" with a [dashboard](rich-ui.md). Project settings is also where you turn [actions](actions.md) on.

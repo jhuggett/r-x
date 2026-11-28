@@ -28,6 +28,8 @@ type project struct {
 	Effort    string `json:"effort,omitempty"`
 	Notes     string `json:"notes,omitempty"`
 	Archived  bool   `json:"archived,omitempty"`
+	// Zone limits the kinds of guest its threads run on (see zone.go); empty allows all.
+	Zone []string `json:"zone,omitempty"`
 	// Host tools turned on for the project, the ones that run without asking,
 	// and per-tool settings.
 	Tools        []string                     `json:"tools,omitempty"`
@@ -257,7 +259,7 @@ func (s *server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 	writeJSONResp(w, 200, p)
 }
 
-// handleProjectUpdate changes a project's name, thread defaults or notes.
+// handleProjectUpdate changes a project's name, thread defaults, notes or zone.
 // Notes go to the project's connected threads; claude picks them up the next
 // time it starts.
 func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
@@ -266,6 +268,7 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		Tools                              *[]string
 		ToolsAllowed                       *[]string                    `json:"tools_allowed"`
 		ToolSettings                       map[string]map[string]string `json:"tool_settings"`
+		Zone                               *[]string                    `json:"zone"` // [] clears it
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpErr(w, 400, "bad JSON")
@@ -316,6 +319,15 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.ToolSettings != nil {
 		next.ToolSettings = req.ToolSettings
+	}
+	if req.Zone != nil {
+		zone, err := projectZoneFor(&next, *req.Zone)
+		if err != nil {
+			s.mu.Unlock()
+			httpErr(w, 400, err.Error())
+			return
+		}
+		next.Zone = zone
 	}
 	if strings.HasPrefix(next.Branch, "-") || strings.ContainsAny(next.Branch, " \t\n~^:?*[\\") {
 		s.mu.Unlock()

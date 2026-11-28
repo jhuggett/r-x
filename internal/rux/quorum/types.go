@@ -22,6 +22,7 @@ var (
 	ErrNotLeader        = errors.New("this authority isn't the pack leader")
 	ErrStaleTerm        = errors.New("placement is from an older leader term")
 	ErrNoCapacity       = errors.New("no authority in the pack has a free guest slot")
+	ErrWrongOS          = errors.New("no authority in the pack runs the guest types this project is zoned to")
 	ErrUnknownAuthority = errors.New("no such authority in the pack")
 	ErrVaultUnreachable = errors.New("vault unreachable")
 	ErrVaultDenied      = errors.New("the vault host's policy doesn't allow this secret")
@@ -99,6 +100,7 @@ type PackSource interface {
 type PlaceRequest struct {
 	Requester string `json:"requester"`
 	Pinned    string `json:"pinned,omitempty"` // "placement": {"authority": NAME}
+	OS        string `json:"os,omitempty"`     // only authorities on this OS (GOOS), for a project zoned to Mac guests
 }
 
 // Placement is a decision, to be executed by Authority. Executors reject a Term older than

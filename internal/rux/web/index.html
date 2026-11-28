@@ -221,6 +221,10 @@ select.sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 .tool-item .tw { color: var(--err); font-size: 12px; }
 .tool-item label.ck { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); white-space: nowrap; flex: none; }
 .tool-item label.ck input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
+.zone-set { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.zone-set label.ck { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--panel); white-space: nowrap; }
+.zone-set label.ck input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
+.zone-set label.ck.on { border-color: var(--accent); }
 .rlist-wrap { margin-top: 6px; }
 
 /* WORK: new thread */
@@ -1476,12 +1480,33 @@ function showProjectSettings(pid) {
         ...sets);
     }));
   }
+  // The zone: which kinds of guest the project's threads may run on. None checked: any.
+  const zoneKinds = [["container:apple", "Apple container"], ["container:docker", "Docker"], ["container:podman", "Podman"], ["linux", "Linux VM"], ["macos", "macOS VM"], ["fly", "Fly.io"], ["railway", "Railway"]];
+  const zoneBoxes = zoneKinds.map(([k, label]) => {
+    const cb = h("input", { type: "checkbox", value: k });
+    const lab = h("label", { class: "ck", title: k }, cb, label);
+    cb.addEventListener("change", () => { lab.classList.toggle("on", cb.checked); zoneNote(); });
+    return { k, cb, lab };
+  });
+  const zoneHint = h("div", { class: "pnote" });
+  const zoneNote = () => {
+    const on = zoneBoxes.filter(b => b.cb.checked).map(b => b.k);
+    zoneHint.textContent = on.length ? `threads run only on ${on.join(", ")}; a thread that doesn't pick one gets a container if one is allowed, else the first` : "unzoned: threads may run on any guest type (a container unless they pick one)";
+  };
+  const setZone = (zone) => {
+    const z = new Set(zone || []);
+    for (const b of zoneBoxes) { b.cb.checked = z.has(b.k) || (z.has("container") && b.k.startsWith("container:")); b.lab.classList.toggle("on", b.cb.checked); }
+    zoneNote();
+  };
   const form = h("form", { class: "new" },
     repoLine,
     h("h2", {}, "defaults for new threads"),
     h("div", { class: "fields three" },
       h("div", {}, h("div", { class: "field" }, h("label", {}, "branch"), dBranch)),
       h("div", { style: "grid-column: span 2" }, h("div", { class: "field mpick" }, h("label", {}, "model"), ...dPick.els))),
+    h("h2", { style: "margin-top:28px" }, "zone"),
+    h("div", { class: "zone-set" }, ...zoneBoxes.map(b => b.lab)),
+    zoneHint,
     h("h2", { style: "margin-top:28px" }, "notes"),
     notes,
     h("h2", { style: "margin-top:28px" }, "actions"),
@@ -1496,7 +1521,7 @@ function showProjectSettings(pid) {
     e.preventDefault();
     save.disabled = true;
     try {
-      await api("PATCH", `/api/projects/${encodeURIComponent(pid)}`, { branch: dBranch.value, model: dPick.get().model, effort: dPick.get().effort, notes: notes.value,
+      await api("PATCH", `/api/projects/${encodeURIComponent(pid)}`, { branch: dBranch.value, model: dPick.get().model, effort: dPick.get().effort, notes: notes.value, zone: zoneBoxes.filter(b => b.cb.checked).map(b => b.k),
         ...(toolState ? { tools: [...toolState.on], tools_allowed: [...toolState.allowed], tool_settings: toolState.settings } : {}) });
       saved.textContent = "saved"; setTimeout(() => saved.textContent = "", 2000);
       loadList();
@@ -1512,6 +1537,7 @@ function showProjectSettings(pid) {
       dBranch.value = p.branch || "";
       dPick.set(p.model || "", p.effort || "");
       notes.value = p.notes || ""; autogrow(notes);
+      setZone(p.zone);
       api("GET", "/api/tools").then(list => drawTools(list, p)).catch(err => toolsBox.replaceChildren(h("div", { class: "pnote" }, err.message)));
     } catch (err) { col.replaceChildren(h("div", { class: "empty" }, err.message)); }
   });

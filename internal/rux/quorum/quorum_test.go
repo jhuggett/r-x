@@ -350,6 +350,29 @@ func TestScheduler(t *testing.T) {
 	}
 }
 
+// A project zoned to Mac guests only goes to Macs: the most free of them, never a fuller Linux host.
+func TestSchedulerOS(t *testing.T) {
+	c := func(name, os string, used int) candidate {
+		return candidate{Name: name, Host: HostInfo{OS: os, GuestsUsed: used, GuestsMax: 4}}
+	}
+	cands := []candidate{c("linux", "linux", 0), c("mac1", "darwin", 3), c("mac2", "darwin", 1)}
+	if got, err := schedule(cands, PlaceRequest{OS: "darwin"}); err != nil || got.Name != "mac2" {
+		t.Errorf("darwin: %v %v", got.Name, err)
+	}
+	if got, _ := schedule(cands, PlaceRequest{}); got.Name != "linux" {
+		t.Errorf("any OS: %v", got.Name)
+	}
+	if _, err := schedule(cands, PlaceRequest{OS: "darwin", Pinned: "linux"}); !errors.Is(err, ErrWrongOS) {
+		t.Errorf("pinned to the wrong OS: %v", err)
+	}
+	if _, err := schedule(cands[:1], PlaceRequest{OS: "darwin"}); !errors.Is(err, ErrWrongOS) || errorCode(err) != "wrong_os" {
+		t.Errorf("no Mac: %v", err)
+	}
+	if _, err := schedule([]candidate{c("mac", "darwin", 4), c("linux", "linux", 0)}, PlaceRequest{OS: "darwin"}); !errors.Is(err, ErrNoCapacity) {
+		t.Errorf("full Mac: %v", err)
+	}
+}
+
 func TestPlacementUsesReports(t *testing.T) {
 	nodes := createPack(t, "a", "b")
 	a, b := nodes[0], nodes[1]

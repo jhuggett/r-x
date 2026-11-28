@@ -147,7 +147,8 @@ project's threads do.
 By default a thread runs in its own rox guest. `"local": true` runs its runner as a process on the host
 instead (unsandboxed, in `~/.rux/threads/ID/work`). `authority` pins to an authority; until the host is
 in a quorum only its own name is accepted. `vault` (`local` or `leader`) picks where the thread's model
-keys come from.
+keys come from. `runtime` (`container`, `container:apple|docker|podman`, `linux`, `macos`, `fly` or `railway`)
+picks the guest type, within the project's [zone](projects-and-managers.md#zoning-a-project).
 
 ## Run it
 
