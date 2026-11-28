@@ -273,6 +273,10 @@ select.sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 .where .ddl { height: 28px; font-size: 12px; }
 .where .ddl select.sel { font-size: 12px; color: var(--muted); }
 .where .runsin { padding: 0 6px; }
+.where .size { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; font-size: 12px; color: var(--muted); }
+.where .size input { width: 7ch; min-width: 0; appearance: textfield; font-size: 12px; color: var(--select); border-bottom: 1px solid var(--line3); padding: 0 2px; }
+.where .size input::-webkit-inner-spin-button, .where .size input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.where .size input:focus-visible { outline: 0; border-bottom-color: var(--accent); }
 .repos-h { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
 .search { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
 .search:focus-within { border-color: var(--accent); }
@@ -1110,7 +1114,7 @@ function showPack() {
     if (packSel.kind === "thread" && cur) {
       const subs = cur.subagents || [];
       return [head(packDot(cur.status), cur.title || cur.id),
-        dl(["status", cur.status], ["authority", cur.authority], ["guest", cur.guest || (cur.placement?.local ? "local, no guest" : "-")], ["kind", cur.parent ? "worker" : "by hand"], ["spend", money(cur.cost)], ["updated", cur.updated ? ago(cur.updated) + " ago" : "-"], ["project", projName(cur.project)]),
+        dl(["status", cur.status], ["authority", cur.authority], ["guest", cur.guest || (cur.placement?.local ? "local, no guest" : "-")], ["kind", cur.parent ? "worker" : "by hand"], (cur.cpus || cur.memory) && ["size", guestSize(cur)], ["spend", money(cur.cost)], ["updated", cur.updated ? ago(cur.updated) + " ago" : "-"], ["project", projName(cur.project)]),
         cur.zone_flag ? h("div", { class: "zflag" }, "⚠ " + cur.zone_flag) : null,
         subs.length ? h("div", {}, h("h2", { class: "lbl", style: "margin-bottom:8px" }, plural(subs.length, "sub-agent")),
           h("ul", {}, ...subs.map(s => h("li", {}, h("a", { href: "#/t/" + encodeURIComponent(cur.id) + "/s/" + encodeURIComponent(s.id) },
@@ -1157,6 +1161,9 @@ async function loadModels() {
 const shortModel = (m) => (m || "").replace(/^claude-/, "").replace(/-(\d+)-(\d+)(-\d{8})?$/, " $1.$2");
 // providerOf says which provider type a thread or project model belongs to.
 const providerOf = (model, engine) => { const m = model || ""; return engine === "harness" || /^(anthropic|openai)\//.test(m) ? m.split("/")[0] || "anthropic" : m === "codex" || m.startsWith("codex/") ? "codex" : "claude-code"; };
+// guestSize describes a thread's (or project's) guest size, such as "4 CPUs · 8G".
+const guestSize = (m) => [m.cpus ? plural(m.cpus, "CPU") : "", m.memory || ""].filter(Boolean).join(" · ");
+
 // modelPicker is the three-step choice: provider type, then one of its models, then the effort (only when
 // the model takes one). allow limits the providers; lock fixes the provider (a thread keeps its agent).
 // Models of the API providers are fetched when you first pick them. get() gives { provider, engine, model, effort }:
@@ -1282,6 +1289,12 @@ function showNew(pid) {
   const authDdl = h("label", { class: "ddl", hidden: true }, authSel);
   api("GET", "/api/pack").then(pk => { const as = (pk.authorities || []).filter(a => a.status !== "down"); if (as.length > 1) { authSel.append(...as.map(a => h("option", { value: a.name }, a.name + (a.name === pk.leader ? " · leader" : "")))); authDdl.hidden = false; } }).catch(() => {});
   const mp = modelPicker({ provider: saved.provider, model: saved.model, effort: saved.effort });
+  // The guest's size: empty uses the project's defaults, else rox's (4G for a container).
+  const sizeIn = (label, ph, attrs) => h("input", { "aria-label": label, placeholder: ph, autocapitalize: "off", autocorrect: "off", spellcheck: "false", ...attrs });
+  const cpusIn = sizeIn("CPUs", proj?.cpus ? String(proj.cpus) : "auto", { type: "number", min: "1", step: "1", inputmode: "numeric" });
+  const memIn = sizeIn("memory", proj?.memory || "4G", { pattern: "[0-9]+[KMGTkmgt]", title: "a size such as 8G or 512M" });
+  const sizeEl = h("span", { class: "size", title: "the guest's CPUs and memory (empty: the project's defaults)" }, "cpus", cpusIn, "mem", memIn);
+  placeSel.addEventListener("change", () => { sizeEl.hidden = placeSel.value === "local"; });
   const runsin = h("span", { class: "runsin" });
   const form = h("form", { class: "nt" },
     h("h1", {}, h("span", { "aria-hidden": "true" }, "›"), " what would you like to do today?"),
@@ -1290,7 +1303,7 @@ function showNew(pid) {
       h("div", { class: "composer-card" }, prompt,
         h("div", { class: "crow" }, repoChip, branchChip, h("span", { class: "spacer" }),
           ...mp.els, start)),
-      h("div", { class: "where" }, h("label", { class: "ddl", title: "where the thread runs" }, placeSel), authDdl, h("span", { class: "spacer" }), runsin)),
+      h("div", { class: "where" }, h("label", { class: "ddl", title: "where the thread runs" }, placeSel), authDdl, sizeEl, h("span", { class: "spacer" }), runsin)),
     h("section", { "aria-label": "Repository" }, picker.head, picker.list));
 
   function update() {
@@ -1318,7 +1331,8 @@ function showNew(pid) {
     start.disabled = true; start.textContent = "starting…";
     try {
       if (!proj) store.set("rux.new", JSON.stringify({ repo: state.repo, branch: branch.value, provider: mp.get().provider, model: mp.get().model, effort: mp.get().effort }));
-      const t = await api("POST", "/api/threads", { repo: state.repo.trim(), branch: branch.value, prompt: prompt.value, ...(({ engine, model, effort }) => ({ model, effort, ...(engine ? { engine } : {}) }))(mp.get()), placement: { ...(placeSel.value === "local" ? { local: true } : {}), ...(authSel.value ? { authority: authSel.value } : {}) } });
+      const size = placeSel.value === "local" ? {} : { ...(cpusIn.value ? { cpus: parseInt(cpusIn.value, 10) } : {}), ...(memIn.value.trim() ? { memory: memIn.value.trim() } : {}) };
+      const t = await api("POST", "/api/threads", { repo: state.repo.trim(), branch: branch.value, prompt: prompt.value, ...size, ...(({ engine, model, effort }) => ({ model, effort, ...(engine ? { engine } : {}) }))(mp.get()), placement: { ...(placeSel.value === "local" ? { local: true } : {}), ...(authSel.value ? { authority: authSel.value } : {}) } });
       await loadList();
       location.hash = "#/t/" + encodeURIComponent(t.id);
     } catch (err) { alert(err.message); start.disabled = false; start.replaceChildren("run ", h("kbd", {}, "⌘↵")); }
@@ -1467,6 +1481,8 @@ function showProjectSettings(pid) {
   $("#main").replaceChildren(col);
   const dBranch = h("input", { placeholder: "repo default", autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
   const dPick = modelPicker({ allow: ["claude-code", "codex"] }); // project defaults carry a model and effort, not an API engine
+  const dCPUs = h("input", { type: "number", min: "1", step: "1", inputmode: "numeric", placeholder: "rox default", "aria-label": "default CPUs" });
+  const dMem = h("input", { placeholder: "4G", pattern: "[0-9]+[KMGTkmgt]", title: "a size such as 8G or 512M", autocapitalize: "off", autocorrect: "off", spellcheck: "false", "aria-label": "default memory" });
   const notes = h("textarea", { class: "notes", placeholder: "conventions, how to build and test, what to avoid… every thread in this project (and its manager) gets these" });
   notes.addEventListener("input", () => autogrow(notes));
   const saved = h("span", { class: "saved" });
@@ -1526,6 +1542,9 @@ function showProjectSettings(pid) {
     h("div", { class: "fields three" },
       h("div", {}, h("div", { class: "field" }, h("label", {}, "branch"), dBranch)),
       h("div", { style: "grid-column: span 2" }, h("div", { class: "field mpick" }, h("label", {}, "model"), ...dPick.els))),
+    h("div", { class: "fields three", style: "margin-top:12px" },
+      h("div", {}, h("div", { class: "field", title: "rox up --cpus for each new thread's guest" }, h("label", {}, "guest cpus"), dCPUs)),
+      h("div", {}, h("div", { class: "field", title: "rox up --memory for each new thread's guest, such as 8G or 512M" }, h("label", {}, "guest memory"), dMem))),
     h("h2", { style: "margin-top:28px" }, "zone"),
     h("div", { class: "zone-set" }, ...zoneBoxes.map(b => b.lab)),
     zoneHint,
@@ -1544,7 +1563,7 @@ function showProjectSettings(pid) {
     e.preventDefault();
     save.disabled = true;
     try {
-      await api("PATCH", `/api/projects/${encodeURIComponent(pid)}`, { branch: dBranch.value, model: dPick.get().model, effort: dPick.get().effort, notes: notes.value, zone: zoneBoxes.filter(b => b.cb.checked).map(b => b.k),
+      await api("PATCH", `/api/projects/${encodeURIComponent(pid)}`, { branch: dBranch.value, model: dPick.get().model, effort: dPick.get().effort, cpus: dCPUs.value ? parseInt(dCPUs.value, 10) : 0, memory: dMem.value.trim(), notes: notes.value, zone: zoneBoxes.filter(b => b.cb.checked).map(b => b.k),
         ...(toolState ? { tools: [...toolState.on], tools_allowed: [...toolState.allowed], tool_settings: toolState.settings } : {}) });
       saved.textContent = "saved"; setTimeout(() => saved.textContent = "", 2000);
       loadList();
@@ -1559,6 +1578,7 @@ function showProjectSettings(pid) {
       repoLine.textContent = p.repo || "blank workspaces · no repo";
       dBranch.value = p.branch || "";
       dPick.set(p.model || "", p.effort || "");
+      dCPUs.value = p.cpus ? String(p.cpus) : ""; dMem.value = p.memory || "";
       notes.value = p.notes || ""; autogrow(notes);
       setZone(p.zone);
       api("GET", "/api/tools").then(list => drawTools(list, p)).catch(err => toolsBox.replaceChildren(h("div", { class: "pnote" }, err.message)));
@@ -1712,6 +1732,7 @@ function showThread(id, proj = null, sub = null) {
     menu.append(h("div", { class: "menu-pop", onclick: (e) => e.stopPropagation() },
       h("div", { class: "info" }, meta?.repo ? shortRepo(meta.repo) + (meta.branch ? "@" + meta.branch : "") : "blank workspace"),
       meta?.guest ? h("div", { class: "info" }, (proj ? "manager · " : "") + meta.guest) : null,
+      meta?.cpus || meta?.memory ? h("div", { class: "info" }, guestSize(meta)) : null,
       proj ? h("button", { onclick: () => { location.hash = "#/p/" + encodeURIComponent(proj.id) + "/settings"; } }, "settings") : null,
       !proj && !meta?.archived ? h("button", { onclick: archive }, "archive") : null,
       !proj && meta?.archived ? h("button", { onclick: () => setArchived(false) }, "unarchive") : null,

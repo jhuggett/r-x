@@ -107,6 +107,9 @@ type ThreadSummary struct {
 	// ZoneFlag says why the thread runs outside its project's zone, e.g. "runs on linux, outside
 	// zone container:podman"; empty when it fits. Zone changes flag threads; they don't stop them.
 	ZoneFlag string `json:"zone_flag,omitempty"`
+	// CPUs and Memory are the guest's size when the thread asked for one (rox up --cpus, --memory).
+	CPUs   int    `json:"cpus,omitempty"`
+	Memory string `json:"memory,omitempty"`
 }
 
 // Event types carried by PackEvent.

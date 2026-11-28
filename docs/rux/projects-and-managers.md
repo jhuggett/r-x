@@ -10,8 +10,12 @@ In [`rux serve`](serve.md), threads are grouped into projects, and each project 
 ## Projects and managers
 
 Threads are grouped into projects, one per repo; blank threads go in `scratch`. A project has defaults
-for new threads (branch, model, effort) and notes that every thread in it gets in its system prompt. It can
-also be [zoned](#zoning-a-project) to the kinds of guest its threads may run on.
+for new threads (branch, model, effort, and the guest's CPUs and memory) and notes that every thread in it
+gets in its system prompt. The guest size defaults (`PATCH /api/projects/ID {"cpus": 4, "memory": "8G"}`,
+or project settings in the app; `0` and `""` clear them) apply to each new thread that doesn't set its own;
+see [guest size](serve.md#guest-size). A project can also be [zoned](#zoning-a-project) to the kinds of
+guest its threads may run on; in a pack, a thread goes only to an authority that can run one of those
+kinds *and* is big enough for its size.
 
 The project page is a conversation with the project's **manager**: a long-lived thread, started by
 your first message, with the repo checked out. It runs worker threads through an MCP server that

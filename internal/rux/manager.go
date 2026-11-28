@@ -184,9 +184,11 @@ var str = func(desc string) map[string]any { return map[string]any{"type": "stri
 var managerTools = []mcpTool{
 	{"list_threads", "List the worker threads in this project: id, title, status, branch, model, when it last changed, and the start of its latest message.",
 		obj(map[string]any{"include_removed": map[string]any{"type": "boolean", "description": "also list threads whose guests were removed"}})},
-	{"start_thread", "Start a worker thread: a new sandboxed guest with the project's repo cloned, running Claude Code on the prompt. It works independently; you're told when it finishes a turn. Workers can push branches; only the user merges.",
+	{"start_thread", "Start a worker thread: a new sandboxed guest with the project's repo cloned, running Claude Code on the prompt. It works independently; you're told when it finishes a turn. Workers can push branches; only the user merges. Give it cpus and memory for heavy work (big builds, many tests); each guest takes them from its host.",
 		obj(map[string]any{"prompt": str("the task, written so a fresh agent with no other context can do it"), "title": str("a short title for the thread, shown to the user (a few words)"), "branch": str("branch to start from (default: the project's)"),
 			"model": str("model alias such as opus, sonnet, haiku, fable (default: the project's)"), "effort": str("low, medium, high, xhigh or max (default: the project's)"),
+			"cpus":      map[string]any{"type": "integer", "minimum": 1, "description": "CPUs for the worker's guest (default: the project's, else rox's; railway guests take none)"},
+			"memory":    map[string]any{"type": "string", "pattern": "^[0-9]+[KMGTkmgt]$", "description": "memory for the worker's guest, such as 8G or 512M (default: the project's, else 4G for a container; railway guests take none)"},
 			"authority": str("run it on this authority (host) of the pack; by default the pack picks the one with the most free capacity"),
 			"runtime":   str("guest type: container, container:apple, container:docker, container:podman, linux, macos, fly or railway (default: a container, or the first type the project's zone allows; get_project shows the zone)")}, "prompt")},
 	{"send_message", "Send a message to a worker thread, like a reply from the user. It's queued if the worker is mid-turn.",
@@ -299,6 +301,8 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 		Hours          int
 		Authority      string
 		Runtime        string
+		CPUs           int `json:"cpus"`
+		Memory         string
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &a); err != nil {
@@ -344,8 +348,12 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			if m.Parent == mgr.meta.ID {
 				who = "started by you"
 			}
-			fmt.Fprintf(&b, "- %s %q · %s · branch %s · model %s · %s · updated %s ago\n", m.ID, m.Title, status,
-				cmpOr(m.Branch, "default"), cmpOr(m.Model, "default"), who, time.Since(m.Updated).Round(time.Second))
+			size := ""
+			if r := resourcesText(m.CPUs, m.Memory); r != "" {
+				size = " · " + r
+			}
+			fmt.Fprintf(&b, "- %s %q · %s · branch %s · model %s%s · %s · updated %s ago\n", m.ID, m.Title, status,
+				cmpOr(m.Branch, "default"), cmpOr(m.Model, "default"), size, who, time.Since(m.Updated).Round(time.Second))
 			if last != "" {
 				fmt.Fprintf(&b, "  latest: %s\n", strings.ReplaceAll(clipText(last, 300), "\n", " "))
 			}
@@ -363,7 +371,7 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 
 	case "start_thread":
 		req := createReq{Project: pid, Prompt: a.Prompt, Title: a.Title, Branch: a.Branch, Model: a.Model, Effort: a.Effort,
-			Parent: mgr.meta.ID, ParentAuthority: s.authName(), Depth: s.depth(mgr) + 1, Vault: mgr.meta.Vault,
+			Parent: mgr.meta.ID, ParentAuthority: s.authName(), Depth: s.depth(mgr) + 1, Vault: mgr.meta.Vault, CPUs: a.CPUs, Memory: a.Memory,
 			Placement: authapi.Placement{Authority: strings.TrimSpace(a.Authority)}, Runtime: a.Runtime}
 		// The repo and defaults travel with the request, since another authority may not have the project.
 		s.mu.Lock()
@@ -618,9 +626,9 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			cp = *p
 		}
 		s.mu.Unlock()
-		return textContent(fmt.Sprintf("name: %s\nrepo: %s\ndefault branch: %s\ndefault model: %s\ndefault effort: %s\nzone (guest types threads may run on): %s\nnotes:\n%s",
+		return textContent(fmt.Sprintf("name: %s\nrepo: %s\ndefault branch: %s\ndefault model: %s\ndefault effort: %s\ndefault guest size: %s\nzone (guest types threads may run on): %s\nnotes:\n%s",
 			cp.Name, cmpOr(cp.Repo, "(none: blank workspaces)"), cmpOr(cp.Branch, "the repo's default"), cmpOr(cp.Model, "default"),
-			cmpOr(cp.Effort, "default"), cmpOr(strings.Join(cp.Zone, ", "), "any"), cmpOr(cp.Notes, "(none)"))), nil
+			cmpOr(cp.Effort, "default"), cmpOr(resourcesText(cp.CPUs, cp.Memory), "default"), cmpOr(strings.Join(cp.Zone, ", "), "any"), cmpOr(cp.Notes, "(none)"))), nil
 
 	case "update_notes":
 		if a.Notes == nil {
@@ -662,7 +670,11 @@ func (t *thread) condensed(max int) string {
 	m := t.meta
 	t.mu.Unlock()
 	var b strings.Builder
-	fmt.Fprintf(&b, "thread %s %q · status %s · branch %s\n\n", m.ID, m.Title, m.Status, cmpOr(m.Branch, "default"))
+	fmt.Fprintf(&b, "thread %s %q · status %s · branch %s", m.ID, m.Title, m.Status, cmpOr(m.Branch, "default"))
+	if r := resourcesText(m.CPUs, m.Memory); r != "" {
+		fmt.Fprintf(&b, " · %s", r)
+	}
+	b.WriteString("\n\n")
 	tools := map[string]string{}
 	for _, l := range lines {
 		var se storedEvent

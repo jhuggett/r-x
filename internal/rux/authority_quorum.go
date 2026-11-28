@@ -2,6 +2,7 @@ package rux
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -128,7 +129,8 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 	}
 	// A zoned project's zone travels with the request, since the authority that runs it may not
 	// have the project, and the leader only places it on an authority that can run a kind of
-	// guest it allows (or the one asked for).
+	// guest it allows (or the one asked for). The guest size travels too, with the project's
+	// defaults apart from the request's own, and the leader places it only on a host big enough.
 	pid := req.Project
 	if r, err := normalizeRepo(strings.TrimSpace(req.Repo)); pid == "" && err == nil {
 		pid = projectIDFor(r)
@@ -138,6 +140,12 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 		return nil, &reqError{400, fmt.Sprintf("project %s's zone (%s) shares no guest type with the request's (%s)",
 			pid, strings.Join(s.projectZone(pid), ", "), strings.Join(req.Zone, ", "))}
 	}
+	if err := checkResources(&req, req.Placement.Local); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	projectResources(&req, s.projects[pid])
+	s.mu.Unlock()
 	var kinds []string
 	if req.Guest == "" {
 		// Fail before placing, with the zone in the message; capabilities are the executor's.
@@ -145,9 +153,16 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 			return nil, err
 		}
 		kinds = placeKinds(zone, req.Runtime, req.Placement.Local)
+		if (req.CPUs != 0 || req.Memory != "") && !takesSize(kinds) {
+			return nil, &reqError{400, fmt.Sprintf("project %s is %s, and none of those guests take cpus or memory", pid, zoneText(zone))}
+		}
 	}
 	req.Zone = zone
-	p, err := s.node.Place(ctx, quorum.PlaceRequest{Pinned: req.Placement.Authority, Kinds: kinds, Zoned: len(zone) > 0})
+	place := quorum.PlaceRequest{Pinned: req.Placement.Authority, Kinds: kinds, Zoned: len(zone) > 0}
+	if req.Guest == "" && sizedKinds(kinds, req.Runtime, req.Placement.Local) {
+		place.CPUs, place.Mem = cmp.Or(req.CPUs, req.DefaultCPUs), memoryBytes(cmp.Or(req.Memory, req.DefaultMemory))
+	}
+	p, err := s.node.Place(ctx, place)
 	if err != nil {
 		return nil, placementError(err)
 	}
@@ -178,6 +193,8 @@ func placementError(err error) error {
 		code = 404
 	case errors.Is(err, quorum.ErrStaleTerm), errors.Is(err, quorum.ErrIncapable):
 		code = 409
+	case errors.Is(err, quorum.ErrTooSmall):
+		code = 400
 	case errors.Is(err, quorum.ErrNoCapacity), errors.Is(err, quorum.ErrNoLeader):
 		code = 503
 	}

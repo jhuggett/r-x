@@ -828,3 +828,87 @@ func (tn *tnode) getSlots() int     { tn.mu.Lock(); defer tn.mu.Unlock(); return
 func (tn *tnode) getLoad() float64  { tn.mu.Lock(); defer tn.mu.Unlock(); return tn.load }
 func (tn *tnode) setSlots(n int)    { tn.mu.Lock(); tn.slots = n; tn.mu.Unlock() }
 func (tn *tnode) setLoad(l float64) { tn.mu.Lock(); tn.load = l; tn.mu.Unlock() }
+
+func TestSchedulerFitsResources(t *testing.T) {
+	c := func(name string, cpus int, memG uint64, used int) candidate {
+		return candidate{Name: name, Host: HostInfo{CPUs: cpus, Mem: memG << 30, GuestsUsed: used, GuestsMax: 8}}
+	}
+	cands := []candidate{c("small", 4, 8, 0), c("big", 16, 64, 6), c("unknown", 0, 0, 7)}
+	cases := []struct {
+		req  PlaceRequest
+		want string
+	}{
+		{PlaceRequest{}, "small"},                              // most free slots
+		{PlaceRequest{CPUs: 8}, "big"},                         // small has too few CPUs
+		{PlaceRequest{Mem: 16 << 30}, "big"},                   // or too little memory
+		{PlaceRequest{CPUs: 4, Mem: 8 << 30}, "small"},         // exactly fits
+		{PlaceRequest{Pinned: "big", CPUs: 16}, "big"},         // pinned and big enough
+		{PlaceRequest{Pinned: "unknown", CPUs: 64}, "unknown"}, // a host that doesn't report its size fits
+	}
+	for _, tc := range cases {
+		got, err := schedule(cands, tc.req)
+		if err != nil || got.Name != tc.want {
+			t.Errorf("%+v: got %v, %v want %s", tc.req, got.Name, err, tc.want)
+		}
+	}
+	sized := cands[:2]
+	if _, err := schedule(sized, PlaceRequest{CPUs: 32}); !errors.Is(err, ErrTooSmall) {
+		t.Errorf("nothing big enough: %v", err)
+	}
+	_, err := schedule(sized, PlaceRequest{Pinned: "small", Mem: 16 << 30})
+	if !errors.Is(err, ErrTooSmall) || !strings.Contains(err.Error(), "small has 4 CPUs and 8.0G") {
+		t.Errorf("pinned to a host too small: %v", err)
+	}
+	full := []candidate{c("small", 4, 8, 8), c("big", 16, 64, 8)}
+	if _, err := schedule(full, PlaceRequest{CPUs: 8}); !errors.Is(err, ErrNoCapacity) {
+		t.Errorf("big enough but full: %v", err)
+	}
+}
+
+// Zone (capabilities) and size filter together: only hosts that can run the kind and are big
+// enough. Zoned requests skip hosts that haven't reported capabilities, however big; a host that
+// doesn't report its size is big enough.
+func TestSchedulerZoneAndSize(t *testing.T) {
+	c := func(name string, cpus int, memG uint64, caps ...string) candidate {
+		return candidate{Name: name, Host: HostInfo{CPUs: cpus, Mem: memG << 30, GuestsMax: 8, Caps: caps}}
+	}
+	cands := []candidate{
+		c("linuxbox", 4, 8, "linux", "host"),
+		c("bigmac", 32, 128, "macos", "container:apple", "host"),
+		{Name: "silent", Host: HostInfo{CPUs: 64, Mem: 256 << 30, GuestsMax: 8}}, // no caps reported
+		c("nosize", 0, 0, "linux"),                                               // capabilities, but no size
+	}
+	linux := PlaceRequest{Kinds: []string{"linux"}, Zoned: true}
+	big := linux
+	big.Mem = 16 << 30
+	// The only capable host that reports a size is too small; the one that doesn't counts as big enough.
+	if got, err := schedule(cands, big); err != nil || got.Name != "nosize" {
+		t.Errorf("zoned + 16G: %v %v, want nosize", got.Name, err)
+	}
+	// Without it, nothing capable fits: too small, naming the capable host, not the big Mac or the silent one.
+	_, err := schedule(cands[:3], big)
+	if !errors.Is(err, ErrTooSmall) || !strings.Contains(err.Error(), "linuxbox has 4 CPUs and 8.0G") ||
+		strings.Contains(err.Error(), "bigmac") || strings.Contains(err.Error(), "silent") {
+		t.Errorf("zoned + too big: %v", err)
+	}
+	// Small enough: the capable host.
+	small := linux
+	small.CPUs, small.Mem = 2, 4<<30
+	if got, err := schedule(cands[:3], small); err != nil || got.Name != "linuxbox" {
+		t.Errorf("zoned + fits: %v %v", got.Name, err)
+	}
+	// Pinned: capability is checked before size.
+	if _, err := schedule(cands, PlaceRequest{Pinned: "bigmac", Kinds: []string{"linux"}, Zoned: true, CPUs: 1}); !errors.Is(err, ErrIncapable) {
+		t.Errorf("pinned incapable: %v", err)
+	}
+	if _, err := schedule(cands, PlaceRequest{Pinned: "linuxbox", Kinds: []string{"linux"}, Zoned: true, CPUs: 8}); !errors.Is(err, ErrTooSmall) {
+		t.Errorf("pinned capable but small: %v", err)
+	}
+	if _, err := schedule(cands, PlaceRequest{Pinned: "silent", Kinds: []string{"linux"}, Zoned: true, CPUs: 1}); !errors.Is(err, ErrIncapable) {
+		t.Errorf("pinned silent host for a zoned project: %v", err)
+	}
+	// Unzoned: the silent host is assumed able, and it's the only one big enough.
+	if got, err := schedule(cands[:3], PlaceRequest{Kinds: []string{"linux"}, CPUs: 48}); err != nil || got.Name != "silent" {
+		t.Errorf("unzoned + 48 CPUs: %v %v", got.Name, err)
+	}
+}

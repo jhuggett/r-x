@@ -221,6 +221,8 @@ type CreateReq struct {
 	Prompt    string            `json:"prompt"`
 	Placement authapi.Placement `json:"placement"`
 	Vault     string            `json:"vault,omitempty"`
+	CPUs      int               `json:"cpus,omitempty"`   // the guest's CPUs; 0: the project's default
+	Memory    string            `json:"memory,omitempty"` // the guest's memory, such as 8G; "": the project's default
 }
 
 // CreateThread is POST /api/threads. The response is a thread; only its id is used.
