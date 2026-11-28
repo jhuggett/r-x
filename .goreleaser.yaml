@@ -102,7 +102,12 @@ homebrew_casks:
     hooks:
       post:
         # The binaries aren't notarized, so clear the quarantine Gatekeeper would refuse them for.
+        # This renders into Homebrew's postflight_steps DSL, which isn't Ruby: no #{staged_path},
+        # OS.mac? or system_command. {{ .StagedPath }} renders to the DSL's {{staged_path}} token.
         install_steps: |
-          if OS.mac?
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/rox", "#{staged_path}/rix", "#{staged_path}/rox-rex", "#{staged_path}/rux"]
+          on_macos do
+            run "/usr/bin/xattr", args: [
+              "-dr", "com.apple.quarantine",
+              "{{ .StagedPath }}/rox", "{{ .StagedPath }}/rix", "{{ .StagedPath }}/rox-rex", "{{ .StagedPath }}/rux"
+            ]
           end
