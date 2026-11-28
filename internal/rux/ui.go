@@ -6,130 +6,18 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"sort"
 	"strings"
+
+	"github.com/rex-agents/r-x/internal/rux/uispec"
 )
 
 // Agents show UI in their thread with `rux ui`: a json-render style spec
-// (https://json-render.dev) whose element types come from the catalog below,
-// rendered by the app (web/ui.js) with its own design system. A spec sent with
+// (https://json-render.dev) whose element types come from the catalog in uispec,
+// rendered by each platform its own way (web/ui.js, transcript/ui.go). A spec sent with
 // --ask is a question: the user's answer goes back to the agent as a message.
 
-// uiCatalog lists the component types the app renders. Keep in sync with
-// web/ui.js and catalogDoc in share.go.
-var uiCatalog = map[string]bool{
-	"Card": true, "Stack": true, "Grid": true, "Tabs": true, "Heading": true, "Text": true, "Badge": true, "Divider": true,
-	"Stat": true, "Meter": true, "Table": true, "List": true, "KeyValue": true, "Timeline": true,
-	"Chart": true, "Graph": true,
-	"Choice": true, "TextInput": true, "Toggle": true, "Select": true, "Button": true, "Buttons": true,
-	"Code": true, "Diff": true, "Image": true,
-}
-
-type uiElement struct {
-	Type     string          `json:"type"`
-	Props    json.RawMessage `json:"props,omitempty"`
-	Children json.RawMessage `json:"children,omitempty"`
-}
-
-type uiSpec struct {
-	Root     string                     `json:"root"`
-	Elements map[string]json.RawMessage `json:"elements"`
-	State    json.RawMessage            `json:"state,omitempty"`
-}
-
-// normalizeSpec accepts the json-render flat form ({root, elements}) or a
-// nested tree ({type, props, children: [...]}) and returns the flat form.
-func normalizeSpec(raw json.RawMessage) (json.RawMessage, error) {
-	var probe struct {
-		Root     string          `json:"root"`
-		Elements json.RawMessage `json:"elements"`
-		Type     string          `json:"type"`
-		State    json.RawMessage `json:"state"`
-	}
-	if err := json.Unmarshal(raw, &probe); err != nil {
-		return nil, fmt.Errorf("spec isn't a JSON object: %v", err)
-	}
-	if probe.Root == "" && probe.Type != "" { // nested tree
-		flat := uiSpec{Elements: map[string]json.RawMessage{}, State: probe.State}
-		n := 0
-		var walk func(json.RawMessage) (string, error)
-		walk = func(node json.RawMessage) (string, error) {
-			var e struct {
-				Type     string            `json:"type"`
-				Props    json.RawMessage   `json:"props,omitempty"`
-				Children []json.RawMessage `json:"children,omitempty"`
-				Visible  json.RawMessage   `json:"visible,omitempty"`
-				On       json.RawMessage   `json:"on,omitempty"`
-			}
-			if err := json.Unmarshal(node, &e); err != nil {
-				return "", err
-			}
-			n++
-			id := fmt.Sprintf("e%d", n)
-			var kids []string
-			for _, c := range e.Children {
-				k, err := walk(c)
-				if err != nil {
-					return "", err
-				}
-				kids = append(kids, k)
-			}
-			out := map[string]any{"type": e.Type}
-			if len(e.Props) > 0 {
-				out["props"] = e.Props
-			}
-			if len(kids) > 0 {
-				out["children"] = kids
-			}
-			if len(e.Visible) > 0 {
-				out["visible"] = e.Visible
-			}
-			if len(e.On) > 0 {
-				out["on"] = e.On
-			}
-			b, _ := json.Marshal(out)
-			flat.Elements[id] = b
-			return id, nil
-		}
-		root, err := walk(raw)
-		if err != nil {
-			return nil, fmt.Errorf("bad element: %v", err)
-		}
-		flat.Root = root
-		raw, _ = json.Marshal(flat)
-	}
-	var spec uiSpec
-	if err := json.Unmarshal(raw, &spec); err != nil {
-		return nil, fmt.Errorf("bad spec: %v", err)
-	}
-	if spec.Root == "" || spec.Elements[spec.Root] == nil {
-		return nil, fmt.Errorf(`spec needs "root" naming one of its "elements"`)
-	}
-	var unknown []string
-	for id, el := range spec.Elements {
-		var e uiElement
-		if err := json.Unmarshal(el, &e); err != nil {
-			return nil, fmt.Errorf("element %q: %v", id, err)
-		}
-		if !uiCatalog[e.Type] {
-			unknown = append(unknown, fmt.Sprintf("%s (%q)", id, e.Type))
-		}
-		var kids []string
-		if len(e.Children) > 0 && json.Unmarshal(e.Children, &kids) != nil {
-			return nil, fmt.Errorf("element %q: children must be a list of element ids", id)
-		}
-		for _, k := range kids {
-			if spec.Elements[k] == nil {
-				return nil, fmt.Errorf("element %q has child %q, which isn't in elements", id, k)
-			}
-		}
-	}
-	if len(unknown) > 0 {
-		sort.Strings(unknown)
-		return nil, fmt.Errorf("unknown component types: %s (run `rux ui --catalog`)", strings.Join(unknown, ", "))
-	}
-	return raw, nil
-}
+// normalizeSpec checks a spec against the catalog and returns its flat form (uispec.Normalize).
+func normalizeSpec(raw json.RawMessage) (json.RawMessage, error) { return uispec.Normalize(raw) }
 
 // handleUIPost is on the runner listener: POST /ui?thread=ID with the thread
 // token and {"spec": ..., "ask": bool, "title": "..."}.

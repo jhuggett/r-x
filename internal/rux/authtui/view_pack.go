@@ -20,17 +20,10 @@ type layout struct {
 }
 
 // plan lays the columns out so the focused one sits in the horizontal middle of the graph area
-// and the rest follow it left and right, gutterW apart. Columns past the edges are clipped.
+// and the rest follow it left and right, treeGap apart. Columns past the edges are clipped.
 func (m *Model) plan(bodyH int) layout {
 	l := layout{widths: map[int]int{}}
-	avail := m.w
-	if avail >= minPrevW {
-		l.preview = previewW
-		if avail >= 170 {
-			l.preview = 36
-		}
-		avail -= l.preview + 1
-	}
+	avail := m.w // the nav view has no preview panel: the graph takes the width
 	l.avail = avail
 	l.logo = m.haveLogo() && bodyH >= logoH+cardH+2 && avail >= logoW+gutterW+cardW
 	nc := m.packCols()
@@ -40,22 +33,22 @@ func (m *Model) plan(bodyH int) layout {
 			l.widths[c] = max(avail, 12)
 		}
 	}
-	l.xs, l.cols = centreXs(l.widths, nc, m.focus, avail)
+	l.xs, l.cols = centreXs(l.widths, nc, m.focus, avail, treeGap)
 	return l
 }
 
 // centreXs puts column focus in the horizontal middle of avail and the rest left and right of it,
-// gutterW apart. It returns every column's left edge (may be negative) and the columns that are
+// gap apart. It returns every column's left edge (may be negative) and the columns that are
 // at least partly visible.
-func centreXs(widths map[int]int, nc, focus, avail int) (map[int]int, []int) {
+func centreXs(widths map[int]int, nc, focus, avail, gap int) (map[int]int, []int) {
 	xs := map[int]int{}
 	f := min(max(focus, 0), nc-1)
 	xs[f] = (avail - widths[f]) / 2
 	for c := f - 1; c >= 0; c-- {
-		xs[c] = xs[c+1] - gutterW - widths[c]
+		xs[c] = xs[c+1] - gap - widths[c]
 	}
 	for c := f + 1; c < nc; c++ {
-		xs[c] = xs[c-1] + widths[c-1] + gutterW
+		xs[c] = xs[c-1] + widths[c-1] + gap
 	}
 	var vis []int
 	for c := 0; c < nc; c++ {
@@ -264,35 +257,15 @@ func (m *Model) packView(h int) []string {
 	if !m.havePack {
 		return center(stDim.Render("connecting to "+m.c.Base+"…"), m.w, h)
 	}
+	if m.docked() {
+		return m.dockView(h)
+	}
 	l := m.plan(h)
-	cols := make([]colRender, len(l.cols))
-	linked := make([]bool, len(l.cols))
-	for i, c := range l.cols {
-		cols[i] = m.renderColumn(c, l.widths[c], h)
-		linked[i] = m.selected(c) != nil
-	}
-	rows := composeGraph(l.cols, l.xs, cols, linked, l.avail, h)
-	// The T-rex sits at the bottom left of the graph area, if nothing is in its way.
-	if lr := m.logoRows(h); l.logo && len(lr) > 0 {
-		top := h - len(lr)
-		free := true
-		for i := range lr {
-			if strings.TrimSpace(ansi.Strip(ansi.Cut(rows[top+i], 0, logoW+1))) != "" {
-				free = false
-				break
-			}
-		}
-		if free {
-			for i, g := range lr {
-				rows[top+i] = g + ansi.Cut(rows[top+i], logoW, l.avail)
-			}
-		}
-	}
-	if l.preview > 0 {
-		pv := m.previewPanel(l.preview, h)
-		for y := range rows {
-			rows[y] += " " + pv[y]
-		}
+	var rows []string
+	if m.listMode() {
+		rows = m.listView(h, l.avail)
+	} else {
+		rows = m.treeView(h, l)
 	}
 	for y := range rows {
 		rows[y] = fit(rows[y], m.w)
@@ -314,7 +287,7 @@ func (m *Model) monitorView(h int) []string {
 	for c := 0; c < numMCols; c++ {
 		widths[c] = cw
 	}
-	xs, vis := centreXs(widths, numMCols, m.mfocus, m.w)
+	xs, vis := centreXs(widths, numMCols, m.mfocus, m.w, gutterW)
 	cols := make([]colRender, len(vis))
 	linked := make([]bool, len(vis))
 	empty := [numMCols]string{"no clients connected", "no authorities", "no guests"}
@@ -372,7 +345,7 @@ func (m *Model) previewLines(n *node, w int) []string {
 				lines = append(lines, kv("repo", p.Repo))
 			}
 		}
-		lines = append(lines, kv("threads", fmt.Sprint(n.threads)), kv("cost", fmt.Sprintf("$%.2f", n.cost)))
+		lines = append(lines, kv("threads", fmt.Sprint(n.threads)))
 		if n.noMgr {
 			if !n.scratch {
 				lines = append(lines, "", stDim.Render("no manager yet: enter starts one"))

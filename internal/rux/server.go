@@ -53,6 +53,7 @@ type server struct {
 
 	name         string // this authority's name, from authority.json; "" before the first-run setup
 	nameMu       sync.RWMutex
+	mon          monitorHist                                                                     // the monitor's samples, spend and usage (monitor.go)
 	themeMu      sync.Mutex                                                                      // serializes theme changes (theme.go)
 	askModel     func(ctx context.Context, system, user string) (reply, model string, err error) // tests: stands in for Claude
 	selfURL      string                                                                          // the authority's own HTTP URL, once listening
@@ -82,7 +83,7 @@ type threadMeta struct {
 	ID              string    `json:"id"`
 	Title           string    `json:"title"`
 	Project         string    `json:"project"`
-	Kind            string    `json:"kind,omitempty"`             // "" for a worker, "manager" for a project's manager
+	Kind            string    `json:"kind,omitempty"`             // "" for a worker, "manager" for a project's manager, "lead" for the authority's lead
 	Parent          string    `json:"parent,omitempty"`           // the manager thread that started this one
 	ParentAuthority string    `json:"parent_authority,omitempty"` // where the parent runs; empty: here
 	Depth           int       `json:"depth,omitempty"`            // how many threads started this one, directly or not
@@ -240,6 +241,7 @@ func runServe(args []string) {
 	s.inner = app
 	go s.statsLoop()
 	go s.capsLoop()
+	go s.monitorLoop()
 	go s.sleepLoop()
 	go fetchContainerStats() // warm the cache so the first monitor view is instant
 	go func() {
@@ -691,7 +693,7 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	} else if req.Model, req.Effort, err = validSettings(req.Model, req.Effort); err != nil {
 		return nil, &reqError{400, err.Error()}
 	}
-	if req.Kind == "manager" && s.agentOf(req.Model) == "codex" {
+	if (req.Kind == "manager" || req.Kind == "lead") && s.agentOf(req.Model) == "codex" {
 		// A project's manager drives rux's MCP tools through Claude Code; Codex is for workers.
 		// A manager asked for Codex, or defaulted to it, runs on Claude Code's default.
 		req.Model = claudeCode
@@ -789,6 +791,9 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	}
 	if req.Kind == "manager" {
 		title = proj.Name + " · manager"
+	}
+	if req.Kind == "lead" {
+		title = "lead"
 	}
 	id := now.UTC().Format("20060102-150405") + "-" + randHex(3)
 	meta := threadMeta{
@@ -1549,6 +1554,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("DELETE /api/threads/{id}", s.handleThreadDelete)
 	app.HandleFunc("POST /api/projects/{id}/cleanup", s.handleProjectCleanup)
 	app.HandleFunc("POST /api/projects/{id}/archive", s.handleProjectArchive)
+	app.HandleFunc("DELETE /api/projects/{id}", s.handleProjectDelete)
 	app.HandleFunc("GET /api/repos", s.handleRepos)
 	app.HandleFunc("GET /api/fs/dirs", s.handleFsDirs)
 	app.HandleFunc("GET /api/projects", s.handleProjects)
@@ -1556,6 +1562,8 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/projects/{id}", s.handleProjectGet)
 	app.HandleFunc("PATCH /api/projects/{id}", s.handleProjectUpdate)
 	app.HandleFunc("POST /api/projects/{id}/manager", s.handleManagerMessage)
+	app.HandleFunc("POST /api/lead", s.handleLeadMessage)
+	app.HandleFunc("GET /api/monitor", s.handleMonitor)
 	app.HandleFunc("POST /api/threads/{id}/ui/{ui}/answer", s.handleUIAnswer)
 	app.HandleFunc("GET /api/models", s.handleModels)
 	app.HandleFunc("GET /api/tools", s.handleToolsList)

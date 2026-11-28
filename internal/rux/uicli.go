@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/rex-agents/r-x/internal/rux/uispec"
 	"io"
 	"net/http"
 	"os"
@@ -14,11 +15,12 @@ import (
 )
 
 // catalogDoc is what `rux ui --catalog` prints: the spec format and every
-// component the app renders. Keep in sync with uiCatalog and web/ui.js.
-const catalogDoc = `rux ui: show UI in the thread, rendered by the rux app (json-render style specs, https://json-render.dev).
+// component, from the one catalog in uispec.
+var catalogDoc = `rux ui: show UI in the thread, rendered by the rux app (json-render style specs, https://json-render.dev).
 
 USAGE
   rux ui FILE|- [--ask] [--title TEXT]     show a spec (JSON file, or - for stdin)
+  rux ui --schema                          the spec format as JSON Schema
   rux diff [GIT DIFF ARGS] [--title TEXT]  show a code diff (default: uncommitted changes, including new files)
   --ask    it's a question: when the user submits or presses a button, you get a message
            "[rux] The user answered your UI ..." with the action, params and form values.
@@ -44,39 +46,7 @@ SPEC
     submit    send the form values (all state) and params to you
     any other name is sent to you the same way, e.g. {"action": "approve", "params": {"id": 3}}
 
-COMPONENTS (props; * = required)
-  Layout
-    Card      title, subtitle, tone (green|warn|error)       children
-    Stack     direction (vertical|horizontal), gap (0-6), align (start|center|end|stretch), wrap   children
-    Grid      columns (1-6), minWidth (px, responsive)       children
-    Tabs      tabs* (labels, one per child)                  children
-    Heading   text*, level (1-3)
-    Text      text* (markdown), tone (muted|faint|green|warn|error), mono
-    Badge     text*, tone (green|warn|error|muted)
-    Divider
-  Data
-    Stat      label*, value*, sub, tone, trend (number: + up, - down)
-    Meter     label*, value* (0-1, or with max), max, sub
-    KeyValue  items* [{key, value}]
-    Table     columns* [string | {key, label, align (left|right), mono}], rows* [object | array], maxRows
-    List      items* [string | {title*, sub, badge, status (running|idle|done|failed|waiting), href}]
-    Timeline  items* [{label*, start* (ISO time or ms), end, status, lane}], from, to: a Gantt chart; lanes group bars into rows
-  Charts
-    Chart     kind (line|area|bar|stackedBar|sparkline), labels [x labels], series* [{name, data* [numbers]}],
-              height (px), yUnit, xLabel, yLabel, max
-    Graph     nodes* [{id*, label*, sub, status, col}], edges [{from*, to*, label, live (animated), dashed}]
-              columns come from "col" or from the edges (left to right)
-  Inputs (bind "value" with $bindState)
-    Choice    options* [string | {value, label, description}], multiple, value, label
-    Select    options* (as Choice), value, label, placeholder
-    TextInput value, label, placeholder, multiline, rows
-    Toggle    value, label
-    Button    label*, variant (primary|default|danger), on.press
-    Buttons   children (Buttons in a row)
-  Code
-    Code      code*, language, filename, startLine, highlight [line numbers]
-    Diff      patch (unified git diff) or src (a shared file URL), title, view (unified|split)
-    Image     src* (a URL from rux share), caption, alt
+` + uispec.CatalogText() + `
 
 Use real data, keep it compact (the user is often on a phone), and prefer a Table, Chart or Diff over
 pasting the same thing as text. Put large data (diffs, logs) in files: rux diff does this for diffs.`
@@ -120,6 +90,9 @@ func runUI(args []string) {
 		switch a := args[i]; a {
 		case "--catalog", "-h", "--help":
 			fmt.Println(catalogDoc)
+			return
+		case "--schema":
+			fmt.Println(string(uispec.JSONSchema()))
 			return
 		case "--ask":
 			ask = true

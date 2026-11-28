@@ -26,7 +26,8 @@ var ErrInterrupted = errors.New("interrupted by the user")
 
 // Entry is one item in an agent's transcript.
 type Entry struct {
-	// Kind is user, text, thinking, tool, note or error.
+	// Kind is user, text, thinking, tool, note, error or ui (a rux ui block: Text is its spec,
+	// Label its title, UI its id, Ask that it's a question, Result the answer once given).
 	Kind string
 	// From is who sent a user message: "you" or an agent's name.
 	From string
@@ -38,6 +39,8 @@ type Entry struct {
 	IsError bool
 	Running bool
 	At      time.Time
+	UI      string
+	Ask     bool
 }
 
 type message struct{ from, text string }

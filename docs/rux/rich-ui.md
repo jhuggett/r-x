@@ -19,4 +19,23 @@ Graph, Code, Diff and Image, plus inputs (Choice, Select, TextInput, Toggle, But
 - `rux diff [git diff args]` shows a diff with a file browser, unified or split view, and full
   screen. By default it shows uncommitted changes, including new files.
 - `rux ui --catalog` prints the format and components; agents read it before first use.
+  `rux ui --schema` prints the same spec as JSON Schema.
+
+### One spec, two renderers
+
+The spec and its component catalog are defined once, in `internal/rux/uispec`: the catalog (every
+component and its props), validation, the expressions (`$state`, `$bindState`, `$template`,
+`$cond`), `--catalog` and `--schema` all come from there. Each platform translates it its own way:
+
+- **Web** (`web/ui.js`): everything, interactive.
+- **Terminal** (`transcript/ui.go`, used by the `rux` TUI's threads): best effort with text.
+  Cards are boxes, Grids and horizontal Stacks sit side by side when there's room, Tabs show every
+  tab in turn, line charts become sparklines and bar charts horizontal bars, a Timeline is a text
+  Gantt chart, a Graph is its columns with the edges listed, and Code and Diff are drawn with
+  line numbers and colors (click a block to show it in full). Inputs show their values; a
+  question says it's waiting, and you answer in the web app or by replying in words. Once
+  answered it says how. Images and diffs from a shared file say to open them in the web app.
+
+uispec's tests fail if either renderer drifts from the catalog, and `uispec/testdata/every.json`
+uses every component.
 - [Managers](projects-and-managers.md) have a `thread_stats` tool and are told to answer "how's it going?" with a dashboard.

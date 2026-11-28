@@ -89,7 +89,7 @@ func runRunner(args []string) {
 	fs.StringVar(&r.stateDir, "state", "", "state directory (default ~/.rux/THREAD)")
 	fs.StringVar(&r.repo, "repo", "", "repository to clone into --dir (default: an empty git repo)")
 	fs.StringVar(&r.branch, "branch", "", "branch to clone (default: the remote's default)")
-	fs.StringVar(&r.role, "role", "", `"manager" to run a project's manager (rux MCP tools for its workers)`)
+	fs.StringVar(&r.role, "role", "", `"manager" to run a project's manager (rux MCP tools for its workers), "lead" for the authority's lead`)
 	fs.StringVar(&r.engine, "engine", "", `"harness" runs rux's own agent loop instead of claude -p (model: anthropic/… or openai/…)`)
 	fs.StringVar(&r.modelProxy, "model-proxy", "", "the authority's base URL, e.g. http://192.168.65.1:7701: claude and codex use its /proxy/... with the thread token instead of model keys")
 	fs.Parse(args)
@@ -435,8 +435,11 @@ func (r *runner) startClaude() error {
 		args = append(args, "--effort", r.effort)
 	}
 	prompt := shareSystemPrompt + "\n\n" + spawnSystemPrompt
-	if r.role == "manager" {
+	switch r.role {
+	case "manager":
 		prompt = strings.ReplaceAll(managerSystemPrompt, "PROJECT", cmpOr(r.project, "this project")) + "\n\n" + shareSystemPrompt
+	case "lead":
+		prompt = leadSystemPrompt + "\n\n" + shareSystemPrompt
 	}
 	if r.authority != "" {
 		prompt = authorityLine(r.authority) + "\n\n" + prompt
@@ -497,8 +500,8 @@ func (r *runner) codexBridge(model string) (string, []string) {
 // startAgent runs the agent process and wires its stream-json to the event log.
 // It must be called with procMu held.
 func (r *runner) startAgent(bin string, args []string) error {
-	if r.role == "manager" && len(args) > 0 && args[0] == "codex-bridge" {
-		return errors.New("a project's manager runs on Claude Code; Codex is for workers")
+	if (r.role == "manager" || r.role == "lead") && len(args) > 0 && args[0] == "codex-bridge" {
+		return errors.New("managers and the lead run on Claude Code; Codex is for workers")
 	}
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = r.dir

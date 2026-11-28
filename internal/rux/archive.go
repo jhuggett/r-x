@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -129,4 +130,30 @@ func (s *server) handleProjectArchive(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSONResp(w, 200, cp)
+}
+
+// handleProjectDelete is DELETE /api/projects/{id}: forget a project for good. It has to have no
+// threads left (archive and delete them first); its notes and settings go with it. Scratch comes
+// back on its own the next time a thread has no project.
+func (s *server) handleProjectDelete(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.projects[id]
+	if p == nil {
+		httpErr(w, 404, "no such project")
+		return
+	}
+	for _, t := range s.threads {
+		if t.meta.Project == id {
+			httpErr(w, 409, "the project still has threads: archive and delete them first")
+			return
+		}
+	}
+	if err := os.Remove(filepath.Join(s.projectsDir(), id+".json")); err != nil && !os.IsNotExist(err) {
+		httpErr(w, 500, "removing the project: "+err.Error())
+		return
+	}
+	delete(s.projects, id)
+	w.WriteHeader(204)
 }

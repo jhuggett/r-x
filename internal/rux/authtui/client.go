@@ -306,6 +306,15 @@ func (c *Client) StartManager(project, text string) (string, error) {
 	return out.ID, err
 }
 
+// StartLead is POST /api/lead: it starts the authority's lead agent with its first message.
+func (c *Client) StartLead(text string) (string, error) {
+	var out struct {
+		ID string `json:"id"`
+	}
+	err := c.do("POST", "/api/lead", map[string]string{"text": text}, &out)
+	return out.ID, err
+}
+
 // identify tells the authority what this client is, so the pack's monitor lists it as a TUI on
 // this machine.
 func (c *Client) identify(req *http.Request) {

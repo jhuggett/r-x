@@ -125,7 +125,7 @@ func TestFirstRunScreenOnlyWithoutName(t *testing.T) {
 			t.Errorf("setup screen lacks %q:\n%s", want, v)
 		}
 	}
-	if strings.Contains(v, "LEADER") || strings.Contains(v, "PACK") && strings.Contains(v, "MONITOR") && strings.Contains(v, "fix the login") {
+	if strings.Contains(v, "PROJECTS") || strings.Contains(v, "WORK") && strings.Contains(v, "MONITOR") && strings.Contains(v, "fix the login") {
 		t.Errorf("the pack shows through the setup screen:\n%s", v)
 	}
 
@@ -136,8 +136,8 @@ func TestFirstRunScreenOnlyWithoutName(t *testing.T) {
 	if strings.Contains(v2, "Name your authority") || m2.setup != nil {
 		t.Errorf("setup shown for a named authority:\n%s", v2)
 	}
-	if !strings.Contains(v2, "jarvis") {
-		t.Errorf("the header lacks the name:\n%s", v2)
+	if strings.Contains(strings.Split(v2, "\n")[0], "jarvis") {
+		t.Errorf("the header shouldn't show the name:\n%s", v2)
 	}
 
 	// An authority without a persona API (an older one) doesn't get the screen either.
@@ -251,11 +251,15 @@ func TestFirstRunErrors(t *testing.T) {
 	}
 }
 
-// A snapshot of the pack view with a custom mascot where the T-rex was.
+// SETTINGS shows the custom mascot where the T-rex was (the nav view draws no mascot).
 func TestPackShowsCustomMascot(t *testing.T) {
 	cat := catMascot()
 	f := newPersonaFake(t, authapi.Persona{Name: "jarvis", Setup: true, Mascot: &cat})
 	m := bootPersona(t, f, 140, 44)
+	if strings.Contains(plain(m.View()), "@@@@") {
+		t.Error("the nav view shouldn't draw the mascot")
+	}
+	press(m, ",")
 	v := plain(m.View())
 	if !strings.Contains(v, "  @@    @@  ") || !strings.Contains(v, "@@ @@@@@@ @@") {
 		t.Errorf("the mascot isn't drawn:\n%s", v)
@@ -263,13 +267,15 @@ func TestPackShowsCustomMascot(t *testing.T) {
 	if strings.Contains(v, "T-REX") {
 		t.Errorf("the T-rex still shows:\n%s", v)
 	}
-	if !strings.HasPrefix(strings.TrimSpace(strings.Split(v, "\n")[0]), "jarvis") {
-		t.Errorf("header should lead with the name:\n%s", strings.Split(v, "\n")[0])
+	if strings.Contains(strings.Split(v, "\n")[0], "jarvis") {
+		t.Errorf("the header shouldn't show the name (it reads as the app's):\n%s", strings.Split(v, "\n")[0])
 	}
 
 	// With no mascot, the T-rex.
 	f2 := newPersonaFake(t, authapi.Persona{Name: "jarvis", Setup: true})
-	v2 := plain(bootPersona(t, f2, 140, 44).View())
+	m2 := bootPersona(t, f2, 140, 44)
+	press(m2, ",")
+	v2 := plain(m2.View())
 	if !strings.Contains(v2, "T-REX") || strings.Contains(v2, "@@@@") {
 		t.Errorf("default logo missing:\n%s", v2)
 	}

@@ -26,7 +26,7 @@ Workers push branches; only you merge.
 
 ### Adding a project
 
-There are two ways, both in the [authority TUI](authority-tui.md#new-project) (`p` on the PACK tab):
+There are two ways, both in the [authority TUI](authority-tui.md#new-project) (`p` on the nav view):
 
 - **From GitHub**: pick one of your repositories, or type owner/name or a URL. `POST /api/projects {"repo": "acme/web"}`
   makes the project (or returns the existing one). Every thread clones the repo in its own guest.
@@ -109,8 +109,8 @@ Every authority checks which of these it can run, at startup and every 10 minute
 
 `rux authority caps` shows the result and why the rest are missing; `--refresh` checks again now.
 `GET /api/capabilities` serves it and `POST /api/capabilities` re-checks. Each authority reports its list
-to the pack as `host.caps` in `GET /api/pack`; `rux authority status` and the app's PACK view (the
-leader's details, "can run") show every authority's.
+to the pack as `host.caps` in `GET /api/pack`; `rux authority status` and the monitor (each
+host's card, "can run", in the app and the TUI) show every authority's.
 
 #### Where it's enforced
 
@@ -139,7 +139,7 @@ zone change leaves their guest outside it, or when their authority can no longer
 The flag is worked out each time it's shown, so it clears when the zone or the capability comes back. It shows as
 `zone_flag` on the thread in `GET /api/threads`, `GET /api/threads/{id}` and the pack's thread summaries
 (e.g. `"runs on linux, outside zone container:podman"`), `flagged` on the project, a ⚠ line in the app's
-thread lists and the PACK view, `rux project ls` and `rux project zone`, and the manager's `list_threads`.
+thread lists and the nav view's tree and list, `rux project ls` and `rux project zone`, and the manager's `list_threads`.
 Remove a flagged thread and start it again to move it. Threads in an unzoned project that run on the host
 (from before `host` became opt-in) are flagged as outside the zone. A thread on a container whose engine
 rox chose is flagged once rux has asked rox which engine it got.
@@ -148,3 +148,13 @@ A local-directory project's zone must include `container`, `linux` or `macos`, w
 the checkout.
 
 Managers also have a `thread_stats` tool, and answer "how's it going?" with a [dashboard](rich-ui.md). Project settings is also where you turn [actions](actions.md) on.
+
+## The lead agent
+
+Above the projects is your **lead agent**: the authority's own agent, on the leader node at the top
+of the nav view (in the web app and the `rux` TUI). It starts with your first message there, as a
+thread of kind `lead` (`POST /api/lead {"text"}` starts it or messages it). It has its own guest and
+the same MCP tools as a manager, across every project: `list_threads` shows every thread with its
+project (managers included), `send_message` reaches any of them, and `start_thread` takes a
+`project`. It's told to hand work inside one project to that project's manager, and to start workers
+itself for quick or cross-project jobs. The monitor is on its own button (`m`).

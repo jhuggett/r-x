@@ -49,6 +49,7 @@ func (m *Model) View() string {
 	out = append(out, banners...)
 	out = append(out, blank(m.w))   // space under the top bar
 	bodyH := max(m.h-len(out)-2, 1) // the footer, and a blank row above it
+	m.bodyTop = len(out)
 	var body []string
 	switch {
 	case m.setup != nil:
@@ -61,6 +62,8 @@ func (m *Model) View() string {
 		body = center(m.helpView(), m.w, bodyH)
 	case m.tab == tabThread:
 		body = m.threadView(bodyH)
+	case m.tab == tabMonitor && !m.monCols:
+		body = m.dashboardView(bodyH)
 	case m.tab == tabMonitor:
 		body = m.monitorView(bodyH)
 	case m.tab == tabSettings:
@@ -97,23 +100,9 @@ func (m *Model) header() string {
 	case m.pack.Degraded:
 		state, st = "degraded", "provisioning"
 	}
-	vault := "vault ok"
-	vst := "up"
-	if m.havePack && !m.pack.VaultOK {
-		vault, vst = "vault unreachable", "down"
-	}
-	// Right side pieces, dropped from the end when the width runs out.
+	// Just whether it's live: the vault and a degraded pack get banners of their own, and the
+	// leader, term, uptime and address are in MONITOR.
 	pieces := []string{dot(st) + " " + stText.Render(state)}
-	if m.havePack {
-		if m.pack.Leader != "" {
-			pieces = append(pieces, stDim.Render("leader ")+stText.Render(m.pack.Leader))
-		}
-		pieces = append(pieces, stDim.Render(fmt.Sprintf("term %d", m.pack.Term)), dot(vst)+" "+stDim.Render(vault))
-	}
-	if up := m.authorityUptime(); up != "" {
-		pieces = append(pieces, stDim.Render("up "+up))
-	}
-	pieces = append(pieces, stFaint.Render(m.c.Base))
 	for {
 		right := strings.Join(pieces, "  ")
 		left, ok := m.headerLeft(m.w - 2 - lipgloss.Width(right))
@@ -167,10 +156,7 @@ func (m *Model) breadcrumb() string {
 			parts = append(parts, n.name)
 		}
 	}
-	if len(parts) == 0 {
-		return stDim.Render("pack")
-	}
-	return stDim.Render("pack › ") + stText.Render(strings.Join(parts, " › "))
+	return stText.Render(strings.Join(parts, " › "))
 }
 
 func chip(k, label string) string {
@@ -198,15 +184,19 @@ func (m *Model) footer() string {
 	case m.tab == tabThread:
 		esc := chip("esc", "back")
 		if m.working() {
-			esc = chip("esc", "interrupt")
+			esc = chip("esc", "interrupt") + "  " + chip("tab", "back")
 		}
-		chips = []string{chip("enter", "send"), esc, chip("ctrl+e", "expand"), chip("↑↓", "scroll"), chip("tab", "monitor"), chip("ctrl+c", "quit")}
+		chips = []string{chip("enter", "send"), esc, chip("ctrl+e", "expand"), chip("↑↓", "scroll"), chip("ctrl+c", "quit")}
+	case m.tab == tabMonitor && !m.monCols:
+		chips = m.dashboardChips()
 	case m.tab == tabMonitor:
 		chips = m.monitorChips()
 	case m.tab == tabSettings:
 		chips = m.settingsChips()
+	case m.docked():
+		chips = m.dockChips()
 	default:
-		chips = []string{chip("←↑↓→", "move"), chip("enter", "open"), chip("n", "new thread"), chip("p", "new project"), chip("tab", "monitor"),
+		chips = []string{chip("←↑↓→", "move"), chip("enter", "open"), chip("v", map[bool]string{true: "tree", false: "list"}[m.listMode()]), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"),
 			chip("a", map[bool]string{true: "hide archived", false: "archived"}[m.archived]), chip("?", "help"), chip("q", "quit")}
 	}
 	left := m.breadcrumb()
@@ -241,7 +231,7 @@ func (m *Model) threadPreview(id string, n *node, w int) []string {
 		}
 	}
 	lines := []string{kv("status", t.Status), kv("on", t.Authority+" · "+where), kv("guest", cmpOr(t.Guest, "none")),
-		kv("stats", fmt.Sprintf("%s · %d turns · $%.2f", uptime(durMs(d.ms)), d.turns, t.Cost)), "", stFaint.Render("FILES")}
+		kv("stats", fmt.Sprintf("%s · %d turns", uptime(durMs(d.ms)), d.turns)), "", stFaint.Render("FILES")}
 	if len(d.files) == 0 {
 		lines = append(lines, stDim.Render("  none"))
 	}
@@ -261,6 +251,7 @@ func (m *Model) threadPreview(id string, n *node, w int) []string {
 // ---- other tabs ----
 
 func (m *Model) threadView(h int) []string {
+	w := m.convW()
 	t := m.threadByID(m.convID)
 	// The header's breadcrumb carries the title; this line is the status.
 	title := ""
@@ -282,8 +273,8 @@ func (m *Model) threadView(h int) []string {
 			where += " · " + t.Guest
 		}
 	}
-	out := []string{fit(" "+title, m.w), blank(m.w)}
-	m.vp.Width = max(m.w-4, 10)
+	out := []string{fit(" "+title, w), blank(w)}
+	m.vp.Width = max(w-4, 10)
 	m.vp.Height = max(h-2-boxH, 1)
 	// Each tool call in view opens with a click.
 	slot := m.convSlot()
@@ -293,11 +284,14 @@ func (m *Model) threadView(h int) []string {
 		}
 	}
 	for _, l := range strings.Split(m.vp.View(), "\n") {
-		out = append(out, fit("  "+l, m.w))
+		out = append(out, fit("  "+l, w))
 	}
 	left, ph := "", "Message this thread"
 	if m.mgr != nil {
 		ph = "Tell the manager what to do"
+		if m.mgr.lead {
+			ph = "Talk to your lead agent"
+		}
 	}
 	if m.convSub != "" {
 		if t != nil {
@@ -306,9 +300,9 @@ func (m *Model) threadView(h int) []string {
 		ph = "Read-only: a sub-agent's conversation (esc to go back)"
 	}
 	m.input.Placeholder = ph
-	out = append(out, strings.Split(transcript.PromptBox(m.w, stFaint, left, "", func(s string) string { return s }, transcript.Truncate(where, m.w/2), m.input.View()), "\n")...)
+	out = append(out, strings.Split(transcript.PromptBox(w, stFaint, left, "", func(s string) string { return s }, transcript.Truncate(where, w/2), m.input.View()), "\n")...)
 	for len(out) < h {
-		out = append(out, blank(m.w))
+		out = append(out, blank(w))
 	}
 	return out[:h]
 }
@@ -347,7 +341,7 @@ func (m *Model) helpView() string {
 		{"→ on a thread", "its sub-agents, read-only; enter opens one"},
 		{"n", "new thread in the selected project (VM by default)"},
 		{"p", "new project: from one of your GitHub repos, or from a git checkout on this machine (ctrl+a adds the highlighted folder)"},
-		{"tab / 1 2", "PACK / MONITOR (clients, hosts, guests)"},
+		{"m / ,", "MONITOR (clients, hosts, guests) / SETTINGS; esc goes back"},
 		{"enter  o", "on a MONITOR guest or host: enter opens a shell on it (a new Rex pane when inside Rex); o opens the guest's thread"},
 		{"s  d", "on a MONITOR guest: s sleeps it (stops it, keeps its disk) or wakes it if it's asleep; d downs it (removes it) after a y/n"},
 		{"a", "show or hide archived threads"},
@@ -390,24 +384,22 @@ func (m *Model) subLabel(t *authapi.ThreadSummary) string {
 	return m.convSub
 }
 
-// headerLeft is the top bar's left side in at most w cells: the PACK and MONITOR tabs, or, while
-// a conversation is open, a breadcrumb that continues from PACK. ok is false if it can't fit.
+// headerLeft is the top bar's left side in at most w cells: nothing on the nav view, and the path
+// to what's open over it (MONITOR, SETTINGS or a conversation) after a ‹ that goes back. (The
+// authority's name isn't shown: there it reads as the app's name.) ok is false if it can't fit.
 func (m *Model) headerLeft(w int) (string, bool) {
-	lead := stBold.Render(m.brand()) + "  "
+	const sep = " › "
+	active := lipgloss.NewStyle().Bold(true).Foreground(hAccent).Underline(true)
+	if m.tab == tabPack {
+		return "", true
+	}
+	lead := zone.Mark("crumb:pack", stAccent.Render("‹")) + " "
+	m.zones["crumb:pack"] = m.closeConv
 	if m.tab != tabThread {
-		var tabs []string
-		for i, n := range tabNames {
-			if tab(i) == m.tab {
-				tabs = append(tabs, lipgloss.NewStyle().Bold(true).Foreground(hAccent).Underline(true).Render(n))
-			} else {
-				tabs = append(tabs, stDim.Render(n))
-			}
-		}
-		s := lead + strings.Join(tabs, "  ")
+		s := lead + active.Render(map[tab]string{tabMonitor: "MONITOR", tabSettings: "SETTINGS"}[m.tab])
 		return s, lipgloss.Width(s) <= w
 	}
 	crumbs := m.crumbs()
-	const sep = " › "
 	budget := w - lipgloss.Width(lead)
 	plainW := func(c []string) int {
 		n := 0
@@ -419,8 +411,8 @@ func (m *Model) headerLeft(w int) (string, bool) {
 		}
 		return n
 	}
-	if plainW(crumbs) > budget && len(crumbs) > 2 {
-		crumbs = []string{crumbs[0], crumbs[len(crumbs)-1]} // drop the middle crumbs first
+	if plainW(crumbs) > budget && len(crumbs) > 1 {
+		crumbs = crumbs[len(crumbs)-1:] // drop the project (and title, under a sub-agent) first
 	}
 	if over := plainW(crumbs) - budget; over > 0 {
 		last := len(crumbs) - 1
@@ -430,26 +422,24 @@ func (m *Model) headerLeft(w int) (string, bool) {
 		}
 		crumbs[last] = ansi.Truncate(crumbs[last], keep, "…")
 	}
-	active := lipgloss.NewStyle().Bold(true).Foreground(hAccent).Underline(true)
 	var parts []string
 	for i, c := range crumbs {
-		switch {
-		case i == len(crumbs)-1:
+		if i == len(crumbs)-1 {
 			parts = append(parts, active.Render(c))
-		case i == 0:
-			parts = append(parts, zone.Mark("crumb:pack", stDim.Render(c)))
-		default:
+		} else {
 			parts = append(parts, stDim.Render(c))
 		}
 	}
-	m.zones["crumb:pack"] = m.closeConv
 	return lead + strings.Join(parts, stFaint.Render(sep)), true
 }
 
-// crumbs are the open conversation's path from PACK: its project, its title, its sub-agent.
+// crumbs are the open conversation's path: its project, its title, its sub-agent.
 func (m *Model) crumbs() []string {
-	out := []string{"PACK"}
+	var out []string
 	if g := m.mgr; g != nil {
+		if g.lead {
+			return append(out, "lead")
+		}
 		return append(out, cmpOr(g.name, m.projectName(g.project)), "manager")
 	}
 	t := m.threadByID(m.convID)
@@ -493,5 +483,5 @@ func (m *Model) monitorChips() []string {
 			chips = append(chips, chip("s", sl), chip("d", "down"))
 		}
 	}
-	return append(chips, chip("tab", "settings"), chip("?", "help"), chip("q", "quit"))
+	return append(chips, chip("g", "dashboard"), chip("esc", "back"), chip("?", "help"), chip("q", "quit"))
 }
