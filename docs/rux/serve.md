@@ -145,9 +145,11 @@ project's threads do.
 ```
 
 By default a thread runs in its own rox guest. `"local": true` runs its runner as a process on the host
-instead (unsandboxed, in `~/.rux/threads/ID/work`). `authority` pins to an authority; until the host is
+instead (unsandboxed, in `~/.rux/threads/ID/work`), which only a project whose [zone](projects-and-managers.md#zoning-a-project)
+lists `host` allows; unzoned projects can't. `authority` pins to an authority; until the host is
 in a quorum only its own name is accepted. `vault` (`local` or `leader`) picks where the thread's model
-keys come from.
+keys come from. `runtime` (`container`, `container:apple|docker|podman`, `linux`, `macos`, `fly` or `railway`)
+picks the guest type, within the project's [zone](projects-and-managers.md#zoning-a-project).
 
 ## Run it
 
@@ -230,7 +232,8 @@ the tailnet address). Without `~/.rux/quorum.json` it's a pack of one. `rux quor
   `thread.status` events too, and the status changes of other authorities' threads (their conversation events stay
   on their authority: open the thread, which is proxied).
 - `POST /api/threads` without `placement.local` asks the leader where to run (pinned by
-  `placement.authority`, else the authority with the most free guest slots). If another authority is
+  `placement.authority`, else the authority with the most free guest slots among those that can run a
+  guest type the project's [zone](projects-and-managers.md#zoning-a-project) allows, from the `caps` each reports). If another authority is
   chosen, the create is forwarded to it with the leader's term, which it checks (fencing), and its
   thread is returned.
 - Every `/api/threads/{id}/...` request for a thread on another authority (events, events/page,

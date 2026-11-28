@@ -187,7 +187,8 @@ var managerTools = []mcpTool{
 	{"start_thread", "Start a worker thread: a new sandboxed guest with the project's repo cloned, running Claude Code on the prompt. It works independently; you're told when it finishes a turn. Workers can push branches; only the user merges.",
 		obj(map[string]any{"prompt": str("the task, written so a fresh agent with no other context can do it"), "title": str("a short title for the thread, shown to the user (a few words)"), "branch": str("branch to start from (default: the project's)"),
 			"model": str("model alias such as opus, sonnet, haiku, fable (default: the project's)"), "effort": str("low, medium, high, xhigh or max (default: the project's)"),
-			"authority": str("run it on this authority (host) of the pack; by default the pack picks the one with the most free capacity")}, "prompt")},
+			"authority": str("run it on this authority (host) of the pack; by default the pack picks the one with the most free capacity"),
+			"runtime":   str("guest type: container, container:apple, container:docker, container:podman, linux, macos, fly or railway (default: a container, or the first type the project's zone allows; get_project shows the zone)")}, "prompt")},
 	{"send_message", "Send a message to a worker thread, like a reply from the user. It's queued if the worker is mid-turn.",
 		obj(map[string]any{"thread_id": str("worker thread id"), "text": str("the message")}, "thread_id", "text")},
 	{"read_thread", "Read a worker thread's transcript, condensed: messages, tool calls, errors and shared files.",
@@ -297,6 +298,7 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 		IncludeRemoved bool `json:"include_removed"`
 		Hours          int
 		Authority      string
+		Runtime        string
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &a); err != nil {
@@ -347,6 +349,9 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			if last != "" {
 				fmt.Fprintf(&b, "  latest: %s\n", strings.ReplaceAll(clipText(last, 300), "\n", " "))
 			}
+			if f := s.zoneFlagOf(&m); f != "" {
+				fmt.Fprintf(&b, "  outside the zone: %s (the user may want it removed and restarted inside the zone)\n", f)
+			}
 		}
 		for _, kid := range s.remoteChildren(context.Background())[mgr.meta.ID] {
 			fmt.Fprintf(&b, "- %s %q · %s · on authority %s · started by you\n", kid.ID, kid.Name, kid.Status, kid.Authority)
@@ -359,7 +364,7 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 	case "start_thread":
 		req := createReq{Project: pid, Prompt: a.Prompt, Title: a.Title, Branch: a.Branch, Model: a.Model, Effort: a.Effort,
 			Parent: mgr.meta.ID, ParentAuthority: s.authName(), Depth: s.depth(mgr) + 1, Vault: mgr.meta.Vault,
-			Placement: authapi.Placement{Authority: strings.TrimSpace(a.Authority)}}
+			Placement: authapi.Placement{Authority: strings.TrimSpace(a.Authority)}, Runtime: a.Runtime}
 		// The repo and defaults travel with the request, since another authority may not have the project.
 		s.mu.Lock()
 		if p := s.projects[pid]; p != nil {
@@ -368,6 +373,9 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 				req.Branch = cmpOr(req.Branch, p.Branch)
 			}
 			req.Model, req.Effort = cmpOr(req.Model, p.Model), cmpOr(req.Effort, p.Effort)
+		} else {
+			// A placed thread on an authority without the project keeps to the zone it was placed with.
+			req.Zone = mgr.meta.Zone
 		}
 		s.mu.Unlock()
 		if mgr.meta.Kind != "manager" {
@@ -610,9 +618,9 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			cp = *p
 		}
 		s.mu.Unlock()
-		return textContent(fmt.Sprintf("name: %s\nrepo: %s\ndefault branch: %s\ndefault model: %s\ndefault effort: %s\nnotes:\n%s",
+		return textContent(fmt.Sprintf("name: %s\nrepo: %s\ndefault branch: %s\ndefault model: %s\ndefault effort: %s\nzone (guest types threads may run on): %s\nnotes:\n%s",
 			cp.Name, cmpOr(cp.Repo, "(none: blank workspaces)"), cmpOr(cp.Branch, "the repo's default"), cmpOr(cp.Model, "default"),
-			cmpOr(cp.Effort, "default"), cmpOr(cp.Notes, "(none)"))), nil
+			cmpOr(cp.Effort, "default"), cmpOr(strings.Join(cp.Zone, ", "), "any"), cmpOr(cp.Notes, "(none)"))), nil
 
 	case "update_notes":
 		if a.Notes == nil {

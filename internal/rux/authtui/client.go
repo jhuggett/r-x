@@ -107,6 +107,8 @@ type Project struct {
 	Threads  int    `json:"threads"`
 	Archived int    `json:"archived_threads"`
 	Closed   bool   `json:"archived"` // the project itself is archived
+	// Zone is the guest types the project's threads may run on, such as container:docker or macos; empty: any.
+	Zone []string `json:"zone,omitempty"`
 }
 
 // Projects is GET /api/projects.

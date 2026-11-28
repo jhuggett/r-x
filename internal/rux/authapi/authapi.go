@@ -56,6 +56,18 @@ type HostInfo struct {
 	Load       float64 `json:"load"`
 	GuestsMax  int     `json:"guests_max"`
 	GuestsUsed int     `json:"guests_used"`
+	// Caps is the kinds of guest the authority can run (macos, linux, container:apple, container:docker,
+	// container:podman, fly, railway, host), from its latest check; absent before the first.
+	Caps []string `json:"caps,omitempty"`
+}
+
+// Capabilities is GET /api/capabilities: what an authority can run, and why not the rest.
+type Capabilities struct {
+	Authority string            `json:"authority"`
+	Kinds     []string          `json:"kinds"`
+	Missing   map[string]string `json:"missing"`            // kind → why it isn't available
+	Checked   string            `json:"checked,omitempty"`  // RFC 3339; empty before the first check
+	Checking  bool              `json:"checking,omitempty"` // a check is running
 }
 
 // Placement says where a thread or sub-agent runs.
@@ -92,6 +104,9 @@ type ThreadSummary struct {
 	Cost            float64 `json:"cost"`
 	Updated         string  `json:"updated"`        // RFC 3339
 	Kind            string  `json:"kind,omitempty"` // "manager" for a project's manager, else ""
+	// ZoneFlag says why the thread runs outside its project's zone, e.g. "runs on linux, outside
+	// zone container:podman"; empty when it fits. Zone changes flag threads; they don't stop them.
+	ZoneFlag string `json:"zone_flag,omitempty"`
 }
 
 // Event types carried by PackEvent.

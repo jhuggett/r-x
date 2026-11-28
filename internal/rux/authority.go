@@ -93,6 +93,7 @@ const authorityUsage = `usage: rux authority start [--foreground] [serve flags]
        rux authority rename NAME
        rux authority mascot "WHAT YOUR AGENT LOOKS LIKE"
        rux authority mascot --reset
+       rux authority caps [--refresh] [--json]   the guest types this machine can run
 `
 
 func runAuthority(args []string) {
@@ -129,6 +130,8 @@ func runAuthority(args []string) {
 		}
 	case "status":
 		os.Exit(statusAuthority(dir, os.Stdout))
+	case "caps", "capabilities":
+		authorityCaps(args)
 	case "rename":
 		authorityRename(args)
 	case "mascot":
@@ -306,6 +309,11 @@ func statusAuthority(dir string, w io.Writer) int {
 		n += len(a.Threads)
 	}
 	fmt.Fprintf(w, "pack:      leader %s, term %d, %d authorities, %d threads\n", p.Leader, p.Term, len(p.Authorities), n)
+	for _, a := range p.Authorities {
+		if a.Host.Caps != nil {
+			fmt.Fprintf(w, "runs:      %-14s %s\n", a.Name, strings.Join(a.Host.Caps, ", "))
+		}
+	}
 	return 0
 }
 

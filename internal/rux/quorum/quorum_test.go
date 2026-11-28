@@ -350,6 +350,52 @@ func TestScheduler(t *testing.T) {
 	}
 }
 
+// A thread only goes to an authority that can run a kind of guest it may use: the most free
+// of those, never a freer one that can't. One that hasn't reported is assumed able to.
+func TestSchedulerCaps(t *testing.T) {
+	c := func(name string, used int, caps ...string) candidate {
+		return candidate{Name: name, Host: HostInfo{GuestsUsed: used, GuestsMax: 4, Caps: caps}}
+	}
+	cands := []candidate{c("linux", 0, "container:docker", "host"), c("mac1", 3, "macos", "linux", "container:apple", "host"), c("mac2", 1, "macos", "container:apple", "host")}
+	if got, err := schedule(cands, PlaceRequest{Kinds: []string{"macos"}}); err != nil || got.Name != "mac2" {
+		t.Errorf("macos: %v %v", got.Name, err)
+	}
+	if got, _ := schedule(cands, PlaceRequest{Kinds: []string{"linux", "container:podman"}}); got.Name != "mac1" {
+		t.Errorf("linux: %v", got.Name)
+	}
+	if got, _ := schedule(cands, PlaceRequest{}); got.Name != "linux" {
+		t.Errorf("no kinds: %v", got.Name)
+	}
+	_, err := schedule(cands, PlaceRequest{Kinds: []string{"macos"}, Pinned: "linux"})
+	if !errors.Is(err, ErrIncapable) || !strings.Contains(err.Error(), "linux can run container:docker, host") {
+		t.Errorf("pinned to an incapable host: %v", err)
+	}
+	if _, err := schedule(cands, PlaceRequest{Kinds: []string{"fly"}}); !errors.Is(err, ErrIncapable) || errorCode(err) != "incapable" {
+		t.Errorf("nobody runs fly: %v", err)
+	}
+	// An authority that hasn't reported: fine for an unzoned project, skipped for a zoned one.
+	withOld := append(cands, c("old", 0))
+	if got, err := schedule(withOld, PlaceRequest{Kinds: []string{"fly"}}); err != nil || got.Name != "old" {
+		t.Errorf("unreported caps, unzoned: %v %v", got.Name, err)
+	}
+	if _, err := schedule(withOld, PlaceRequest{Kinds: []string{"fly"}, Zoned: true}); !errors.Is(err, ErrIncapable) {
+		t.Errorf("unreported caps, zoned: %v", err)
+	}
+	if got, _ := schedule(withOld, PlaceRequest{Kinds: []string{"container:docker"}, Zoned: true}); got.Name != "linux" {
+		t.Errorf("zoned skips the freer unreported one: %v", got.Name)
+	}
+	_, err = schedule(withOld, PlaceRequest{Kinds: []string{"container:docker"}, Zoned: true, Pinned: "old"})
+	if !errors.Is(err, ErrIncapable) || !strings.Contains(err.Error(), "old hasn't reported what it can run yet") {
+		t.Errorf("zoned pin to an unreported authority: %v", err)
+	}
+	if got, err := schedule(withOld, PlaceRequest{Kinds: []string{"container:docker"}, Pinned: "old"}); err != nil || got.Name != "old" {
+		t.Errorf("unzoned pin to an unreported authority: %v %v", got.Name, err)
+	}
+	if _, err := schedule([]candidate{c("mac", 4, "macos"), c("linux", 0, "host")}, PlaceRequest{Kinds: []string{"macos"}}); !errors.Is(err, ErrNoCapacity) {
+		t.Errorf("full Mac: %v", err)
+	}
+}
+
 func TestPlacementUsesReports(t *testing.T) {
 	nodes := createPack(t, "a", "b")
 	a, b := nodes[0], nodes[1]
