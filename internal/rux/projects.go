@@ -49,7 +49,7 @@ type projectView struct {
 	Manager         string        `json:"manager,omitempty"` // the live manager thread's ID
 	ManagerStatus   string        `json:"manager_status,omitempty"`
 	ManagerReplied  time.Time     `json:"manager_replied,omitempty"`
-	Flagged         []zoneFlagged `json:"flagged,omitempty"` // threads outside the zone
+	Flagged         []zoneFlagged `json:"flagged,omitempty"` // threads outside the zone, or on a guest type their host can no longer run
 }
 
 // zoneFlagged is a live thread running outside its project's zone.
@@ -189,10 +189,8 @@ func (s *server) projectViews() []projectView {
 		if v == nil || m.Status == "destroyed" || m.Status == "destroying" {
 			continue
 		}
-		if s.backend != "local" {
-			if f := zoneFlag(&m, v.Zone); f != "" {
-				v.Flagged = append(v.Flagged, zoneFlagged{ID: m.ID, Title: m.Title, Flag: f})
-			}
+		if f := s.threadFlag(&m, v.Zone); f != "" {
+			v.Flagged = append(v.Flagged, zoneFlagged{ID: m.ID, Title: m.Title, Flag: f})
 		}
 		if m.Kind == "manager" {
 			if v.Manager == "" {

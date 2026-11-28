@@ -538,3 +538,82 @@ func TestZoneFlagNeedsAGuest(t *testing.T) {
 		t.Errorf("a thread whose guest never came up: %q", f)
 	}
 }
+
+func TestCapFlag(t *testing.T) {
+	docker := threadMeta{Status: "idle", Backend: "rox", Guest: "rv-x-0123456789ab", Runtime: "container", GuestEngine: "docker"}
+	for _, tc := range []struct {
+		m    threadMeta
+		caps []string
+		want string
+	}{
+		{docker, []string{"container:podman", "host"}, "host demo can no longer run container:docker"},
+		{docker, []string{"container:docker", "host"}, ""},
+		{docker, nil, ""}, // not checked yet
+		{threadMeta{Status: "idle", Backend: "local"}, []string{"host"}, ""},
+		{threadMeta{Status: "idle", Backend: "rox", Guest: "rv-x-0123456789ab", Runtime: "container"}, []string{"host"}, ""}, // engine unknown
+		{threadMeta{Status: "failed", Backend: "rox", Runtime: "macos"}, []string{"host"}, ""},                               // no guest
+		{threadMeta{Status: "destroyed", Backend: "rox", Guest: "rv-x-0123456789ab", Runtime: "macos"}, []string{"host"}, ""},
+	} {
+		if got := capFlag(&tc.m, tc.caps, "demo"); got != tc.want {
+			t.Errorf("%+v with %v: %q, want %q", tc.m, tc.caps, got, tc.want)
+		}
+	}
+}
+
+// When the host loses a capability, threads using it are flagged (not stopped), and the flag
+// clears when it comes back. A zone flag, being the more specific, wins.
+func TestCapabilityLossFlagsThreads(t *testing.T) {
+	s, log := zonedServer(t)
+	pid := projectIDFor("https://github.com/acme/app.git")
+	s.caps.kinds = []string{"container:docker", "container:podman", "host"}
+	th, err := s.createThread(createReq{Project: pid, Prompt: "x", Runtime: "container:docker"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "rox up", func() bool { return strings.Contains(readLog(log), "up container") })
+	waitFor(t, "guest kind", func() bool { return th.view().GuestKind == "container:docker" })
+	if f := s.viewOf(th).ZoneFlag; f != "" {
+		t.Fatalf("flag before the loss: %q", f)
+	}
+	old := detectCapsFn
+	t.Cleanup(func() { detectCapsFn = old })
+	detectCapsFn = func(bool) ([]string, map[string]string) {
+		return []string{"container:podman", "host"}, map[string]string{"container:docker": "docker isn't running (docker info failed)"}
+	}
+	s.refreshCaps()
+	want := "host mac can no longer run container:docker"
+	if f := s.viewOf(th).ZoneFlag; f != want {
+		t.Errorf("thread flag: %q", f)
+	}
+	if sums := s.threadSummaries(); len(sums) != 1 || sums[0].ZoneFlag != want {
+		t.Errorf("pack summary: %+v", sums)
+	}
+	var v projectView
+	for _, p := range s.projectViews() {
+		if p.ID == pid {
+			v = p
+		}
+	}
+	if len(v.Flagged) != 1 || v.Flagged[0].Flag != want {
+		t.Errorf("project flags: %+v", v.Flagged)
+	}
+	if st := th.view().Status; st == "destroying" || st == "destroyed" {
+		t.Errorf("the loss stopped the thread: %s", st)
+	}
+	s.mu.Lock()
+	s.projects[pid].Zone = []string{"container:podman"}
+	s.mu.Unlock()
+	if f := s.viewOf(th).ZoneFlag; f != "runs on container:docker, outside zone container:podman" {
+		t.Errorf("zone flag first: %q", f)
+	}
+	s.mu.Lock()
+	s.projects[pid].Zone = nil
+	s.mu.Unlock()
+	detectCapsFn = func(bool) ([]string, map[string]string) {
+		return []string{"container:docker", "container:podman", "host"}, map[string]string{}
+	}
+	s.refreshCaps()
+	if f := s.viewOf(th).ZoneFlag; f != "" {
+		t.Errorf("flag after docker came back: %q", f)
+	}
+}

@@ -147,7 +147,7 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 		kinds = placeKinds(zone, req.Runtime, req.Placement.Local)
 	}
 	req.Zone = zone
-	p, err := s.node.Place(ctx, quorum.PlaceRequest{Pinned: req.Placement.Authority, Kinds: kinds})
+	p, err := s.node.Place(ctx, quorum.PlaceRequest{Pinned: req.Placement.Authority, Kinds: kinds, Zoned: len(zone) > 0})
 	if err != nil {
 		return nil, placementError(err)
 	}

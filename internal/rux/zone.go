@@ -422,10 +422,40 @@ func zoneFlag(m *threadMeta, zone []string) string {
 
 // zoneFlagOf is zoneFlag with the thread's project's zone; it takes s.mu, so no thread lock may be held.
 func (s *server) zoneFlagOf(m *threadMeta) string {
+	return s.threadFlag(m, s.projectZone(m.Project))
+}
+
+// threadFlag is why a live thread needs attention: outside its project's zone, or on a kind of
+// guest this authority can no longer run (Docker stopped, say). Both are worked out each time,
+// so a flag clears when the zone or the capability comes back; neither stops the thread.
+func (s *server) threadFlag(m *threadMeta, zone []string) string {
 	if s.backend == "local" {
 		return "" // a test authority that runs every thread on the host
 	}
-	return zoneFlag(m, s.projectZone(m.Project))
+	if f := zoneFlag(m, zone); f != "" {
+		return f
+	}
+	return capFlag(m, s.capKinds(), s.authName())
+}
+
+// capFlag says when a live thread's guest is of a kind its authority's latest check found it
+// can't run. Nothing is flagged before the first check, or when the guest's kind isn't known.
+func capFlag(m *threadMeta, caps []string, authority string) string {
+	if caps == nil {
+		return ""
+	}
+	switch m.Status {
+	case "destroyed", "destroying", "lost":
+		return ""
+	}
+	if m.Backend != "local" && m.Guest == "" {
+		return ""
+	}
+	kind := threadKind(m)
+	if kind == "" || kind == "container" || slices.Contains(caps, kind) {
+		return ""
+	}
+	return "host " + authority + " can no longer run " + kind
 }
 
 // learnGuestKind asks rox what kind of guest a thread got, when its record doesn't say, so

@@ -116,8 +116,8 @@ sub-agents from `start_thread`, which takes an optional `runtime`):
 - **Placement.** In a pack, the leader only places a thread on an authority that can run a kind of guest
   the zone allows (or the one asked for), the one with the most free slots among them. Pinning to an
   authority that can't fails with 409, naming what it can run. An authority that hasn't reported its
-  capabilities yet (just started, or an older rux) is assumed able to, and refuses the thread itself if
-  not. The zone travels with the placed request; the authority that runs it also applies its own project's
+  capabilities yet (just started, or an older rux) is skipped for a zoned project, and pinning a zoned
+  project's thread to it fails saying so; an unzoned project can still use it. The zone travels with the placed request; the authority that runs it also applies its own project's
   zone (the thread gets what both allow).
 - **The type.** A thread that names a `runtime` the zone doesn't allow fails with a 400 that names the zone;
   one the authority can't run fails naming what it can. `runtime` also takes `container:ENGINE`, which runs
@@ -127,13 +127,17 @@ sub-agents from `start_thread`, which takes an optional `runtime`):
 - **Existing guests.** A `guest` is checked with `rox inspect`; one of another kind is refused.
 - **The host.** `placement.local` needs `host` in the zone (above).
 
-#### Changing a zone
+#### Flagged threads
 
-Threads already running keep their guests. Those whose guest no longer fits are **flagged**, not stopped:
+Threads already running keep their guests. Those that no longer fit are **flagged**, not stopped: when a
+zone change leaves their guest outside it, or when their authority can no longer run their guest's type
+(Docker stopped, say: `"host demo can no longer run container:docker"`, from its latest capability check).
+The flag is worked out each time it's shown, so it clears when the zone or the capability comes back. It shows as
 `zone_flag` on the thread in `GET /api/threads`, `GET /api/threads/{id}` and the pack's thread summaries
-(e.g. `"runs on linux, outside zone container:podman"`), `flagged` on the project, a ⚑ line in the app's
+(e.g. `"runs on linux, outside zone container:podman"`), `flagged` on the project, a ⚠ line in the app's
 thread lists and the PACK view, `rux project ls` and `rux project zone`, and the manager's `list_threads`.
-Remove a flagged thread and start it again to move it inside the zone. A thread on a container whose engine
+Remove a flagged thread and start it again to move it. Threads in an unzoned project that run on the host
+(from before `host` became opt-in) are flagged as outside the zone. A thread on a container whose engine
 rox chose is flagged once rux has asked rox which engine it got.
 
 A local-directory project's zone must include `container`, `linux` or `macos`, which can take a copy of

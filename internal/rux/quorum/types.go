@@ -102,6 +102,7 @@ type PlaceRequest struct {
 	Requester string   `json:"requester"`
 	Pinned    string   `json:"pinned,omitempty"` // "placement": {"authority": NAME}
 	Kinds     []string `json:"kinds,omitempty"`  // only authorities that can run one of these guest kinds (HostInfo.Caps)
+	Zoned     bool     `json:"zoned,omitempty"`  // the project is zoned: authorities that haven't reported capabilities are skipped
 }
 
 // Placement is a decision, to be executed by Authority. Executors reject a Term older than
