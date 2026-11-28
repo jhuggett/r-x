@@ -386,6 +386,9 @@ func TestPlacementRoundTripAndSubAgents(t *testing.T) {
 	s, th, _ := testServer(t)
 	s.name, s.projects, s.started = "mac", map[string]*project{}, time.Now()
 	s.roxBin, s.advertise = "/nonexistent/rox", "127.0.0.1:1"
+	s.mu.Lock()
+	s.ensureProjectLocked("").Zone = []string{"host"} // placement.local needs host in the zone
+	s.mu.Unlock()
 	s.attach(th)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/threads", s.handleCreate)

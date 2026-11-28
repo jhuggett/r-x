@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"github.com/rex-agents/r-x/internal/rux/transcript"
 )
 
@@ -20,8 +21,11 @@ const projectUsage = `usage: rux project ls                            the autho
 
 PROJECT is a project id (rux project ls); the default is this checkout's, from its origin remote.
 TYPE is one of: macos, linux (Tart VMs), container (any engine), container:apple,
-container:docker, container:podman, fly or railway. Threads already running keep their guests.
-A zoned project's threads that don't name a runtime get the first type the zone allows.
+container:docker, container:podman, fly, railway, or host: no guest, the thread runs unsandboxed
+on the authority's machine (placement.local). host is off unless a zone lists it, unzoned too.
+Threads that don't name a runtime get one the zone allows and their authority can run (rux
+authority caps). Threads already running keep their guests; those outside a new zone are
+flagged, and listed here.
 `
 
 // runProject is `rux project`. It talks to the authority on this machine: a project's zone is
@@ -36,13 +40,17 @@ func runProject(args []string) {
 	}
 	switch args[0] {
 	case "ls", "list":
-		var ps []project
+		var ps []projectView
 		projectCall("GET", "/api/projects", nil, &ps)
 		for _, p := range ps {
 			if p.Archived {
 				continue
 			}
-			fmt.Printf("%-32s %-28s %s\n", p.ID, p.Name, transcript.StDim.Render(zoneText(p.Zone)))
+			flag := ""
+			if n := len(p.Flagged); n > 0 {
+				flag = transcript.StAccent.Render(fmt.Sprintf("  ⚑ %d outside the zone", n))
+			}
+			fmt.Printf("%-32s %-28s %s%s\n", p.ID, p.Name, transcript.StDim.Render(zoneText(p.Zone)), flag)
 		}
 	case "zone":
 		projectZoneCmd(args[1:], usage)
@@ -101,7 +109,7 @@ func projectZoneCmd(args []string, usage func()) {
 		fail("rux project zone: give types or --clear, not both")
 	}
 	path := "/api/projects/" + url.PathEscape(id)
-	var p project
+	var p projectView
 	if clear || len(pos) > 0 {
 		zone, err := parseZone(pos)
 		if err != nil {
@@ -124,13 +132,9 @@ func projectZoneCmd(args []string, usage func()) {
 		mark = transcript.StAccent.Render("◆") + " "
 	}
 	fmt.Printf("%s%s: %s\n", mark, p.ID, zoneText(p.Zone))
-}
-
-func zoneText(zone []string) string {
-	if len(zone) == 0 {
-		return "unzoned (any guest type)"
+	for _, f := range p.Flagged {
+		fmt.Printf("  %s %s  %s  %s\n", transcript.StAccent.Render("⚑"), f.ID, f.Title, transcript.StDim.Render(f.Flag))
 	}
-	return "zoned to " + strings.Join(zone, ", ")
 }
 
 // checkoutProject is the project id for this directory's origin remote, or "".
@@ -152,5 +156,46 @@ func projectCall(method, path string, in, out any) {
 	}
 	if err := callAuthority(method, path, in, out); err != nil {
 		fail("rux project: %v", err)
+	}
+}
+
+// authorityCaps is `rux authority caps`: the guest types this authority can run, and why not the rest.
+func authorityCaps(args []string) {
+	var refresh, asJSON bool
+	for _, a := range args {
+		switch a {
+		case "--refresh":
+			refresh = true
+		case "--json":
+			asJSON = true
+		default:
+			fmt.Fprint(os.Stderr, authorityUsage)
+			os.Exit(2)
+		}
+	}
+	var c authapi.Capabilities
+	method := "GET"
+	if refresh {
+		method = "POST"
+	}
+	if err := callAuthority(method, "/api/capabilities", nil, &c); err != nil {
+		fail("rux authority caps: %v", err)
+	}
+	if asJSON {
+		b, _ := json.MarshalIndent(c, "", "  ")
+		fmt.Println(string(b))
+		return
+	}
+	if c.Checked == "" {
+		fmt.Printf("%s hasn't finished checking yet; try again in a moment, or with --refresh\n", c.Authority)
+		return
+	}
+	fmt.Printf("%s can run (checked %s):\n", transcript.StBold.Render(c.Authority), c.Checked)
+	for _, k := range allKinds {
+		if slices.Contains(c.Kinds, k) {
+			fmt.Printf("  %s %s\n", transcript.StAccent.Render("✓"), k)
+		} else {
+			fmt.Printf("  %s %-17s %s\n", transcript.StDim.Render("·"), k, transcript.StDim.Render(c.Missing[k]))
+		}
 	}
 }

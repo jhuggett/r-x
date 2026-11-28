@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -41,13 +42,21 @@ type project struct {
 
 type projectView struct {
 	project
-	Threads         int       `json:"threads"`  // not removed
-	Active          int       `json:"active"`   // running, or being set up
-	Activity        time.Time `json:"activity"` // latest thread update, or the project's own
-	ArchivedThreads int       `json:"archived_threads"`
-	Manager         string    `json:"manager,omitempty"` // the live manager thread's ID
-	ManagerStatus   string    `json:"manager_status,omitempty"`
-	ManagerReplied  time.Time `json:"manager_replied,omitempty"`
+	Threads         int           `json:"threads"`  // not removed
+	Active          int           `json:"active"`   // running, or being set up
+	Activity        time.Time     `json:"activity"` // latest thread update, or the project's own
+	ArchivedThreads int           `json:"archived_threads"`
+	Manager         string        `json:"manager,omitempty"` // the live manager thread's ID
+	ManagerStatus   string        `json:"manager_status,omitempty"`
+	ManagerReplied  time.Time     `json:"manager_replied,omitempty"`
+	Flagged         []zoneFlagged `json:"flagged,omitempty"` // threads outside the zone
+}
+
+// zoneFlagged is a live thread running outside its project's zone.
+type zoneFlagged struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Flag  string `json:"flag"`
 }
 
 const scratchID = "scratch"
@@ -179,6 +188,11 @@ func (s *server) projectViews() []projectView {
 		}
 		if v == nil || m.Status == "destroyed" || m.Status == "destroying" {
 			continue
+		}
+		if s.backend != "local" {
+			if f := zoneFlag(&m, v.Zone); f != "" {
+				v.Flagged = append(v.Flagged, zoneFlagged{ID: m.ID, Title: m.Title, Flag: f})
+			}
 		}
 		if m.Kind == "manager" {
 			if v.Manager == "" {
@@ -335,6 +349,7 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	notesChanged := next.Notes != p.Notes
+	zoneChanged := !slices.Equal(next.Zone, p.Zone)
 	next.Updated = time.Now()
 	*p = next
 	s.saveProjectLocked(p)
@@ -353,6 +368,19 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			t.mu.Unlock()
+		}
+	}
+	if zoneChanged {
+		for _, t := range ts {
+			if t.view().Project == next.ID {
+				go s.learnGuestKind(t) // threads from before guest kinds were recorded
+			}
+		}
+	}
+	for _, v := range s.projectViews() {
+		if v.ID == next.ID {
+			writeJSONResp(w, 200, v) // with the threads the zone now flags
+			return
 		}
 	}
 	writeJSONResp(w, 200, next)

@@ -74,6 +74,7 @@ type server struct {
 	mu       sync.Mutex
 	threads  map[string]*thread
 	projects map[string]*project
+	caps     capsState // what this machine can run (caps.go)
 	viewers  viewers
 }
 
@@ -98,6 +99,8 @@ type threadMeta struct {
 	Backend         string    `json:"backend"`
 	Runtime         string    `json:"runtime,omitempty"`      // rox up's backend: container, linux, macos, fly or railway
 	GuestEngine     string    `json:"guest_engine,omitempty"` // rox up --engine for a container (container, docker or podman); empty: rox's default
+	GuestKind       string    `json:"guest_kind,omitempty"`   // the guest's kind (zone.go), once known: container:docker, macos, …
+	ZoneFlag        string    `json:"zone_flag,omitempty"`    // why it runs outside its project's zone; computed, never stored
 	Zone            []string  `json:"zone,omitempty"`         // the zone a placed thread brought, which its sub-agents keep to where the project isn't
 	SharedGuest     bool      `json:"shared_guest,omitempty"` // runs in an existing guest that rux didn't start, and mustn't stop or remove
 	Created         time.Time `json:"created"`
@@ -234,6 +237,7 @@ func runServe(args []string) {
 	app, guest := s.routes()
 	s.inner = app
 	go s.statsLoop()
+	go s.capsLoop()
 	go s.sleepLoop()
 	go fetchContainerStats() // warm the cache so the first monitor view is instant
 	go func() {
@@ -704,14 +708,8 @@ func (s *server) createThread(req createReq) (*thread, error) {
 			zoneID, strings.Join(s.projectZone(zoneID), ", "), strings.Join(req.Zone, ", "))}
 	}
 	req.Runtime, req.Guest = strings.TrimSpace(req.Runtime), strings.TrimSpace(req.Guest)
-	var guestEngine string
-	if req.Guest != "" {
-		if !guestNameOK.MatchString(req.Guest) {
-			return nil, &reqError{400, "invalid guest name"}
-		}
-		req.Runtime = ""
-	} else if req.Runtime, guestEngine, err = zoneRuntime(zone, req.Runtime, zoneID); err != nil {
-		return nil, err
+	if req.Guest != "" && !guestNameOK.MatchString(req.Guest) {
+		return nil, &reqError{400, "invalid guest name"}
 	}
 	if proj.Dir != "" {
 		if err := s.checkDirProjectPlacement(&proj, &req); err != nil {
@@ -725,13 +723,25 @@ func (s *server) createThread(req createReq) (*thread, error) {
 	if local && proj.Dir != "" {
 		return nil, &reqError{400, "project " + proj.ID + " is a local directory, which threads get a copy of in a guest; it can't run unsandboxed on the host"}
 	}
-	if local && len(zone) > 0 {
-		return nil, &reqError{400, fmt.Sprintf("project %s is zoned to %s, so its threads run in those guests, not unsandboxed on the host", zoneID, strings.Join(zone, ", "))}
-	}
-	if req.Guest != "" && !local {
-		if err := s.checkGuestZone(zone, req.Guest, zoneID); err != nil {
+	// Where it runs: the zone and what this authority can run decide, or the existing guest.
+	// An authority started with --backend local (testing) runs everything on the host.
+	var guestEngine, guestKindKnown string
+	switch {
+	case s.backend == "local":
+		if req.Runtime, guestEngine, err = zoneRuntimeUnchecked(req.Runtime); err != nil {
 			return nil, err
 		}
+	case req.Guest != "" && !local:
+		req.Runtime = ""
+		if guestKindKnown, err = s.checkGuestZone(zone, req.Guest, zoneID); err != nil {
+			return nil, err
+		}
+	default:
+		pl, err := pickRuntime(zone, s.capKinds(), req.Runtime, local, zoneID, s.authName())
+		if err != nil {
+			return nil, err
+		}
+		local, req.Runtime, guestEngine = pl.host, pl.rt, pl.engine
 	}
 	if local {
 		req.Runtime, req.Guest, guestEngine = "", "", ""
@@ -764,7 +774,7 @@ func (s *server) createThread(req createReq) (*thread, error) {
 		ID: id, Title: title, Project: req.Project, Kind: req.Kind, Parent: req.Parent, ParentAuthority: req.ParentAuthority, Depth: req.Depth,
 		Repo: req.Repo, Branch: req.Branch, Prompt: req.Prompt, Model: req.Model, Effort: req.Effort,
 		Status: "provisioning", Backend: s.backend, Created: now, Updated: now, Token: randHex(24),
-		Runtime: req.Runtime, GuestEngine: guestEngine, Zone: req.Zone, Guest: req.Guest, SharedGuest: req.Guest != "", Vault: vault, Engine: engine, LocalDir: proj.Dir,
+		Runtime: req.Runtime, GuestEngine: guestEngine, GuestKind: guestKindKnown, Zone: req.Zone, Guest: req.Guest, SharedGuest: req.Guest != "", Vault: vault, Engine: engine, LocalDir: proj.Dir,
 	}
 	if local {
 		meta.Backend = "local"
@@ -1388,6 +1398,7 @@ func (s *server) provisionRox(t *thread) {
 		t.setStatusLocked("starting")
 	}
 	t.mu.Unlock()
+	go s.learnGuestKind(t) // for zone flags, when rox picked the engine
 	s.watchConnect(t)
 }
 
@@ -1543,6 +1554,8 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("PUT /api/theme", s.handleThemeUpdate)
 	app.HandleFunc("DELETE /api/theme", s.handleThemeReset)
 	app.HandleFunc("GET /api/pack", s.handlePack)
+	app.HandleFunc("GET /api/capabilities", s.handleCapabilities)
+	app.HandleFunc("POST /api/capabilities", s.handleCapabilitiesRefresh)
 	app.HandleFunc("GET /api/pack/stream", s.handlePackStream)
 
 	guest = http.NewServeMux()

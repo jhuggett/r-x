@@ -349,6 +349,9 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			if last != "" {
 				fmt.Fprintf(&b, "  latest: %s\n", strings.ReplaceAll(clipText(last, 300), "\n", " "))
 			}
+			if f := s.zoneFlagOf(&m); f != "" {
+				fmt.Fprintf(&b, "  outside the zone: %s (the user may want it removed and restarted inside the zone)\n", f)
+			}
 		}
 		for _, kid := range s.remoteChildren(context.Background())[mgr.meta.ID] {
 			fmt.Fprintf(&b, "- %s %q · %s · on authority %s · started by you\n", kid.ID, kid.Name, kid.Status, kid.Authority)

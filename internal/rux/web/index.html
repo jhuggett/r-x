@@ -157,6 +157,9 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height:
 .prow .dot { align-self: center; }
 .prow .pt1 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prow .pt2 { flex: none; font-size: 12px; color: var(--muted); }
+.prow { flex-wrap: wrap; }
+.prow .pt2.zflag { flex-basis: 100%; padding-left: 18px; white-space: normal; }
+.pcard .l2.warn { white-space: normal; }
 .notes { width: 100%; min-height: 120px; border: 1px solid var(--line3); background: var(--panel); border-radius: 10px; padding: 12px; line-height: 1.55; font-size: 13px; }
 .notes:focus { border-color: var(--accent); }
 .saved { font-size: 12px; color: var(--ok); }
@@ -225,6 +228,15 @@ select.sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 .zone-set label.ck { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--panel); white-space: nowrap; }
 .zone-set label.ck input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
 .zone-set label.ck.on { border-color: var(--accent); }
+.zone-set label.ck.host { border-style: dashed; }
+.zone-warn { color: var(--warn); }
+.zflag { color: var(--warn) !important; }
+.caps-list { display: grid; gap: 6px; }
+.caps-row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 12.5px; }
+.caps-row b { color: var(--bright); font-weight: 600; }
+.caps { display: flex; gap: 4px; flex-wrap: wrap; }
+.cap { border: 1px solid var(--line3); border-radius: 6px; padding: 1px 6px; font-size: 11.5px; color: var(--text); background: var(--panel); }
+.cap.host { color: var(--warn); border-color: var(--warn); }
 .rlist-wrap { margin-top: 6px; }
 
 /* WORK: new thread */
@@ -595,7 +607,8 @@ const threadRow = (t, cls = "") => h("a", { class: "row " + cls + (t.id === curr
   dot(t),
   h("div", { class: "row-main" },
     h("div", { class: "row-title" }, t.title),
-    h("div", { class: "row-sub" }, `${t.branch ? t.branch + " · " : ""}${t.model ? t.model + " · " : ""}${statusText(t)} · ${ago(t.updated)}`)));
+    h("div", { class: "row-sub" }, `${t.branch ? t.branch + " · " : ""}${t.model ? t.model + " · " : ""}${statusText(t)} · ${ago(t.updated)}`),
+    t.zone_flag ? h("div", { class: "row-sub zflag", title: t.zone_flag }, "⚠ " + t.zone_flag) : null));
 function renderList() {
   const list = $("#list");
   $("#sb-new").href = currentProject ? "#/new/p/" + encodeURIComponent(currentProject) : "#/new";
@@ -1069,7 +1082,8 @@ function showPack() {
     const newLink = h("a", { href: newHref }, h("kbd", {}, "n"), "new thread");
     const tcards = threads.map(t => card("t:" + t.id, k === "thread" && t.id === packSel.thread, () => pick("thread", null, t.id), packDot(t.status), t.title || t.id,
       line("", `${t.status} · ${t.authority}${t.guest ? " · " + t.guest : t.placement?.local ? " · local" : ""}`),
-      line("", (t.parent ? "worker" : "by hand") + " · " + money(t.cost) + (t.updated ? " · " + ago(t.updated) : ""))));
+      line("", (t.parent ? "worker" : "by hand") + " · " + money(t.cost) + (t.updated ? " · " + ago(t.updated) : "")),
+      t.zone_flag ? line("warn", "⚠ " + t.zone_flag) : null));
 
     const cur = k === "thread" ? threads.find(t => t.id === packSel.thread) : null;
     setFoot(["pack", k === "leader" ? p.leader || "leader" : k === "project" ? projName(packSel.project) : cur?.title || cur?.id || "thread"],
@@ -1097,6 +1111,7 @@ function showPack() {
       const subs = cur.subagents || [];
       return [head(packDot(cur.status), cur.title || cur.id),
         dl(["status", cur.status], ["authority", cur.authority], ["guest", cur.guest || (cur.placement?.local ? "local, no guest" : "-")], ["kind", cur.parent ? "worker" : "by hand"], ["spend", money(cur.cost)], ["updated", cur.updated ? ago(cur.updated) + " ago" : "-"], ["project", projName(cur.project)]),
+        cur.zone_flag ? h("div", { class: "zflag" }, "⚠ " + cur.zone_flag) : null,
         subs.length ? h("div", {}, h("h2", { class: "lbl", style: "margin-bottom:8px" }, plural(subs.length, "sub-agent")),
           h("ul", {}, ...subs.map(s => h("li", {}, h("a", { href: "#/t/" + encodeURIComponent(cur.id) + "/s/" + encodeURIComponent(s.id) },
             h("span", { class: "dot " + packDot(s.status), "aria-hidden": "true" }), s.name || s.id, h("small", {}, `${s.status} · ${s.authority || cur.authority}`)))))) : null,
@@ -1112,6 +1127,10 @@ function showPack() {
     }
     return [head(p.degraded ? "provisioning" : packDot(leader ? leader.status : "down"), p.leader || "no leader"),
       dl(["role", "leader"], ["term", String(p.term || 0)], ["vault", (p.vault_ok ? "ok" : "unreachable") + (p.vault_host ? " · " + p.vault_host : ""), p.vault_ok ? "" : "bad"], ["authorities", `${up}/${auths.length} up`], ["threads", `${all.filter(isWorking).length}/${all.length} working`], ["uptime", leader?.started ? uptime(leader.started) : "-"]),
+      h("div", { class: "caps-list" }, h("h2", { class: "lbl", style: "margin-bottom:8px" }, "can run"),
+        ...auths.map(a => h("div", { class: "caps-row" }, h("b", {}, a.name), a.host?.caps
+          ? h("span", { class: "caps" }, ...a.host.caps.map(c => h("span", { class: "cap" + (c === "host" ? " host" : "") }, c)))
+          : h("span", { class: "pnote" }, a.status === "up" ? "checking…" : a.status)))),
       h("a", { class: "btn open", href: "#/monitor" }, h("kbd", {}, "enter"), "open monitor")];
   }
   draw();
@@ -1358,11 +1377,12 @@ function threadsPanel(pid) {
   let last = null;
   function render() {
     const ts = threads.filter(t => t.project === pid && t.kind !== "manager" && t.status !== "destroyed" && !t.archived);
-    const key = ts.map(t => t.id + t.status + t.connected + t.updated + t.title).join("|");
+    const key = ts.map(t => t.id + t.status + t.connected + t.updated + t.title + (t.zone_flag || "")).join("|");
     if (key === last) return;
     last = key;
     body.replaceChildren(...(ts.length ? ts.map(t => h("a", { class: "prow", href: "#/t/" + encodeURIComponent(t.id) },
-      dot(t), h("span", { class: "pt1" }, t.title), h("span", { class: "pt2" }, `${statusText(t)} · ${ago(t.updated)}`)))
+      dot(t), h("span", { class: "pt1" }, t.title), h("span", { class: "pt2" }, `${statusText(t)} · ${ago(t.updated)}`),
+      t.zone_flag ? h("span", { class: "pt2 zflag", title: t.zone_flag }, "⚠ " + t.zone_flag) : null))
       : [h("div", { class: "pnote" }, "none · ask the manager, or start one with + thread")]));
   }
   render();
@@ -1481,17 +1501,19 @@ function showProjectSettings(pid) {
     }));
   }
   // The zone: which kinds of guest the project's threads may run on. None checked: any.
-  const zoneKinds = [["container:apple", "Apple container"], ["container:docker", "Docker"], ["container:podman", "Podman"], ["linux", "Linux VM"], ["macos", "macOS VM"], ["fly", "Fly.io"], ["railway", "Railway"]];
+  const zoneKinds = [["container:apple", "Apple container"], ["container:docker", "Docker"], ["container:podman", "Podman"], ["linux", "Linux VM"], ["macos", "macOS VM"], ["fly", "Fly.io"], ["railway", "Railway"], ["host", "host (no sandbox)"]];
   const zoneBoxes = zoneKinds.map(([k, label]) => {
     const cb = h("input", { type: "checkbox", value: k });
-    const lab = h("label", { class: "ck", title: k }, cb, label);
+    const lab = h("label", { class: "ck" + (k === "host" ? " host" : ""), title: k === "host" ? "run threads directly on the authority's machine, unsandboxed (placement local)" : k }, cb, label);
     cb.addEventListener("change", () => { lab.classList.toggle("on", cb.checked); zoneNote(); });
     return { k, cb, lab };
   });
   const zoneHint = h("div", { class: "pnote" });
+  const hostWarn = h("div", { class: "pnote zone-warn" }, "⚠ host: no sandbox. Threads run directly on the authority's machine, with its files and credentials. Off unless checked, even when unzoned.");
   const zoneNote = () => {
     const on = zoneBoxes.filter(b => b.cb.checked).map(b => b.k);
-    zoneHint.textContent = on.length ? `threads run only on ${on.join(", ")}; a thread that doesn't pick one gets a container if one is allowed, else the first` : "unzoned: threads may run on any guest type (a container unless they pick one)";
+    const guests = on.filter(k => k !== "host");
+    zoneHint.textContent = (guests.length ? `threads run only on ${guests.join(", ")}; one that doesn't pick gets a container if allowed, else the first the authority can run` : on.length ? "threads run only on the host" : "unzoned: threads may run on any guest type (a container unless they pick one), not on the host") + "  ·  unchecked types are off";
   };
   const setZone = (zone) => {
     const z = new Set(zone || []);
@@ -1507,6 +1529,7 @@ function showProjectSettings(pid) {
     h("h2", { style: "margin-top:28px" }, "zone"),
     h("div", { class: "zone-set" }, ...zoneBoxes.map(b => b.lab)),
     zoneHint,
+    hostWarn,
     h("h2", { style: "margin-top:28px" }, "notes"),
     notes,
     h("h2", { style: "margin-top:28px" }, "actions"),

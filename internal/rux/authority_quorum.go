@@ -72,7 +72,7 @@ func (s *server) startQuorum(ctx context.Context, o quorumOptions) error {
 // quorumReport is the host report this authority pushes to the leader.
 func (s *server) quorumReport(ctx context.Context) quorum.Report {
 	h := s.localHost()
-	rep := quorum.Report{Host: quorum.HostInfo{OS: h.OS, CPUs: h.CPUs, Mem: h.Mem, Load: h.Load, GuestsMax: h.GuestsMax, GuestsUsed: h.GuestsUsed},
+	rep := quorum.Report{Host: quorum.HostInfo{OS: h.OS, CPUs: h.CPUs, Mem: h.Mem, Load: h.Load, GuestsMax: h.GuestsMax, GuestsUsed: h.GuestsUsed, Caps: h.Caps},
 		Threads: []json.RawMessage{}, Subagents: []json.RawMessage{}, Started: s.started.UTC().Format(time.RFC3339)}
 	for _, g := range s.localGuests() {
 		if b, err := json.Marshal(g); err == nil {
@@ -127,7 +127,8 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 		return s.viewOf(t), nil
 	}
 	// A zoned project's zone travels with the request, since the authority that runs it may not
-	// have the project; one that only allows Mac guests only goes to a Mac.
+	// have the project, and the leader only places it on an authority that can run a kind of
+	// guest it allows (or the one asked for).
 	pid := req.Project
 	if r, err := normalizeRepo(strings.TrimSpace(req.Repo)); pid == "" && err == nil {
 		pid = projectIDFor(r)
@@ -137,13 +138,16 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 		return nil, &reqError{400, fmt.Sprintf("project %s's zone (%s) shares no guest type with the request's (%s)",
 			pid, strings.Join(s.projectZone(pid), ", "), strings.Join(req.Zone, ", "))}
 	}
+	var kinds []string
 	if req.Guest == "" {
-		if _, _, err := zoneRuntime(zone, req.Runtime, pid); err != nil {
-			return nil, err // fail before placing, with the zone in the message
+		// Fail before placing, with the zone in the message; capabilities are the executor's.
+		if _, err := pickRuntime(zone, nil, req.Runtime, req.Placement.Local, pid, ""); err != nil {
+			return nil, err
 		}
+		kinds = placeKinds(zone, req.Runtime, req.Placement.Local)
 	}
 	req.Zone = zone
-	p, err := s.node.Place(ctx, quorum.PlaceRequest{Pinned: req.Placement.Authority, OS: zoneHostOS(zone)})
+	p, err := s.node.Place(ctx, quorum.PlaceRequest{Pinned: req.Placement.Authority, Kinds: kinds})
 	if err != nil {
 		return nil, placementError(err)
 	}
@@ -172,7 +176,7 @@ func placementError(err error) error {
 	switch {
 	case errors.Is(err, quorum.ErrUnknownAuthority):
 		code = 404
-	case errors.Is(err, quorum.ErrStaleTerm), errors.Is(err, quorum.ErrWrongOS):
+	case errors.Is(err, quorum.ErrStaleTerm), errors.Is(err, quorum.ErrIncapable):
 		code = 409
 	case errors.Is(err, quorum.ErrNoCapacity), errors.Is(err, quorum.ErrNoLeader):
 		code = 503

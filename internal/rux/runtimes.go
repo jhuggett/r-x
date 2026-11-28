@@ -86,10 +86,17 @@ func (s *server) provisionShared(t *thread, m threadMeta) {
 	var record struct {
 		Phase   string `json:"phase"`
 		Backend string `json:"backend"`
+		Engine  string `json:"engine"`
 	}
 	if err := runJSON(30*time.Second, &record, s.roxBin, "inspect", m.Guest, "--json"); err != nil {
 		fail(fmt.Sprintf("couldn't find guest %s: %v", m.Guest, err))
 		return
+	}
+	if m.GuestKind == "" {
+		t.mu.Lock()
+		t.meta.GuestKind = guestKind(record.Backend, record.Engine)
+		t.saveMeta()
+		t.mu.Unlock()
 	}
 	if record.Phase != "ready" {
 		if err := s.runLogged(t, s.roxBin, []string{"start", m.Guest}, nil); err != nil {

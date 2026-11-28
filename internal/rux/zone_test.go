@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rex-agents/r-x/internal/rox"
 	"github.com/rex-agents/r-x/internal/rux/authapi"
@@ -102,60 +103,201 @@ func TestIntersectZones(t *testing.T) {
 	}
 }
 
-func TestZoneRuntime(t *testing.T) {
+func TestHostIsOptIn(t *testing.T) {
+	if zoneAllows(nil, "host") || zoneAllows([]string{"container", "macos"}, "host") {
+		t.Error("host must be off unless a zone lists it")
+	}
+	if !zoneAllows([]string{"fly", "host"}, "host") {
+		t.Error("a zone that lists host allows it")
+	}
+	if z, _ := parseZone([]string{"HOST", "linux"}); !slices.Equal(z, []string{"linux", "host"}) {
+		t.Errorf("parse host: %v", z)
+	}
+}
+
+func TestPickRuntime(t *testing.T) {
 	host := map[string]string{"apple": "container", "docker": "docker"}[hostEngine()]
+	all := slices.Clone(allKinds)
 	for _, tc := range []struct {
-		zone       []string
+		name       string
+		zone, caps []string
 		want       string
-		rt, engine string
+		local      bool
+		out        placement
 		err        string
 	}{
-		// Unzoned: today's behaviour, and rox's own engine unless one is named.
-		{nil, "", "container", "", ""},
-		{nil, "macos", "macos", "", ""},
-		{nil, "container:podman", "container", "podman", ""},
-		{nil, "container:apple", "container", "container", ""},
-		{nil, "container:lxc", "", "", "unknown container engine"},
-		{nil, "windows", "", "", "runtime must be"},
-		{nil, "fly:docker", "", "", "runtime must be"},
+		// Unzoned: today's behaviour, rox's own engine unless one is named, and no host.
+		{"unzoned default", nil, nil, "", false, placement{rt: "container"}, ""},
+		{"unzoned macos", nil, nil, "macos", false, placement{rt: "macos"}, ""},
+		{"unzoned podman", nil, nil, "container:podman", false, placement{rt: "container", engine: "podman"}, ""},
+		{"unzoned apple", nil, nil, "container:apple", false, placement{rt: "container", engine: "container"}, ""},
+		{"unzoned host", nil, nil, "", true, placement{}, "can't run unsandboxed on the host; add host to its zone"},
+		{"bad engine", nil, nil, "container:lxc", false, placement{}, "unknown container engine"},
+		{"bad runtime", nil, nil, "windows", false, placement{}, "runtime must be"},
+		{"engine on fly", nil, nil, "fly:docker", false, placement{}, "runtime must be"},
 		// Zoned, allowed.
-		{[]string{"macos", "fly"}, "fly", "fly", "", ""},
-		{[]string{"container:podman"}, "container:podman", "container", "podman", ""},
-		{[]string{"container"}, "container:docker", "container", "docker", ""},
-		{[]string{"container"}, "container", "container", "", ""},
-		// Zoned, a container on whichever engine the zone allows.
-		{[]string{"container:podman", "fly"}, "container", "container", "podman", ""},
-		{[]string{"container:podman", "container:" + hostEngine()}, "container", "container", host, ""},
-		// Zoned, defaults: an allowed container first, then the zone's first kind.
-		{[]string{"container"}, "", "container", "", ""},
-		{[]string{"container:podman", "macos"}, "", "container", "podman", ""},
-		{[]string{"railway", "linux"}, "", "linux", "", ""},
-		{[]string{"fly"}, "", "fly", "", ""},
-		// Zoned, refused.
-		{[]string{"macos", "fly"}, "linux", "", "", "zoned to macos, fly, so its threads can't run on linux"},
-		{[]string{"macos"}, "container", "", "", "can't run on containers"},
-		{[]string{"container:docker"}, "container:podman", "", "", "can't run on container:podman"},
-		{[]string{"container:docker"}, "railway", "", "", "zoned to container:docker"},
+		{"fly", []string{"macos", "fly"}, nil, "fly", false, placement{rt: "fly"}, ""},
+		{"zoned podman", []string{"container:podman"}, nil, "container:podman", false, placement{rt: "container", engine: "podman"}, ""},
+		{"any engine", []string{"container"}, nil, "container", false, placement{rt: "container"}, ""},
+		{"host listed", []string{"container", "host"}, nil, "", true, placement{host: true}, ""},
+		{"host only", []string{"host"}, nil, "", false, placement{host: true}, ""},
+		// A container on whichever engine the zone allows (and the host can run).
+		{"container→podman", []string{"container:podman", "fly"}, nil, "container", false, placement{rt: "container", engine: "podman"}, ""},
+		{"container→host's", []string{"container:podman", "container:" + hostEngine()}, nil, "container", false, placement{rt: "container", engine: host}, ""},
+		{"container by caps", []string{"container"}, []string{"container:podman", "host"}, "container", false, placement{rt: "container", engine: "podman"}, ""},
+		// Defaults: an allowed, runnable container first, then the first kind.
+		{"default any", []string{"container"}, all, "", false, placement{rt: "container"}, ""},
+		{"default podman", []string{"container:podman", "macos"}, nil, "", false, placement{rt: "container", engine: "podman"}, ""},
+		{"default first", []string{"railway", "linux"}, nil, "", false, placement{rt: "linux"}, ""},
+		{"default by caps", []string{"container:podman", "macos"}, []string{"macos", "host"}, "", false, placement{rt: "macos"}, ""},
+		{"unzoned by caps", nil, []string{"container:podman", "fly", "host"}, "", false, placement{rt: "container", engine: "podman"}, ""},
+		{"unzoned host engine", nil, []string{"container:" + hostEngine(), "host"}, "", false, placement{rt: "container"}, ""},
+		{"unzoned linux box", nil, []string{"railway", "host"}, "", false, placement{rt: "railway"}, ""},
+		// Refused by the zone.
+		{"no linux", []string{"macos", "fly"}, nil, "linux", false, placement{}, "zoned to macos, fly, so its threads can't run on linux"},
+		{"no containers", []string{"macos"}, nil, "container", false, placement{}, "can't run on containers"},
+		{"wrong engine", []string{"container:docker"}, nil, "container:podman", false, placement{}, "can't run on container:podman"},
+		{"no railway", []string{"container:docker"}, nil, "railway", false, placement{}, "zoned to container:docker"},
+		{"zoned no host", []string{"container:docker"}, nil, "", true, placement{}, "can't run unsandboxed on the host"},
+		// Refused by what the authority can run.
+		{"can't macos", nil, []string{"container:docker", "host"}, "macos", false, placement{}, "authority mac can't run macos; it can run container:docker, host"},
+		{"can't any", []string{"macos", "linux"}, []string{"container:docker", "host"}, "", false, placement{}, "can't run any of linux, macos"},
+		{"can't containers", []string{"container:apple"}, []string{"fly", "host"}, "container", false, placement{}, "can't run containers on container:apple"},
 	} {
-		rt, engine, err := zoneRuntime(tc.zone, tc.want, "acme-app")
+		out, err := pickRuntime(tc.zone, tc.caps, tc.want, tc.local, "acme-app", "mac")
 		if tc.err != "" {
 			if err == nil || !strings.Contains(err.Error(), tc.err) || errorCode(err) != 400 {
-				t.Errorf("zone %v runtime %q: err %v, want %q", tc.zone, tc.want, err, tc.err)
+				t.Errorf("%s: err %v, want %q", tc.name, err, tc.err)
 			}
 			continue
 		}
-		if err != nil || rt != tc.rt || engine != tc.engine {
-			t.Errorf("zone %v runtime %q = %q %q %v; want %q %q", tc.zone, tc.want, rt, engine, err, tc.rt, tc.engine)
+		if err != nil || out != tc.out {
+			t.Errorf("%s: %+v %v; want %+v", tc.name, out, err, tc.out)
 		}
 	}
 }
 
-func TestZoneHostOS(t *testing.T) {
-	for zone, want := range map[string]string{"": "", "macos": "darwin", "macos,linux,container:apple": "darwin", "macos,container:docker": "", "fly": ""} {
-		z, _ := parseZone([]string{zone})
-		if got := zoneHostOS(z); got != want {
-			t.Errorf("zoneHostOS(%q) = %q, want %q", zone, got, want)
+func TestPlaceKinds(t *testing.T) {
+	for _, tc := range []struct {
+		zone  []string
+		want  string
+		local bool
+		out   []string
+	}{
+		{nil, "", false, guestKinds},
+		{nil, "", true, []string{"host"}},
+		{nil, "macos", false, []string{"macos"}},
+		{[]string{"container", "fly", "host"}, "", false, []string{"container:apple", "container:docker", "container:podman", "fly"}},
+		{[]string{"container", "fly"}, "container", false, []string{"container:apple", "container:docker", "container:podman"}},
+		{[]string{"container:docker"}, "container:docker", false, []string{"container:docker"}},
+		{[]string{"host"}, "", false, []string{"host"}},
+	} {
+		if got := placeKinds(tc.zone, tc.want, tc.local); !slices.Equal(got, tc.out) {
+			t.Errorf("placeKinds(%v, %q, %v) = %v, want %v", tc.zone, tc.want, tc.local, got, tc.out)
 		}
+	}
+}
+
+func TestZoneFlag(t *testing.T) {
+	for _, tc := range []struct {
+		m    threadMeta
+		zone []string
+		want string
+	}{
+		{threadMeta{Status: "idle", Backend: "rox", Guest: "rv-x-0123456789ab", Runtime: "linux"}, []string{"container:podman"}, "runs on linux, outside zone container:podman"},
+		{threadMeta{Status: "running", Backend: "rox", Guest: "rv-x-0123456789ab", Runtime: "container", GuestEngine: "docker"}, []string{"container:podman", "macos"}, "runs on container:docker, outside zone container:podman, macos"},
+		{threadMeta{Status: "idle", Backend: "rox", Guest: "rv-x-0123456789ab", Runtime: "container", GuestEngine: "podman"}, []string{"container:podman"}, ""},
+		{threadMeta{Status: "idle", Backend: "rox", Guest: "rv-x-0123456789ab", Runtime: "macos"}, nil, ""},
+		{threadMeta{Status: "idle", Backend: "local"}, nil, "runs on host, which an unzoned project doesn't allow (add host to its zone)"},
+		{threadMeta{Status: "idle", Backend: "local"}, []string{"host"}, ""},
+		{threadMeta{Status: "idle", Backend: "local"}, []string{"container"}, "runs on host, outside zone container"},
+		// A container on rox's default engine, not known yet: only flagged when no container fits.
+		{threadMeta{Status: "idle", Backend: "rox", Guest: "rv-x-0123456789ab", Runtime: "container"}, []string{"container:podman"}, ""},
+		{threadMeta{Status: "idle", Backend: "rox", Guest: "rv-x-0123456789ab", Runtime: "container"}, []string{"macos"}, "runs on container, outside zone macos"},
+		{threadMeta{Status: "idle", Backend: "rox", Guest: "rv-x-0123456789ab", Runtime: "container", GuestKind: "container:apple"}, []string{"container:podman"}, "runs on container:apple, outside zone container:podman"},
+		// An existing guest of unknown kind, and removed threads, aren't flagged.
+		{threadMeta{Status: "idle", Backend: "rox", Guest: "rv-x-0123456789ab", SharedGuest: true}, []string{"macos"}, ""},
+		{threadMeta{Status: "destroyed", Backend: "rox", Guest: "rv-x-0123456789ab", Runtime: "linux"}, []string{"macos"}, ""},
+	} {
+		if got := zoneFlag(&tc.m, tc.zone); got != tc.want {
+			t.Errorf("%+v in %v: %q, want %q", tc.m, tc.zone, got, tc.want)
+		}
+	}
+}
+
+func TestDetectCaps(t *testing.T) {
+	oldProbe, oldLook, oldOS, oldArch := capProbe, capLookPath, capGOOS, capGOARCH
+	t.Cleanup(func() { capProbe, capLookPath, capGOOS, capGOARCH = oldProbe, oldLook, oldOS, oldArch })
+	t.Setenv("FLY_API_TOKEN", "")
+	t.Setenv("RAILWAY_TOKEN", "")
+	t.Setenv("RAILWAY_API_TOKEN", "")
+	installed := map[string]bool{}
+	failing := map[string]bool{}
+	capLookPath = func(name string) (string, error) {
+		if installed[name] {
+			return "/bin/" + name, nil
+		}
+		return "", errors.New("not found")
+	}
+	capProbe = func(_ time.Duration, name string, args ...string) error {
+		if failing[strings.TrimPrefix(name, "/bin/")] {
+			return errors.New("exit 1")
+		}
+		return nil
+	}
+
+	// An Apple Silicon Mac with everything.
+	capGOOS, capGOARCH = "darwin", "arm64"
+	for _, n := range []string{"tart", "container", "docker", "podman", "fly", "railway"} {
+		installed[n] = true
+	}
+	if kinds, missing := detectCaps(true); !slices.Equal(kinds, allKinds) || len(missing) != 0 {
+		t.Errorf("full Mac: %v %v", kinds, missing)
+	}
+	// Podman installed but stopped, Railway signed out, no Tailscale for Fly.
+	failing["podman"], failing["railway"] = true, true
+	kinds, missing := detectCaps(false)
+	if !slices.Equal(kinds, []string{"container:apple", "container:docker", "linux", "macos", "host"}) {
+		t.Errorf("partial Mac: %v", kinds)
+	}
+	if !strings.Contains(missing["container:podman"], "isn't running") || !strings.Contains(missing["fly"], "Tailscale") {
+		t.Errorf("reasons: %v", missing)
+	}
+	failing = map[string]bool{"railway": true}
+	if _, missing := detectCaps(true); !strings.Contains(missing["railway"], "railway login") {
+		t.Errorf("railway signed out: %v", missing)
+	}
+	// A Linux box with Docker only.
+	capGOOS, capGOARCH = "linux", "amd64"
+	installed = map[string]bool{"docker": true, "tart": true}
+	kinds, missing = detectCaps(true)
+	if !slices.Equal(kinds, []string{"container:docker", "host"}) || !strings.Contains(missing["macos"], "Apple Silicon") {
+		t.Errorf("linux box: %v %v", kinds, missing)
+	}
+}
+
+func TestCapsReportedAndServed(t *testing.T) {
+	s, _ := zonedServer(t)
+	old := detectCapsFn
+	detectCapsFn = func(bool) ([]string, map[string]string) {
+		return []string{"container:podman", "host"}, map[string]string{"macos": "tart isn't installed"}
+	}
+	t.Cleanup(func() { detectCapsFn = old })
+	if s.capKinds() != nil || s.capsInfo().Checked != "" {
+		t.Error("caps before the first check")
+	}
+	w := httptest.NewRecorder()
+	s.handleCapabilitiesRefresh(w, httptest.NewRequest("POST", "/api/capabilities", nil))
+	var c authapi.Capabilities
+	json.Unmarshal(w.Body.Bytes(), &c)
+	if !slices.Equal(c.Kinds, []string{"container:podman", "host"}) || c.Missing["macos"] == "" || c.Checked == "" || c.Authority != "mac" {
+		t.Errorf("capabilities: %s", w.Body)
+	}
+	if h := s.localHost(); !slices.Equal(h.Caps, c.Kinds) {
+		t.Errorf("host info caps: %v", h.Caps)
+	}
+	if rep := s.quorumReport(t.Context()); !slices.Equal(rep.Host.Caps, c.Kinds) {
+		t.Errorf("pack report caps: %v", rep.Host.Caps)
 	}
 }
 
@@ -222,6 +364,95 @@ func TestZonedThreads(t *testing.T) {
 	if strings.Contains(last, "--engine") || th2.meta.GuestEngine != "" {
 		t.Errorf("unzoned rox up names an engine: %s", last)
 	}
+	// ...except that an unzoned project no longer runs threads on the host.
+	if _, err := s.createThread(createReq{Project: pid, Prompt: "x", Placement: authapi.Placement{Local: true}}); err == nil ||
+		!strings.Contains(err.Error(), "unzoned (any guest type, not host), so its threads can't run unsandboxed on the host") {
+		t.Errorf("unzoned host: %v", err)
+	}
+}
+
+// What the authority can run picks the default within the zone, and refuses what it can't.
+func TestZonedThreadsFollowCaps(t *testing.T) {
+	s, log := zonedServer(t, "container", "macos")
+	pid := projectIDFor("https://github.com/acme/app.git")
+	s.caps.kinds = []string{"container:podman", "host"}
+	th, err := s.createThread(createReq{Project: pid, Prompt: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "rox up", func() bool { return strings.Contains(readLog(log), "up ") })
+	if !strings.Contains(readLog(log), "up container ") || !strings.Contains(readLog(log), "--engine podman") || th.meta.GuestEngine != "podman" {
+		t.Errorf("rox up: %s", readLog(log))
+	}
+	// rux chose the engine, so it knows the kind without asking rox.
+	waitFor(t, "guest kind", func() bool { return th.view().GuestKind == "container:podman" })
+	if _, err := s.createThread(createReq{Project: pid, Prompt: "x", Runtime: "macos"}); err == nil || !strings.Contains(err.Error(), "authority mac can't run macos; it can run container:podman, host") {
+		t.Errorf("incapable runtime: %v", err)
+	}
+}
+
+// A zone with host lets threads run on the host; a host-only zone puts them there by default.
+func TestZoneWithHost(t *testing.T) {
+	s, _ := zonedServer(t, "container:podman", "host")
+	s.backend = "rox"
+	pid := projectIDFor("https://github.com/acme/app.git")
+	th, err := s.createThread(createReq{Project: pid, Prompt: "x", Placement: authapi.Placement{Local: true}})
+	if err != nil || th.meta.Backend != "local" || th.meta.Runtime != "" {
+		t.Fatalf("host thread: %+v %v", th, err)
+	}
+	settled(t, th)
+	s.mu.Lock()
+	s.projects[pid].Zone = []string{"host"}
+	s.mu.Unlock()
+	th2, err := s.createThread(createReq{Project: pid, Prompt: "x"})
+	if err != nil || th2.meta.Backend != "local" {
+		t.Fatalf("host-only default: %v", err)
+	}
+	settled(t, th2)
+}
+
+// Changing a zone flags the threads it leaves outside, in the API and the pack, without stopping them.
+func TestZoneChangeFlagsThreads(t *testing.T) {
+	s, log := zonedServer(t)
+	pid := projectIDFor("https://github.com/acme/app.git")
+	th, err := s.createThread(createReq{Project: pid, Prompt: "build", Runtime: "linux"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "rox up", func() bool { return strings.Contains(readLog(log), "up linux") })
+	if f := s.viewOf(th).ZoneFlag; f != "" {
+		t.Errorf("unzoned flag: %q", f)
+	}
+	r := httptest.NewRequest("PATCH", "/api/projects/"+pid, strings.NewReader(`{"zone":["container:podman"]}`))
+	r.SetPathValue("id", pid)
+	w := httptest.NewRecorder()
+	s.handleProjectUpdate(w, r)
+	var v projectView
+	json.Unmarshal(w.Body.Bytes(), &v)
+	want := "runs on linux, outside zone container:podman"
+	if len(v.Flagged) != 1 || v.Flagged[0].ID != th.meta.ID || v.Flagged[0].Flag != want {
+		t.Errorf("PATCH response flags: %s", w.Body)
+	}
+	if f := s.viewOf(th).ZoneFlag; f != want {
+		t.Errorf("thread view flag: %q", f)
+	}
+	waitFor(t, "guest kind learned", func() bool { return th.view().GuestKind == "linux" })
+	if sums := s.threadSummaries(); len(sums) != 1 || sums[0].ZoneFlag != want {
+		t.Errorf("pack summary: %+v", sums)
+	}
+	if st := th.view().Status; st == "destroying" || st == "destroyed" {
+		t.Errorf("a zone change stopped the thread: %s", st)
+	}
+	if b, _ := json.Marshal(th.meta); strings.Contains(string(b), "zone_flag") {
+		t.Error("the flag was stored in the thread's record")
+	}
+	// Back inside the zone, the flag goes.
+	s.mu.Lock()
+	s.projects[pid].Zone = []string{"linux", "container:podman"}
+	s.mu.Unlock()
+	if f := s.viewOf(th).ZoneFlag; f != "" {
+		t.Errorf("flag after widening: %q", f)
+	}
 }
 
 func TestZonedExistingGuest(t *testing.T) {
@@ -244,8 +475,10 @@ func TestZonedExistingGuest(t *testing.T) {
 	if _, err := s.createThread(createReq{Project: pid, Prompt: "x", Guest: "rv-gone-0123456789ab"}); err == nil || !strings.Contains(err.Error(), "couldn't check guest") {
 		t.Errorf("missing guest: %v", err)
 	}
-	if _, err := s.createThread(createReq{Project: pid, Prompt: "x", Guest: "rv-mac-0123456789ab"}); err != nil {
+	if th, err := s.createThread(createReq{Project: pid, Prompt: "x", Guest: "rv-mac-0123456789ab"}); err != nil {
 		t.Errorf("macos guest in a macos zone: %v", err)
+	} else {
+		settled(t, th)
 	}
 }
 
@@ -288,5 +521,20 @@ func TestProjectZoneUpdate(t *testing.T) {
 	// A local-directory project needs a runtime that can take a copy of it.
 	if _, err := projectZoneFor(&project{ID: "d", Dir: "/x"}, []string{"fly", "railway"}); err == nil {
 		t.Error("dir project zoned to the cloud only")
+	}
+}
+
+// settled waits until a thread's setup goroutine is done with its directory.
+func settled(t *testing.T, th *thread) {
+	t.Helper()
+	waitFor(t, "thread setup", func() bool {
+		st := th.view().Status
+		return st != "provisioning" && st != "creating"
+	})
+}
+
+func TestZoneFlagNeedsAGuest(t *testing.T) {
+	if f := zoneFlag(&threadMeta{Status: "failed", Backend: "rox", Runtime: "linux"}, []string{"macos"}); f != "" {
+		t.Errorf("a thread whose guest never came up: %q", f)
 	}
 }
