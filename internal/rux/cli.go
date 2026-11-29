@@ -431,6 +431,7 @@ inside one. PROJECT is a project's id or name: chat with its manager. THREAD is 
 				run:     func([]string) { fail("rux codex isn't available in this build yet; use rux claude") }},
 
 			// Threads & projects
+			threadCommand(),
 			{name: "project", aliases: []string{"projects"}, group: groupThreads,
 				summary: "the authority's projects, and the guest types their threads may run on",
 				long:    projectLong,

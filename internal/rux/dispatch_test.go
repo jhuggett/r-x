@@ -123,9 +123,12 @@ func TestHelpRouting(t *testing.T) {
 	}
 	// Flags show in a subcommand's help.
 	for args, want := range map[string][]string{
+		"thread start --help": {"-prompt-file", "-project", "-title", "-runtime", "-branch", "-model"},
+		"thread ls -h":        {"-all", "-json", "-project"},
 		"authority start -h":  {"-foreground", "-listen", "-sleep-after"},
 		"theme --help":        {"accent"}, // the tokens
 		"project zone --help": {"--clear", "container:docker"},
+		"help thread":         {"ls", "open", "start", "archive"},
 	} {
 		stdout, _, _ := runMain(t, strings.Fields(args)...)
 		for _, w := range want {
@@ -138,15 +141,15 @@ func TestHelpRouting(t *testing.T) {
 
 func TestUnknownSubcommand(t *testing.T) {
 	stubEntryPoints(t)
-	for _, args := range [][]string{{"project", "bogus"}, {"authority", "bogus"}, {"theme", "bogus"}, {"help", "bogus"}, {"help", "project", "bogus"}} {
+	for _, args := range [][]string{{"thread", "bogus"}, {"project", "bogus"}, {"authority", "bogus"}, {"theme", "bogus"}, {"help", "bogus"}, {"help", "thread", "bogus"}} {
 		stdout, stderr, code := runMain(t, args...)
 		if code != 2 || stdout != "" || !strings.Contains(stderr, `there's no command "bogus"`) {
 			t.Errorf("rux %q: exit %d, stdout %.60q, stderr %.80q", args, code, stdout, stderr)
 		}
 	}
 	// The parent's help follows the error.
-	if _, stderr, _ := runMain(t, "project", "bogus"); !strings.Contains(stderr, "rux project · ") {
-		t.Errorf("rux project bogus: no project help in %q", stderr)
+	if _, stderr, _ := runMain(t, "thread", "bogus"); !strings.Contains(stderr, "rux thread · ") {
+		t.Errorf("rux thread bogus: no thread help in %q", stderr)
 	}
 }
 
@@ -161,7 +164,7 @@ func TestRootHelp(t *testing.T) {
 				t.Errorf("rux %q: no group %q", args, g)
 			}
 		}
-		for _, w := range []string{"rux --simple", "rux agent [PROJECT|THREAD|THREAD/SUB]", "rux claude", "rux codex"} {
+		for _, w := range []string{"rux --simple", "rux agent [PROJECT|THREAD|THREAD/SUB]", "rux claude", "rux codex", "rux thread ls|open|start|archive"} {
 			if !strings.Contains(stdout, w) {
 				t.Errorf("rux %q: no %q", args, w)
 			}
