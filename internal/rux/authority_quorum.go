@@ -62,6 +62,7 @@ func (s *server) startQuorum(ctx context.Context, o quorumOptions) error {
 		mux.Handle("/quorum/", node.Handler())
 		mux.HandleFunc("/quorum/proxy/", s.handleQuorumProxy)
 		mux.HandleFunc("POST /quorum/wake", s.handleQuorumWake)
+		mux.HandleFunc("POST /quorum/push", s.handleQuorumPush)
 		mux.HandleFunc("POST /quorum/mcp", s.handleQuorumMCP)
 		srv := &http.Server{Handler: mux}
 		go srv.Serve(o.Listener)

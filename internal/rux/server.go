@@ -79,6 +79,8 @@ type server struct {
 	projects map[string]*project
 	caps     capsState // what this machine can run (caps.go)
 	viewers  viewers
+	pushOnce sync.Once
+	push     *pushHub      // Web Push: the VAPID key, devices and pending notes (push.go)
 	local    localSessions // rux claude and rux codex sessions on this machine (localsession.go)
 }
 
@@ -1032,6 +1034,7 @@ func (s *server) handleMessage(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "at most 10 images per message")
 		return
 	}
+	s.pushes().markOpened(t.meta.ID) // the user talks to it now: its turns notify
 	m := wireMsg{T: "user", Text: req.Text}
 	for _, im := range req.Images {
 		switch im.Mime {
@@ -1587,6 +1590,21 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app = http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
 	app.Handle("GET /", http.FileServerFS(static))
+	app.HandleFunc("GET /manifest.json", s.handleManifest)
+	app.HandleFunc("GET /sw.js", s.handleServiceWorker)
+	app.HandleFunc("GET /icons/{file}", s.handleIcon)
+	app.HandleFunc("GET /apple-touch-icon.png", s.handleIcon)
+	app.HandleFunc("GET /apple-touch-icon-precomposed.png", s.handleIcon)
+	app.HandleFunc("GET /api/push/key", s.handlePushKey)
+	app.HandleFunc("POST /api/push/subscribe", s.handlePushSubscribe)
+	app.HandleFunc("DELETE /api/push/subscribe", s.handlePushUnsubscribe)
+	app.HandleFunc("GET /api/push/devices", s.handlePushDevices)
+	app.HandleFunc("PATCH /api/push/devices/{id}", s.handlePushDevicePatch)
+	app.HandleFunc("DELETE /api/push/devices/{id}", s.handlePushDeviceDelete)
+	app.HandleFunc("POST /api/push/test", s.handlePushTest)
+	app.HandleFunc("POST /api/push/viewing", s.handlePushViewing)
+	app.HandleFunc("GET /api/push/contact", s.handlePushContact)
+	app.HandleFunc("PUT /api/push/contact", s.handlePushContactUpdate)
 	app.HandleFunc("GET /api/threads", s.handleList)
 	app.HandleFunc("POST /api/threads", s.handleCreate)
 	app.HandleFunc("GET /api/threads/{id}", s.handleGet)

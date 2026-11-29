@@ -67,7 +67,7 @@ Threads are grouped in [projects with managers](projects-and-managers.md). In a 
 | `~/.rux/authority.pid`, `authority.url` | the running daemon's pid and HTTP base URL |
 | `~/.rux/authority.sock` | the same HTTP API on a unix socket (mode 0600, trusted like loopback, so `--allow-user` doesn't apply) |
 | `~/.rux/authority.log` | output of a detached daemon |
-| `~/.rux/authority.json` | `{"name": "jarvis", "vault": "local"}`. The first-run setup sets `name` (see [below](#your-authoritys-name-and-mascot-first-run)); until then the pack uses the host name. `vault` is the default [vault source](credentials.md#the-model-proxy) |
+| `~/.rux/authority.json` | `{"name": "jarvis", "vault": "local"}`. `push_contact` is the [notifications](notifications.md#the-vapid-key-and-devices) contact. The first-run setup sets `name` (see [below](#your-authoritys-name-and-mascot-first-run)); until then the pack uses the host name. `vault` is the default [vault source](credentials.md#the-model-proxy) |
 | `~/.rux/theme.json` | the theme: `{"preset": "matrix", "colors": {"accent": "#ff8a3d"}}`; no file is the default. See [settings and themes](theming.md) |
 | `~/.rux/mascot.json` | the custom mascot, if you made one |
 
@@ -221,7 +221,7 @@ rux authority start --allow-user you@example.com   # or: rux serve --allow-user 
 tailscale serve --bg 7700       # HTTPS on your tailnet -> 127.0.0.1:7700
 ```
 
-Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → Add to Home Screen.
+Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → Add to Home Screen, and turn on notifications in settings. See [the installed app and notifications](notifications.md): HTTPS is what makes installing and push work.
 
 `rux serve` flags:
 
@@ -345,5 +345,5 @@ or Codex sign-in into them (Git agent and setup sync still apply); their models 
 ## Not yet
 
 Pinning to other authorities, the pack-wide view and `vault: leader` need the quorum.
-For `rux serve` threads: push notifications, SQLite storage and a scheduler. Tools are pre-allowed
+For `rux serve` threads: SQLite storage and a scheduler. (Push notifications: see [notifications](notifications.md).) Tools are pre-allowed
 (`--allowedTools`) and anything else is denied (`--permission-prompts none`), so a thread has no approval prompts.
