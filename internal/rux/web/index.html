@@ -736,14 +736,16 @@ body[data-bar] .back::after { content: none; }
 .diffcard pre.full { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; max-height: 60vh; overflow: auto; }
 .diffcard pre.full .add { color: var(--ok); } .diffcard pre.full .del { color: var(--err); } .diffcard pre.full .hk { color: #8ab4f8; }
 @media (max-width: 899px) { .diffcard .dc-b { grid-template-columns: minmax(0, 1fr); } .diffcard .dc-files { border-right: 0; border-bottom: 1px solid var(--line); } .scard2 { grid-template-columns: 110px minmax(0, 1fr); padding: 14px 16px; font-size: 13px; } .amsg { column-gap: 12px; } }
-/* reply composer as a card */
-#ftr .ccard { max-width: 1110px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line3); border-radius: 14px; padding: 14px 18px 10px; display: flex; flex-direction: column; gap: 8px; }
-#ftr .ccard:focus-within { border-color: var(--accent-dim); }
-#ftr .ccard textarea { min-height: 44px; max-height: 40vh; font-size: 14px; line-height: 1.55; padding: 4px 2px; overflow-y: hidden; }
-#ftr .ccard .crow2 { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
-#ftr .ccard .crow2 .ddl { height: 32px; font-size: 13px; }
-#ftr .ccard .crow2 .ddl select.sel { font-size: 13px; }
-#ftr .ccard .send { margin-left: auto; height: 40px; padding: 0 16px; border-radius: 9px; font-size: 13.5px; display: inline-flex; align-items: center; gap: 8px; }
+/* the composer: one card everywhere (composer() in the script) */
+#ftr .composer-card { max-width: 1110px; margin: 0 auto; padding: 14px 18px 10px; gap: 8px; box-shadow: none; }
+.composer-card .prompt { padding: 4px 2px; max-height: 40vh; overflow-y: hidden; }
+.composer-card .prompt.normal { min-height: 46px; font-size: 14px; line-height: 1.55; }
+.composer-card .prompt.big { min-height: 96px; font-size: 15px; }
+.composer-card .picks { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.composer-card .crow { gap: 6px 10px; }
+.composer-card.locked { opacity: .75; }
+.composer-card.locked .prompt::placeholder { color: var(--muted); font-style: italic; }
+.sendup.stop { background: none; color: var(--err); border: 1px solid var(--err); }
 body[data-bar] #ftr { padding: 16px 0 18px; }
 body[data-bar] .col { max-width: 1180px; padding: 0 40px; }
 .go, .pickup, .bring, .apanel-h button { display: inline-flex; align-items: center; gap: 7px; }
@@ -1889,49 +1891,84 @@ const ICON_FULL = ["M15 3h6v6", "M9 21H3v-6", "M21 3l-7 7", "M3 21l7-7"], ICON_R
 const ICON_RIGHT = "M9 6l6 6-6 6", ICON_DOWN = "M6 9l6 6 6-6";
 const ICON_CLIP = "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48";
 const ICON_UP = ["M12 19V5", "M5 12l7-7 7 7"];
-// bigComposer: the daily view's composer card: a prompt, then attach, harness, model and effort, send.
-function bigComposer({ placeholder, small = false, onSend }) {
-  const input = h("textarea", { class: "prompt" + (small ? " small" : ""), rows: small ? 2 : 3, placeholder, "data-k": "composer" });
-  const mp = modelPicker({});
+// composer: the one message box, wherever a message is typed: a card with the prompt, then a row
+// with attach, any extra chips, harness, model and effort, and send ↑. enter sends on a computer
+// (shift+enter for a new line), ⌘/ctrl+enter everywhere; images attach by the clip, paste or drop.
+//   o.size: "big" (the today pane), "normal" (a conversation's reply), "small"
+//   o.picker: false for none, else modelPicker's options (lock, onChange…)
+//   o.attach: false where the message can't carry images
+//   o.extra: chips between attach and the pickers (the new thread's repo and branch)
+//   o.onSend(text, {images, provider, engine, model, effort}): rejects to keep the text
+//   o.onStop: with stop mode on (setStop) and nothing typed, the button stops the agent
+// setDisabled(reason) locks it with the reason as its placeholder (a read-only conversation).
+function composer(o) {
+  const { placeholder = "", size = "normal", picker = {}, attach = true, extra = [], label = "send", onSend, onStop = null } = o;
+  const input = h("textarea", { class: "prompt " + size, rows: size === "big" ? 3 : 2, placeholder, "aria-label": placeholder.replace(/…$/, "") || "message", "data-k": "composer" });
+  const mp = picker ? modelPicker(picker) : null;
   const attached = [], strip = h("div", { class: "attach-strip", hidden: true });
   const fileIn = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
-  let busy = false, prepping = false;
-  const btn = h("button", { type: "button", class: "sendup" + (small ? " sm" : ""), disabled: true, onclick: () => go() }, "send", ico(ICON_UP, 15, { "stroke-width": 2.4 }));
-  const sync = () => { btn.disabled = busy || prepping || (!input.value.trim() && !attached.length); };
+  let busy = false, prepping = false, stopMode = false, reason = "";
+  const btn = h("button", { type: "button", class: "sendup" + (size === "big" ? "" : " sm"), disabled: true, onclick: () => stopNow() ? onStop() : go() });
+  const has = () => !!input.value.trim() || attached.length > 0;
+  const stopNow = () => stopMode && onStop && !has() && !reason;
+  function sync() {
+    const stop = stopNow();
+    btn.classList.toggle("stop", stop);
+    btn.replaceChildren(busy ? "sending" : stop ? "stop" : label, stop ? "" : ico(ICON_UP, 15, { "stroke-width": 2.4 }));
+    btn.disabled = !!reason || busy || prepping || (!stop && !has());
+  }
   const drawStrip = () => {
     strip.hidden = !attached.length && !prepping;
-    strip.replaceChildren(...attached.map((a, i) => h("div", { class: "th" }, h("img", { src: a.url, alt: a.name }), h("button", { "aria-label": "Remove", onclick: () => { attached.splice(i, 1); drawStrip(); sync(); } }, "×"))),
+    strip.replaceChildren(...attached.map((a, i) => h("div", { class: "th" }, h("img", { src: a.url, alt: a.name }), h("button", { type: "button", "aria-label": "Remove", onclick: () => { attached.splice(i, 1); drawStrip(); sync(); } }, "×"))),
       prepping ? h("span", { class: "busy" }, "preparing…") : null);
   };
   async function addImages(files) {
+    if (!attach || reason) return;
+    const imgs = [...files].filter(f => f.type.startsWith("image/"));
+    if (!imgs.length) return;
     prepping = true; drawStrip(); sync();
-    for (const f of [...files].filter(f => f.type.startsWith("image/")).slice(0, 10 - attached.length)) { try { attached.push(await prepImage(f)); } catch (err) { alert(err.message); } }
-    prepping = false; drawStrip(); sync();
+    for (const f of imgs) {
+      if (attached.length >= 10) { alert("at most 10 images per message"); break; }
+      try { attached.push(await prepImage(f)); } catch (err) { alert(`couldn't read ${f.name || "the image"}: ${err.message}`); }
+    }
+    prepping = false; drawStrip(); sync(); input.focus();
   }
   fileIn.addEventListener("change", () => { addImages(fileIn.files); fileIn.value = ""; });
-  input.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.items || [])].filter(it => it.kind === "file").map(it => it.getAsFile()).filter(Boolean); if (fs.length) { e.preventDefault(); addImages(fs); } });
+  input.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.items || [])].filter(it => it.kind === "file").map(it => it.getAsFile()).filter(Boolean); if (attach && fs.some(f => f.type.startsWith("image/"))) { e.preventDefault(); addImages(fs); } });
   input.addEventListener("input", () => { autogrow(input); sync(); });
   input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && (finePointer || e.metaKey || e.ctrlKey)) { e.preventDefault(); go(); } });
   async function go(text = input.value.trim()) {
-    if ((!text && !attached.length) || busy) return;
-    busy = true; sync(); btn.firstChild.textContent = "sending";
+    if ((!text && !attached.length) || busy || reason) return;
+    busy = true; sync();
     try {
-      await onSend(text, { images: attached.map(({ name, mime, data }) => ({ name, mime, data })), ...mp.get() });
+      await onSend(text, { images: attached.map(({ name, mime, data }) => ({ name, mime, data })), ...(mp ? mp.get() : {}) });
       if (text === input.value.trim()) input.value = "";
       autogrow(input); attached.length = 0; drawStrip();
-    } catch (err) { alert(err.message); }
-    busy = false; btn.firstChild.textContent = "send"; sync();
+    } catch (err) { if (err) alert(err.message); }
+    busy = false; sync();
   }
-  const el = h("div", { class: "composer-card" }, input, strip, fileIn,
-    h("div", { class: "crow" }, h("button", { type: "button", class: "attach-btn", "aria-label": "Attach images", title: "attach images (or paste)", onclick: () => fileIn.click() }, ico(ICON_CLIP, 17)), ...mp.els, btn));
-  return { el, input, send: (t) => go(t), set(t) { input.value = t; autogrow(input); sync(); input.focus(); input.setSelectionRange(t.length, t.length); } };
+  const clip = attach ? h("button", { type: "button", class: "attach-btn", "aria-label": "Attach images", title: "attach images (or paste, or drop)", onclick: () => fileIn.click() }, ico(ICON_CLIP, 17)) : null;
+  const picks = h("span", { class: "picks" }, ...(mp ? mp.els : []));
+  const el = h("div", { class: "composer-card " + size }, input, strip, fileIn, h("div", { class: "crow" }, clip, ...extra, picks, btn));
+  sync();
+  return {
+    el, input, mp, addImages,
+    send: (t) => go(t),
+    focus: () => input.focus(),
+    set(t) { input.value = t; autogrow(input); sync(); input.focus(); input.setSelectionRange(t.length, t.length); },
+    setStop(on) { stopMode = !!on; sync(); },
+    setDisabled(why = "") {
+      reason = why; input.disabled = !!why; input.placeholder = why || placeholder;
+      el.classList.toggle("locked", !!why); picks.hidden = !!why; if (clip) clip.hidden = !!why; sync();
+    },
+  };
 }
 
 // todayPane: the lead's day. o: { full, onSent(leadId), onOpenDay(date), onOpenThread(id), onFull() }.
 function todayPane(o = {}) {
   const hdrDate = h("span"), mascot = h("div", { class: "tm" }), label = h("div", { class: "dlabel" });
   const chips = h("div", { class: "dchips" }), sugg = h("div", { class: "sugg" }), ybox = h("div", { style: "width:100%" }), sofar = h("div", { class: "sofar" });
-  const comp = bigComposer({ placeholder: "talk to your lead agent…", onSend: async (text, opts) => { const id = await sendToLead(text, opts); o.onSent?.(id); } });
+  const comp = composer({ placeholder: "talk to your lead agent…", size: "big", onSend: async (text, opts) => { const id = await sendToLead(text, opts); o.onSent?.(id); } });
   const explain = h("div", { class: "explain" });
   const body = h("div", { class: "today" }, mascot, label, h("div", { class: "dh1" }, "what's on today?"), explain, chips, comp.el, sugg, ybox, sofar);
   const el = h("div", { class: "dpane" },
@@ -1987,7 +2024,7 @@ function todayPane(o = {}) {
 function dayPane(date, o = {}) {
   const hdr = h("div", { class: "dp-h" }), main = h("div", { class: "pastday" });
   let d = dayCache.get(date) || daysState?.days?.find(x => x.date === date) || null, err = "";
-  const comp = bigComposer({ placeholder: `ask ${leadName()} about that day…`, small: true, onSend: async (text, opts) => { const id = await sendToLead(askDayPrompt(d || { date, label: date, short: date, threads: [], projects: [] }, text), opts); o.onSent?.(id); } });
+  const comp = composer({ placeholder: `ask ${leadName()} about that day…`, onSend: async (text, opts) => { const id = await sendToLead(askDayPrompt(d || { date, label: date, short: date, threads: [], projects: [] }, text), opts); o.onSent?.(id); } });
   const el = h("div", { class: "dpane" }, hdr, h("div", { class: "dp-b" }, main), h("div", { class: "dp-f" }, comp.el));
   let last = "", poll = 0, stopped = false;
   async function fetchIt() {
@@ -2196,18 +2233,21 @@ function showNew(pid) {
   setFoot(["work", proj ? proj.name : "new thread", ...(proj ? ["new thread"] : [])], [["↑↓", "pick repo"], ["⌘↵", "run"]]);
   const saved = proj ? { repo: proj.repo ? shortRepo(proj.repo) : "", branch: proj.branch || "", model: proj.model || "", effort: proj.effort || "" } : JSON.parse(store.get("rux.new") || "{}");
   const state = { repo: saved.repo || "" };
-  const prompt = h("textarea", { id: "task", class: "prompt", "aria-label": "Task for Claude", placeholder: "describe the task, paste an issue, or ask a question…", rows: 4 });
   const picker = repoPicker(state, { blank: true, onChange: () => update() });
   const repoLabel = h("span", {}), repoChip = h("button", { type: "button", class: "chip repo", title: "pick a repository", onclick: () => picker.search.focus() }, ico(ICON_FOLDER), repoLabel);
   const branch = h("input", { "aria-label": "branch", placeholder: "default", autocapitalize: "off", autocorrect: "off", spellcheck: "false", value: saved.branch || "" });
   const branchChip = h("label", { class: "chip", title: "branch" }, ico(ICON_BRANCH), branch);
-  const start = h("button", { class: "run", type: "submit" }, "run ", h("kbd", {}, "⌘↵"));
   // Where it runs: a VM by default, "this host" on the authority itself, optionally pinned to an authority of the pack.
   const placeSel = h("select", { class: "sel", "aria-label": "guest type" }, h("option", { value: "vm" }, "vm"), h("option", { value: "local" }, "host (no vm)"));
   const authSel = h("select", { class: "sel", "aria-label": "authority" }, h("option", { value: "" }, "any host"));
   const authDdl = h("label", { class: "ddl", hidden: true }, authSel);
   api("GET", "/api/pack").then(pk => { const as = (pk.authorities || []).filter(a => a.status !== "down"); if (as.length > 1) { authSel.append(...as.map(a => h("option", { value: a.name }, a.name + (a.name === pk.leader ? " · leader" : "")))); authDdl.hidden = false; } }).catch(() => {});
-  const mp = modelPicker({ provider: saved.provider, model: saved.model, effort: saved.effort });
+  // The task: the shared composer, with the repo and branch chips and run in place of send. A new
+  // thread's first message has no images, so it has no attach.
+  const comp = composer({ placeholder: "describe the task, paste an issue, or ask a question…", size: "big", label: "run", attach: false,
+    picker: { provider: saved.provider, model: saved.model, effort: saved.effort }, extra: [repoChip, branchChip], onSend: (text) => run(text) });
+  const prompt = comp.input, mp = comp.mp;
+  prompt.id = "task";
   // The guest's size: empty uses the project's defaults, else rox's (4G for a container).
   const sizeIn = (label, ph, attrs) => h("input", { "aria-label": label, placeholder: ph, autocapitalize: "off", autocorrect: "off", spellcheck: "false", ...attrs });
   const cpusIn = sizeIn("CPUs", proj?.cpus ? String(proj.cpus) : "auto", { type: "number", min: "1", step: "1", inputmode: "numeric" });
@@ -2219,9 +2259,7 @@ function showNew(pid) {
     h("h1", {}, h("span", { "aria-hidden": "true" }, "›"), " what would you like to do today?"),
     proj ? h("div", { class: "inproj" }, "in project ", h("b", {}, proj.name)) : null,
     h("div", { style: "display:flex;flex-direction:column;gap:10px" },
-      h("div", { class: "composer-card" }, prompt,
-        h("div", { class: "crow" }, repoChip, branchChip, h("span", { class: "spacer" }),
-          ...mp.els, start)),
+      comp.el,
       h("div", { class: "where" }, h("label", { class: "ddl", title: "where the thread runs" }, placeSel), authDdl, sizeEl, h("span", { class: "spacer" }), runsin)),
     h("section", { "aria-label": "Repository" }, picker.head, picker.list));
 
@@ -2242,20 +2280,14 @@ function showNew(pid) {
   };
   addEventListener("keydown", onArrow);
   cleanup = () => removeEventListener("keydown", onArrow);
-  prompt.addEventListener("input", () => autogrow(prompt));
-  form.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); form.requestSubmit(); } });
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!prompt.value.trim()) { prompt.focus(); return; }
-    start.disabled = true; start.textContent = "starting…";
-    try {
-      if (!proj) store.set("rux.new", JSON.stringify({ repo: state.repo, branch: branch.value, provider: mp.get().provider, model: mp.get().model, effort: mp.get().effort }));
-      const size = placeSel.value === "local" ? {} : { ...(cpusIn.value ? { cpus: parseInt(cpusIn.value, 10) } : {}), ...(memIn.value.trim() ? { memory: memIn.value.trim() } : {}) };
-      const t = await api("POST", "/api/threads", { repo: state.repo.trim(), branch: branch.value, prompt: prompt.value, ...size, ...(({ engine, model, effort }) => ({ model, effort, ...(engine ? { engine } : {}) }))(mp.get()), placement: { ...(placeSel.value === "local" ? { local: true } : {}), ...(authSel.value ? { authority: authSel.value } : {}) } });
-      await loadList();
-      location.hash = "#/t/" + encodeURIComponent(t.id);
-    } catch (err) { alert(err.message); start.disabled = false; start.replaceChildren("run ", h("kbd", {}, "⌘↵")); }
-  });
+  form.addEventListener("submit", (e) => { e.preventDefault(); if (!prompt.value.trim()) prompt.focus(); else comp.send(); });
+  async function run(text) {
+    if (!proj) store.set("rux.new", JSON.stringify({ repo: state.repo, branch: branch.value, provider: mp.get().provider, model: mp.get().model, effort: mp.get().effort }));
+    const size = placeSel.value === "local" ? {} : { ...(cpusIn.value ? { cpus: parseInt(cpusIn.value, 10) } : {}), ...(memIn.value.trim() ? { memory: memIn.value.trim() } : {}) };
+    const t = await api("POST", "/api/threads", { repo: state.repo.trim(), branch: branch.value, prompt: text, ...size, ...(({ engine, model, effort }) => ({ model, effort, ...(engine ? { engine } : {}) }))(mp.get()), placement: { ...(placeSel.value === "local" ? { local: true } : {}), ...(authSel.value ? { authority: authSel.value } : {}) } });
+    await loadList();
+    location.hash = "#/t/" + encodeURIComponent(t.id);
+  }
   $("#main").replaceChildren(form);
   if (wide.matches || document.body.dataset.view === "new") prompt.focus();
   update();
@@ -2342,21 +2374,14 @@ async function showProject(pid) {
     h("div", { class: "intro" },
       h("div", {}, h("b", {}, "project manager")),
       h("div", {}, "Talk to it about ", p.repo ? shortRepo(p.repo) : "this project", ". It reads the code in its own guest, starts worker threads for the actual work, reviews what they push and screenshot, and reports back here. It starts with your first message."))));
-  const input = h("textarea", { rows: 1, placeholder: "message the manager…" });
-  const btn = h("button", { class: "send", disabled: true }, "send");
-  input.addEventListener("input", () => { autogrow(input); btn.disabled = !input.value.trim(); });
-  async function send() {
-    const text = input.value.trim();
-    if (!text) return;
-    btn.disabled = true; btn.textContent = "starting…";
-    try { await api("POST", `/api/projects/${encodeURIComponent(pid)}/manager`, { text }); await loadList(); if (location.hash === hash) route(); }
-    catch (err) { alert(err.message); btn.disabled = false; btn.textContent = "send"; }
-  }
-  btn.addEventListener("click", send);
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && (finePointer || e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } });
-  $("#ftr-in").replaceChildren(h("div", { class: "composer" }, input, btn));
+  const comp = composer({ placeholder: "message the manager…", label: "start", onSend: async (text, { images, model, effort }) => {
+    const m = await api("POST", `/api/projects/${encodeURIComponent(pid)}/manager`, { text: text || "(see the images)", model, effort });
+    if (images.length) await api("POST", `/api/threads/${encodeURIComponent(m.id)}/messages`, { text: "", images }).catch(() => {});
+    await loadList(); if (location.hash === hash) route();
+  } });
+  $("#ftr-in").replaceChildren(comp.el);
   $("#ftr").hidden = false;
-  if (wide.matches && !PANEL) input.focus();
+  if (wide.matches && !PANEL) comp.focus();
 }
 
 // The lead agent: the authority's own agent, above every project (the leader node opens it). With
@@ -2373,21 +2398,13 @@ async function showLead() {
   $("#main").replaceChildren(h("div", { class: "col" }, h("div", { class: "intro" },
     h("div", {}, h("b", {}, "lead agent")),
     h("div", {}, "Your lead agent works across every project: it talks to their managers, starts work where it's needed, and reports back here. It starts with your first message."))));
-  const input = h("textarea", { rows: 1, placeholder: "talk to your lead agent…" });
-  const btn = h("button", { class: "send", disabled: true }, "send");
-  input.addEventListener("input", () => { autogrow(input); btn.disabled = !input.value.trim(); });
-  async function send() {
-    const text = input.value.trim();
-    if (!text) return;
-    btn.disabled = true; btn.textContent = "starting…";
-    try { const t = await api("POST", "/api/lead", { text }); if (location.hash === hash) location.hash = "#/t/" + encodeURIComponent(t.id); }
-    catch (err) { alert(err.message); btn.disabled = false; btn.textContent = "send"; }
-  }
-  btn.addEventListener("click", send);
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && (finePointer || e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } });
-  $("#ftr-in").replaceChildren(h("div", { class: "composer" }, input, btn));
+  const comp = composer({ placeholder: "talk to your lead agent…", label: "start", onSend: async (text, opts) => {
+    const id = await sendToLead(text, opts); // starts today's session
+    if (location.hash === hash) location.hash = "#/t/" + encodeURIComponent(id);
+  } });
+  $("#ftr-in").replaceChildren(comp.el);
   $("#ftr").hidden = false;
-  if (wide.matches && !PANEL) input.focus();
+  if (wide.matches && !PANEL) comp.focus();
 }
 
 function showArchive() {
@@ -2613,12 +2630,13 @@ function showThread(id, proj = null, sub = null) {
       wsRow);
   }
 
-  const input = h("textarea", { rows: 1, placeholder: proj ? "message the manager…" : "reply…" });
-  const btn = h("button", { class: "send", onclick: () => btn.classList.contains("stop") ? interrupt() : send() }, "send");
-  input.addEventListener("input", () => { autogrow(input); syncButton(); });
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && (finePointer || e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } });
+  // The reply box: the shared composer. A thread keeps its agent, so its harness is fixed; a model
+  // or effort change applies at once. Running with nothing typed, send becomes stop.
   let shownSettings = null;
-  const mp = modelPicker({ lock: true, onChange: saveSettings }); // a thread keeps its agent: its provider is fixed
+  const comp = composer({ placeholder: proj ? "message the manager…" : "reply…", picker: { lock: true, onChange: () => saveSettings() },
+    onStop: () => interrupt(),
+    onSend: (text, { images }) => api("POST", `/api/threads/${id}/messages`, { text, images }) });
+  const input = comp.input, mp = comp.mp;
   function syncSettings(force) {
     const key = (meta?.model || "") + "|" + (meta?.effort || "") + "|" + (meta?.engine || "");
     if (!force && key === shownSettings) return;
@@ -2630,68 +2648,26 @@ function showThread(id, proj = null, sub = null) {
     try { await api("POST", `/api/threads/${id}/settings`, { model, effort }); }
     catch (err) { alert(err.message); syncSettings(true); }
   }
-  const attached = []; // { name, mime, data (base64), url (preview) }
-  const strip = h("div", { class: "attach-strip", hidden: true });
-  const fileIn = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
-  fileIn.addEventListener("change", () => { addImages(fileIn.files); fileIn.value = ""; });
-  const attachBtn = h("button", { class: "attach-btn", type: "button", "aria-label": "Attach images", title: "attach images (or paste)", onclick: () => fileIn.click() }, ico(ICON_CLIP, 17));
-  function drawStrip() {
-    strip.hidden = !attached.length && !strip._busy;
-    strip.replaceChildren(...attached.map((a, i) => h("div", { class: "th" }, h("img", { src: a.url, alt: a.name }),
-      h("button", { "aria-label": "Remove", onclick: () => { attached.splice(i, 1); drawStrip(); syncButton(); } }, "×"))),
-      strip._busy ? h("span", { class: "busy" }, "preparing…") : null);
-  }
-  async function addImages(files) {
-    const imgs = [...files].filter(f => f.type.startsWith("image/"));
-    if (!imgs.length) return;
-    strip._busy = true; drawStrip();
-    for (const f of imgs) {
-      if (attached.length >= 10) { alert("at most 10 images per message"); break; }
-      try { attached.push(await prepImage(f)); } catch (err) { alert(`couldn't read ${f.name || "the image"}: ${err.message}`); }
-    }
-    strip._busy = false; drawStrip(); syncButton();
-    input.focus();
-  }
-  input.addEventListener("paste", (e) => {
-    const files = [...(e.clipboardData?.items || [])].filter(it => it.kind === "file").map(it => it.getAsFile()).filter(Boolean);
-    if (files.some(f => f.type.startsWith("image/"))) { e.preventDefault(); addImages(files); }
-  });
   const onDragOver = (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); document.body.classList.add("dropping"); } };
   const onDragLeave = (e) => { if (!e.relatedTarget) document.body.classList.remove("dropping"); };
-  const onDrop = (e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); addImages(e.dataTransfer.files); } document.body.classList.remove("dropping"); };
+  const onDrop = (e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); comp.addImages(e.dataTransfer.files); } document.body.classList.remove("dropping"); };
   addEventListener("dragover", onDragOver); addEventListener("dragleave", onDragLeave); addEventListener("drop", onDrop);
-  input.rows = 2;
-  $("#ftr-in").replaceChildren(h("div", { class: "ccard" }, input, strip, fileIn, h("div", { class: "crow2" }, attachBtn, ...mp.els, btn)));
-  $("#ftr").hidden = !!sub; // a sub-agent's conversation is read-only
+  $("#ftr-in").replaceChildren(comp.el);
+  $("#ftr").hidden = false;
+  // Read-only conversations keep the box, locked, saying why.
+  if (sub) comp.setDisabled("a sub-agent's conversation is read-only · message its thread instead");
 
-  function syncButton() {
-    const has = input.value.trim() || attached.length;
-    const stop = meta?.status === "running" && !has;
-    btn.className = "send" + (stop ? " stop" : "");
-    btn.replaceChildren(stop ? "stop" : "send", stop ? "" : ico(ICON_UP, 14, { "stroke-width": 2.4 }));
-    btn.disabled = !stop && (!has || strip._busy);
-  }
   function setMeta(m) {
     meta = m;
     if (!proj) {
       titleEl.textContent = m.title; setFoot(["work", projName(m.project), m.title], [["enter", "send"], ["esc", "leave composer"]]);
     }
     drawHead(m);
-    $("#ftr").hidden = !!sub || m.kind === "lead.past"; // an earlier day's lead session is read-only
+    if (!sub) comp.setDisabled(m.kind === "lead.past" ? "an earlier day's lead session is read-only · talk to today's lead" : "");
     working.hidden = m.status !== "running";
     if (caughtUp && !document.hidden && !unseen.size) markSeen(m.id, m.replied);
-    syncButton();
+    comp.setStop(m.status === "running");
     syncSettings();
-  }
-  async function send() {
-    const text = input.value.trim();
-    if (!text && !attached.length) return;
-    btn.disabled = true;
-    try {
-      await api("POST", `/api/threads/${id}/messages`, { text, images: attached.map(({ name, mime, data }) => ({ name, mime, data })) });
-      input.value = ""; autogrow(input); attached.length = 0; drawStrip();
-    } catch (err) { alert(err.message); }
-    syncButton();
   }
   async function interrupt() { try { await api("POST", `/api/threads/${id}/interrupt`); } catch (err) { alert(err.message); } }
   function toggleMenu() {
