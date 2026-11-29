@@ -22,7 +22,7 @@ cloud guests, which aren't reached by an address.
 
 `--json` prints `{"schema": 1, "guests": [...]}` (the contract [rix](../rix/index.md) and [rux](../rux/index.md) read); each guest has
 `name`, `backend`, `engine`, `phase`, `ip`, `tailnet`, `projects`, `socket`, `home`, `user`, `agents`,
-`checkouts`, `funnels`, `sessions` and, for other hosts, `host`.
+`checkouts`, `funnels`, `serves` (when it has any), `sessions` and, for other hosts, `host`.
 
 ## rox start, stop, reconnect
 
@@ -32,10 +32,10 @@ rox stop NAME [-S HOST]        # stop it and keep it stopped
 rox reconnect NAME [-S HOST]   # like start, and repairs tunnel, Rex server and tailnet node even when running
 ```
 
-`stop` stops the container/VM/machine, closes tunnels, funnels and the Git forward, and marks the guest
+`stop` stops the container/VM/machine, closes tunnels, serves, funnels and the Git forward, and marks the guest
 stopped so the [service](service.md) doesn't revive it. Files are kept.
 `start` and `reconnect` bring back the runtime, SSH, the Rex server, the tailnet node, the Rex host
-entry, funnels, and the Git agent (`resume` hook). `start` leaves a healthy guest alone; `reconnect`
+entry, serves, funnels, and the Git agent (`resume` hook). `start` leaves a healthy guest alone; `reconnect`
 always rebuilds the connection. Both refuse a guest whose first launch never finished (phase
 other than `ready`): remove it with `rox down`. A guest whose container, VM or machine was deleted
 outside rox reports so.

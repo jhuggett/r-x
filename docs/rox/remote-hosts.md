@@ -15,7 +15,7 @@ launch and manage guests on a bigger machine from your laptop. rox needs no Rex 
   settings) so the host needs no checkout. Launch options pass through; `--local` isn't supported
   with `--host`. With `--open-shell`, the guest is then opened through the `open-shell` hook (or
   `rox shell`).
-- For `start`, `stop`, `reconnect`, `down`, `shell`, `exec`, `forward`, `funnel`, `add` and `open`,
+- For `start`, `stop`, `reconnect`, `down`, `shell`, `exec`, `forward`, `serve`, `funnel`, `add` and `open`,
   rox looks for the guest on this machine, then asks every known host (`rox ls --all`) and runs the
   command there: `rox shell NAME` is `ssh -t HOST rox shell NAME`, and `rox forward NAME 3000` also
   forwards this machine's port to the host's. Use `-S` to say which host. `rox cp` works only for
