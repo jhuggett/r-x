@@ -73,6 +73,9 @@ func (t *Renderer) markdown(s string, width int) string {
 	return out
 }
 
+// Markdown renders s as markdown wrapped to width, the way messages are drawn.
+func (t *Renderer) Markdown(s string, width int) string { return t.markdown(s, width) }
+
 // Render draws snap at width w. expandAll shows everything; expanded opens single tool
 // calls by index. Tool calls are marked as zones prefix+index, so a click can open them.
 func (t *Renderer) Render(snap harness.Snapshot, w int, expandAll bool, expanded map[int]bool, prefix string) string {
