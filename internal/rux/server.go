@@ -1111,7 +1111,7 @@ func (s *server) handleDestroy(w http.ResponseWriter, r *http.Request) {
 // A manager or lead isn't: its project starts a new one.
 func (s *server) destroyThread(t *thread) {
 	t.mu.Lock()
-	guest, backend := t.meta.Guest, t.meta.Backend
+	guest, backend, noGuest := t.meta.Guest, t.meta.Backend, t.noGuestMadeLocked()
 	if t.cancel != nil {
 		t.cancel()
 	}
@@ -1135,6 +1135,10 @@ func (s *server) destroyThread(t *thread) {
 		if t.view().SharedGuest {
 			s.stopSharedRunner(t)
 			destroyed()
+			return
+		}
+		if noGuest {
+			destroyed() // else a manager that failed to start could never be replaced
 			return
 		}
 		if guest == "" {
@@ -1497,7 +1501,7 @@ func (s *server) provisionRox(t *thread) {
 	guest, connected := t.meta.Guest, t.meta.Connected
 	t.appendLocked("rux", 0, ruxEv("rux_guest", "name", guest))
 	if err != nil {
-		t.appendLocked("rux", 0, ruxEv("rux_error", "text", "rox up failed: "+err.Error()))
+		t.appendLocked("rux", 0, ruxEv("rux_error", "text", roxUpFailed+err.Error()))
 		parent, parentAuth := t.meta.Parent, t.meta.ParentAuthority
 		if !connected {
 			t.setStatusLocked("failed")

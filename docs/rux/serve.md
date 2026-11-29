@@ -41,8 +41,10 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 - A thread starts from a repo (picked from your GitHub list, `owner/name`, or an HTTPS URL) or from a
   blank workspace (an empty git repo, for starting something new).
 - A thread's guest is stopped when it has been idle (`--sleep-after`) and started again by the next message.
-- If a guest no longer exists (`rox stop`, `rox start` or `rox exec` says "No managed workspace", for
-  example after the container host was reset), the thread becomes `lost` (event `rux_guest_lost`) and
+- If `rox up` fails before it makes a guest, the thread is `failed`. Removing it (**restart manager** for
+  a manager) needs no `rox down`, and the project's next message starts a new manager.
+- If a guest no longer exists (`rox stop`, `rox start` or `rox exec` says "No managed workspace", or that
+  its container or VM "no longer exists", for example after the container host was reset), the thread becomes `lost` (event `rux_guest_lost`) and
   isn't retried. The next message, manager wake-up or UI answer provisions a fresh guest on the same
   repo, branch, runtime and model (status `provisioning`, then `starting`), with a new agent session.
   The first message it gets starts with a recap: the original prompt and the last ~10 user and
