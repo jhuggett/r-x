@@ -171,8 +171,8 @@ func ago(now, t time.Time) string {
 // ---- open ----
 
 // openThreadFn opens a thread's conversation (THREAD or THREAD/SUB, as resolved ids): rux agent
-// with it, for now. A variable so tests, and the chat TUI when it lands, can replace it.
-var openThreadFn = func(ref string) { lookupCommand("agent").run([]string{ref}) }
+// with it, the chat (runAgentChat). A variable so tests can replace it.
+var openThreadFn = func(ref string) { agentChatFn([]string{ref}) } // runAgentChat, through the seam tests stub
 
 func runThreadOpen(args []string) {
 	threadCLIGuard()

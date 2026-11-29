@@ -79,11 +79,6 @@ func CodingTools(ex Executor) []Tool {
 	return []Tool{bashTool(ex, false), readTool(ex), writeTool(ex), editTool(ex), grepTool(ex), listTool(ex)}
 }
 
-// ReadTools look but don't change anything, plus a shell the user approves call by call.
-func ReadTools(ex Executor) []Tool {
-	return []Tool{readTool(ex), grepTool(ex), listTool(ex), bashTool(ex, true)}
-}
-
 func bashTool(ex Executor, approve bool) Tool {
 	desc := "Run a bash command in " + ex.Where() + ", in " + ex.Dir() + ". Output (stdout and stderr) " +
 		"is returned with the exit code. Commands time out after timeout_seconds (default 120, max 1800). " +

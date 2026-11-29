@@ -13,11 +13,6 @@ import (
 // Every agent's engine (provider and model) can change during a session. The conversation
 // so far goes along as context for the next turn, since engines don't share history.
 
-func tomlString(s string) string {
-	b, _ := json.Marshal(s)
-	return string(b)
-}
-
 // codexModels lists the models Codex offers, from its catalog.
 func codexModels(ctx context.Context) ([]string, error) {
 	out := []string{codexEngine}
@@ -42,13 +37,6 @@ func codexModels(ctx context.Context) ([]string, error) {
 		}
 	}
 	return out, nil
-}
-
-func effortSuffix(e string) string {
-	if e == "" {
-		return ""
-	}
-	return " at " + e + " effort"
 }
 
 // listProviderModels lists a configured provider's models as full specs (provider/model).

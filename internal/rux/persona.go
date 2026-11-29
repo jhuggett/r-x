@@ -21,7 +21,7 @@ func authorityLine(name string) string {
 }
 
 // needsSetup says whether to show the first-run screen: the authority has no name yet, and a
-// person is at the keyboard. A run without a terminal (a script, a guest's runner, --headless)
+// person is at the keyboard. A run without a terminal (a script, a guest's runner, rux headless)
 // never waits on it.
 func needsSetup(dir string, interactive bool) bool {
 	name, _ := loadPersona(dir)

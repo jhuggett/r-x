@@ -280,7 +280,7 @@ func TestThreadOpen(t *testing.T) {
 			t.Errorf("rux thread open %q → %q (exit %d, %s), want %q", ref, got, code, stderr, want)
 		}
 	}
-	// Until the chat TUI lands, open is rux agent THREAD.
+	// open is rux agent THREAD: the chat (runAgentChat) on the resolved id.
 	_, gotArgs := stubEntryPoints(t)
 	openThreadFn = save
 	runMain(t, "thread", "open", "abc")

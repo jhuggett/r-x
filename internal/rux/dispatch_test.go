@@ -38,16 +38,15 @@ func runMain(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	return bufs[0].String(), bufs[1].String(), code
 }
 
-// stubEntryPoints replaces the TUI, harness and Rex-pane entry points for the test.
+// stubEntryPoints replaces the TUI, rux agent and Rex-pane entry points for the test.
 func stubEntryPoints(t *testing.T) (got *string, gotArgs *[]string) {
-	save := [3]any{tuiFn, harnessFn, agentCmdFn}
-	t.Cleanup(func() {
-		tuiFn, harnessFn, agentCmdFn = save[0].(func()), save[1].(func([]string)), save[2].(func([]string))
-	})
+	sTUI, sSimple, sChat, sCmd := tuiFn, simpleTUIFn, agentChatFn, agentCmdFn
+	t.Cleanup(func() { tuiFn, simpleTUIFn, agentChatFn, agentCmdFn = sTUI, sSimple, sChat, sCmd })
 	var g string
 	var ga []string
 	tuiFn = func() { g, ga = "tui", nil }
-	harnessFn = func(a []string) { g, ga = "harness", a }
+	simpleTUIFn = func() { g, ga = "simple", nil }
+	agentChatFn = func(a []string) { g, ga = "chat", a }
 	agentCmdFn = func(a []string) { g, ga = "agentcmd", a }
 	return &g, &ga
 }
@@ -62,10 +61,10 @@ func TestMainDispatch(t *testing.T) {
 		deprecated bool
 	}{
 		{nil, "tui", nil, false},
-		{[]string{"--simple"}, "tui", nil, false},
-		{[]string{"agent"}, "harness", []string{}, false},
-		{[]string{"agent", "fix the bug"}, "harness", []string{"fix the bug"}, false},
-		{[]string{"agent", "--model", "codex", "go"}, "harness", []string{"--model", "codex", "go"}, false},
+		{[]string{"--simple"}, "simple", nil, false},
+		{[]string{"agent"}, "chat", []string{}, false},
+		{[]string{"agent", "api"}, "chat", []string{"api"}, false},
+		{[]string{"agent", "t-1/s-1"}, "chat", []string{"t-1/s-1"}, false},
 		{[]string{"agent", "spawn", "--name", "a", "do it"}, "agentcmd", []string{"spawn", "--name", "a", "do it"}, true},
 		{[]string{"agent", "ls", "--json"}, "agentcmd", []string{"ls", "--json"}, true},
 		{[]string{"agent", "send", "x", "hi"}, "agentcmd", []string{"send", "x", "hi"}, true},

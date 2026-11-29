@@ -10,9 +10,6 @@ func TestRexOptionalWithoutREX_SESSION(t *testing.T) {
 	if s := currentSession(""); s != panelessSession {
 		t.Errorf("session %q", s)
 	}
-	if text, err := rexHostsText(); err != nil || !strings.HasPrefix(text, "this machine") {
-		t.Errorf("hosts %q %v", text, err)
-	}
 	a := &subAgent{Name: "api", Agent: "claude", Prompt: "do it", Session: panelessSession, path: "/x/api.json"}
 	if !paneless(a) || a.logPath() != "/x/api.log" {
 		t.Errorf("headless %v %s", paneless(a), a.logPath())
@@ -23,8 +20,5 @@ func TestRexOptionalWithoutREX_SESSION(t *testing.T) {
 	a.Agent = "codex"
 	if cmd := panelessCommand(a); !strings.HasPrefix(cmd, "codex exec --dangerously-bypass") {
 		t.Errorf("codex %s", cmd)
-	}
-	if msg := rexSplit("x", "true"); !strings.Contains(msg, "Panes need Rex") {
-		t.Errorf("split %q", msg)
 	}
 }

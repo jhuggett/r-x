@@ -393,20 +393,14 @@ func init() {
 				summary: "the authority TUI with only the nav, monitor and settings: no chat",
 				usage:   "rux --simple",
 				long:    "The nav (list/tree), the monitor dashboard and settings, without the chat pane.",
-				run:     func([]string) { tuiFn() }},
+				run:     func([]string) { simpleTUIFn() }},
 			{name: "agent", group: groupTalk, synopsis: "rux agent [PROJECT|THREAD|THREAD/SUB]", args: true,
 				summary: "chat with the lead, a project's manager, or a thread or sub-agent",
 				usage:   "rux agent [PROJECT|THREAD|THREAD/SUB]",
 				long: `With no argument: the lead outside a project directory, or this directory's project manager
 inside one. PROJECT is a project's id or name: chat with its manager. THREAD is a thread's id
 (or a unique prefix of it, or its title), and THREAD/SUB one of its sub-agents.`,
-				run: func(args []string) {
-					if hasFlag(args, "--headless") {
-						runHeadless(without(args, "--headless")) // without a UI, in stream-json
-						return
-					}
-					harnessFn(args)
-				},
+				run: func(args []string) { agentChatFn(args) },
 				subs: []*command{
 					deprecatedAgentSub("spawn", "rux thread start"),
 					deprecatedAgentSub("ls", "rux thread ls"),
@@ -557,7 +551,7 @@ The first run installs Chromium, which takes about a minute.`,
 			{name: "lead", hidden: true, replacement: "rux claude", args: true, help: helpNone, group: groupTalk,
 				summary: "Claude Code as the lead", run: func(args []string) { runLocalAgent("claude", args) }},
 			{name: "view", hidden: true, replacement: "rux agent", args: true, help: helpNone, group: groupTalk,
-				summary: "show an agent of the running harness", run: func(args []string) { runView(args) }},
+				summary: "the harness's agent viewer, replaced by rux agent", run: func(args []string) { agentChatFn(args) }},
 			{name: "skill", hidden: true, replacement: "rux claude", args: true, help: helpNone, group: groupTalk,
 				summary: "install the rux skill for Rex-pane orchestration", run: func(args []string) { runSkill(args) }},
 

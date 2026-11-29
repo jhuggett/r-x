@@ -87,7 +87,7 @@ func (s *server) listProvider(ctx context.Context, id string) ([]claudeModel, st
 			errs = err.Error()
 		}
 	case "anthropic", "openai":
-		ids, err := (&hrun{cfg: loadHarnessConfig()}).listModels(ctx, id)
+		ids, err := listProviderModels(ctx, loadHarnessConfig(), id)
 		if err != nil || len(ids) == 0 {
 			if err != nil {
 				errs = err.Error()

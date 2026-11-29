@@ -54,7 +54,8 @@ func isTTY(w io.Writer) bool {
 
 // The entry points Main dispatches to, as variables so tests can observe the routing.
 var (
-	tuiFn      = runAuthorityTUI
-	harnessFn  = runHarness
-	agentCmdFn = runAgentCmd
+	tuiFn       = runAuthorityTUI
+	simpleTUIFn = runSimpleTUI
+	agentChatFn = runAgentChatCmd
+	agentCmdFn  = runAgentCmd
 )
