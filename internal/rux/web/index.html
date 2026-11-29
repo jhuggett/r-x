@@ -535,6 +535,229 @@ table.mt { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width:
 .setup-box .acts .plain:hover { color: var(--bright); }
 .setup-box .logo { display: flex; justify-content: center; }
 .setup-box .logo canvas { max-width: 100%; height: auto; }
+
+/* ---------- daily view (prefs.view "daily"): today, today's projects, earlier days ---------- */
+.brandmark { display: inline-flex; align-items: center; gap: 9px; color: var(--bright); font-weight: 700; font-size: 16px; margin-right: 8px; }
+.brandmark i { width: 4px; height: 18px; border-radius: 2px; background: var(--accent); }
+.filt { position: relative; }
+.filt > button { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border: 1px solid var(--line3); border-radius: 8px; color: var(--text); font-size: 12px; }
+.filt > button:hover, .filt > button[aria-expanded="true"] { color: var(--accent); border-color: var(--accent-dim); }
+.filt > button .cv { color: var(--muted); font-size: 10px; }
+.filt .menu-pop { top: 36px; width: 220px; }
+.filt .menu-pop button { display: flex; gap: 10px; align-items: baseline; }
+.filt .menu-pop button .ck { width: 12px; color: var(--accent); flex: none; }
+.filt .menu-pop button small { display: block; color: var(--muted); font-size: 11.5px; }
+.pack.split.daily .pack-main { flex: 0 0 clamp(360px, 25.5%, 520px); }
+.pack.daily .plist { padding: 22px 18px 48px; gap: 0; }
+.dsec { flex: none; display: flex; align-items: center; gap: 10px; padding: 18px 18px 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.dsec:first-child { padding-top: 4px; }
+.dsec b { color: var(--accent); font-weight: 600; }
+.dsec span { text-transform: none; letter-spacing: 0; color: var(--muted); }
+.dsec.rule::after { content: ""; flex: 1; border-top: 1px solid var(--line3); }
+.pack.daily .lrow { padding: 10px 14px; row-gap: 4px; font-size: 13.5px; }
+.pack.daily .lrow .lm { font-size: 12.5px; }
+.pack.daily .lrow-w.l1 { padding-left: 0; }
+.pack.daily .lrow-w.l2 { padding-left: 30px; }
+.pack.daily .lrow-w.l2::before { left: 18px; }
+.pack.daily .lrow-w.l1 .ln { font-weight: 700; }
+.pack.daily .lrow-w.l0 .ln { font-weight: 700; font-size: 14.5px; }
+.pack.daily .lrow-w.lday .lrow { grid-template-columns: minmax(0, 1fr) auto; }
+.pack.daily .lrow-w.lday .lm { grid-column: 1; }
+.pack.daily .lrow-w.lday .ln b { color: var(--bright); }
+.pack.daily .lrow-w.lday .ln span { color: var(--muted); font-weight: 400; font-size: 12.5px; margin-left: 6px; }
+.pack.daily .lrow-w.lday .dcaret { grid-row: 1 / span 2; grid-column: 2; color: var(--muted); font-size: 10px; }
+.pack.daily .lrow-w.lday + .lrow-w.lday { margin-top: 4px; }
+.pack.daily .lrow-w.l2 .lrow { padding-top: 8px; padding-bottom: 8px; }
+.tag { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 4px; background: var(--raise); color: var(--text); font-size: 11.5px; font-weight: 400; vertical-align: 1px; }
+.lgap { height: 10px; flex: none; }
+.dnone { padding: 6px 18px 4px 30px; color: var(--muted); font-size: 12.5px; }
+/* the right pane: today, or a past day */
+.dpane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dp-h { flex: none; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 0 34px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.dp-h b { color: var(--bright); font-weight: 700; }
+.dp-h .badge2 { font-size: 11.5px; padding: 2px 9px; border-radius: 6px; background: var(--raise); color: var(--text); }
+.dp-h .go { color: var(--accent); font-size: 13px; }
+.dp-h .go:hover { filter: brightness(1.15); }
+.dp-b { flex: 1; min-height: 0; overflow-y: auto; }
+.dp-f { flex: none; border-top: 1px solid var(--line); padding: 16px 24px 18px; }
+.today { max-width: 1080px; margin: 0 auto; padding: 60px 32px 56px; display: flex; flex-direction: column; align-items: center; gap: 0; }
+.today .tm { width: 240px; max-width: 60%; }
+.today .tm canvas { width: 100% !important; height: auto !important; display: block; }
+.dlabel { color: var(--accent); font-size: 13px; letter-spacing: .1em; text-transform: uppercase; }
+.today .dlabel { margin-top: 26px; }
+.dh1 { font-size: 30px; font-weight: 500; color: var(--bright); letter-spacing: -.01em; display: flex; gap: 18px; align-items: baseline; }
+.dh1::before { content: "›"; color: var(--accent); font-weight: 700; }
+.today .dh1 { margin-top: 6px; }
+.today .explain { margin-top: 14px; max-width: 760px; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.85; }
+.dchips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 30px; }
+.dchip { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px; border-radius: 16px; border: 1px solid var(--line3); background: var(--panel); font-size: 13px; color: var(--text); }
+.dchip .dot.ok, .dchip .dot.running { animation: none; }
+.today .composer-card, .dp-f .composer-card { width: 100%; }
+.today .composer-card { margin-top: 30px; max-width: 1080px; padding: 18px 20px 14px; border-radius: 16px; }
+.composer-card .prompt.small { min-height: 54px; font-size: 14px; }
+.composer-card .crow .attach-btn { display: inline-flex; padding: 0 8px; height: 36px; align-items: center; }
+.sendup { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 18px; border-radius: 9px; background: var(--accent); color: var(--ink); font-weight: 700; font-size: 14px; }
+.sendup:hover { filter: brightness(1.08); }
+.sendup:disabled { opacity: .5; }
+.sendup.sm { height: 40px; padding: 0 16px; font-size: 13.5px; }
+.sugg { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 30px; max-width: 920px; }
+.sugg button { padding: 9px 18px; border-radius: 20px; border: 1px solid var(--line3); font-size: 13.5px; color: var(--text); }
+.sugg button:hover { color: var(--accent); border-color: var(--accent-dim); }
+.ycard { width: 100%; margin-top: 56px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 22px 26px 24px; }
+.ycard-h { display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--muted); }
+.ycard-h b { color: var(--bright); letter-spacing: .06em; text-transform: uppercase; }
+.ycard-h .spacer { flex: 1; }
+.obtn { padding: 7px 16px; border: 1px solid var(--line3); border-radius: 8px; color: var(--text); font-size: 13px; white-space: nowrap; }
+.obtn:hover { color: var(--accent); border-color: var(--accent-dim); }
+.ylist { margin: 16px 0 6px; display: grid; }
+.yrow { display: flex; gap: 14px; align-items: center; padding: 11px 16px; border-radius: 8px; font-size: 14px; color: var(--text); text-align: left; }
+.yrow:hover { background: var(--raise); }
+.yrow .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yrow .p { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.pickup { margin-top: 10px; padding: 10px 16px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 700; font-size: 13.5px; }
+.pickup:hover { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.sofar { width: 100%; margin-top: 46px; }
+.sofar .lbl { display: block; margin-bottom: 14px; letter-spacing: .12em; }
+.sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.scard { display: flex; flex-direction: column; gap: 6px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); text-align: left; min-width: 0; }
+.scard:hover { border-color: var(--line3); }
+.scard b { color: var(--bright); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scard .p { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scard .s { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 13px; }
+.smore { margin-top: 12px; color: var(--muted); font-size: 12.5px; }
+.pastday { max-width: 1160px; margin: 0 auto; padding: 46px 40px 40px; display: flex; flex-direction: column; gap: 0; }
+.pastday .dh1 { margin-top: 10px; }
+.dtiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 26px; }
+.dtile { display: flex; flex-direction: column; gap: 6px; padding: 14px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); text-align: left; }
+.dtile span { font-size: 12px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+.dtile b { font-size: 22px; font-weight: 500; color: var(--bright); }
+a.dtile:hover { border-color: var(--line3); }
+.recap { margin-top: 26px; padding: 22px 28px 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.recap-h { display: flex; align-items: center; gap: 14px; font-weight: 700; letter-spacing: .06em; color: var(--bright); font-size: 13.5px; }
+.recap-h small { margin-left: auto; font-weight: 400; letter-spacing: 0; color: var(--faint); font-size: 12px; }
+.avatar { width: 34px; height: 34px; flex: none; border-radius: 8px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+.recap .text { margin-top: 14px; color: var(--text); font-size: 14px; line-height: 1.75; }
+.recap .muted { margin-top: 14px; color: var(--muted); font-size: 14px; }
+.pgroup { margin-top: 26px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.pgroup-h { display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.pgroup-h b { color: var(--bright); font-size: 14px; }
+.pgroup a { display: flex; align-items: center; gap: 14px; padding: 16px 24px; border-top: 1px solid var(--line2); font-size: 14px; color: var(--text); }
+.pgroup a:first-of-type { border-top: 0; }
+.pgroup a:hover { background: var(--raise); }
+.pgroup a .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pgroup a .s { color: var(--muted); font-size: 13px; }
+.bring { align-self: flex-start; margin-top: 26px; height: 48px; padding: 0 20px; border-radius: 9px; background: var(--accent); color: var(--ink); font-weight: 700; font-size: 14px; }
+.bring:hover { filter: brightness(1.08); }
+.bring:disabled { opacity: .5; }
+.dp-f .composer-card { max-width: 1190px; margin: 0 auto; padding: 14px 18px 12px; }
+.dnote { margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+.dnote.err { color: var(--err); }
+@media (max-width: 899px) {
+  .today { padding: 28px 16px 40px; } .today .tm { width: 160px; }
+  .dh1 { font-size: 22px; gap: 12px; }
+  .today .explain { font-size: 13px; }
+  .pastday { padding: 24px 16px 32px; }
+  .dtiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .dtile { padding: 10px 12px; } .dtile b { font-size: 18px; }
+  .ycard { padding: 16px; margin-top: 36px; } .ycard-h { flex-wrap: wrap; } .yrow { padding: 10px 6px; }
+  .dp-h { padding: 0 16px; min-height: 52px; font-size: 13px; flex-wrap: wrap; }
+  .dp-f { padding: 10px 12px 12px; }
+  .sendup { height: 40px; }
+}
+
+/* ---------- thread view: header, status card, conversation ---------- */
+.thdr { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
+.thdr .title { flex: 0 1 auto; font-weight: 700; font-size: 14px; }
+.pill { display: inline-flex; align-items: center; gap: 7px; padding: 2px 10px; border-radius: 12px; font-size: 12.5px; white-space: nowrap; background: var(--raise); color: var(--text); }
+.pill.bad { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err); }
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill svg { color: var(--muted); }
+.thdr .tproj { margin-left: auto; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.thdr .go { color: var(--accent); font-size: 13px; white-space: nowrap; }
+body[data-bar] .pane-bar { display: flex !important; }
+body[data-bar] .pane-bar .bar-in { max-width: none; padding: 0 34px 0 40px; min-height: 64px; }
+body[data-bar] .back::after { content: none; }
+.scard2 { margin-top: 24px; padding: 18px 28px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); display: grid; grid-template-columns: 200px minmax(0, 1fr); row-gap: 8px; font-size: 14px; }
+.scard2 > span { color: var(--muted); }
+.scard2 > b { font-weight: 400; color: var(--bright); overflow-wrap: anywhere; }
+.scard2 > b.bad { color: var(--err); } .scard2 > b.ok { color: var(--ok); } .scard2 > b.warn { color: var(--warn); }
+.scard2 .wsrow { grid-column: 1 / -1; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line2); }
+.scard2 .wsrow .step > button { gap: 10px; }
+.scard2 .wsrow .step .sigil { display: none; }
+.scard2 .wsrow .step .name { color: var(--muted); }
+.scard2 .wsrow .step .arg { color: var(--bright); }
+.tx-empty { color: var(--muted); font-size: 13.5px; padding: 18px 4px; }
+.ubub { justify-self: end; max-width: min(860px, 88%); display: grid; gap: 6px; }
+.ubub .who { justify-self: end; font-size: 12px; color: var(--muted); }
+.ubub .user { display: block; padding: 18px 20px; border-radius: 12px; font-size: 14px; line-height: 1.75; }
+.ubub .user::before { content: none; }
+.ubub .user .ub { max-height: 15.5em; overflow: hidden; }
+.ubub.full .user .ub { max-height: none; }
+.ubub .more { margin-top: 10px; color: var(--accent); font-size: 13px; }
+.fold { justify-self: start; padding: 4px 14px; border: 1px solid var(--line3); border-radius: 14px; font-size: 13px; }
+.fold::before { content: ""; display: inline-block; border-left: 5px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; margin-right: 9px; vertical-align: 0; transition: transform .15s; }
+.work.opened > .fold::before { content: ""; transform: rotate(90deg); }
+.work.opened > .fold { border-color: var(--accent-dim); }
+.amsg { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 20px; row-gap: 10px; margin-top: 6px; }
+.amsg .avatar { grid-row: 1 / span 3; }
+.amsg .aname { color: var(--muted); font-size: 13px; line-height: 34px; }
+.amsg .text { font-size: 14px; line-height: 1.95; }
+.amsg .ameta { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; margin-top: 8px; }
+.amsg .ameta .cp { margin-left: auto; color: var(--muted); padding: 4px; border-radius: 6px; }
+.amsg .ameta .cp:hover { color: var(--accent); background: var(--raise); }
+.text ul { margin: 10px 0; padding-left: 4px; list-style: none; display: grid; gap: 4px; }
+.text li { position: relative; padding-left: 18px; }
+.text li::before { content: "•"; position: absolute; left: 4px; color: var(--bright); }
+.text p + ul, .text ul + p { margin-top: 10px; }
+.wrow { display: flex; align-items: center; gap: 10px; padding: 9px 18px; border-radius: 8px; background: var(--panel); font-size: 13.5px; color: var(--muted); text-align: left; width: 100%; }
+.wrow .w { color: var(--accent); }
+.wrow b { color: var(--bright); font-weight: 400; }
+.wrow + .detail, .wake-d { margin: 6px 0 0 18px; }
+.diffcard { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; font-size: 13px; }
+.diffcard .dc-h { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); color: var(--bright); }
+.diffcard .dc-h .n { margin-left: auto; color: var(--muted); }
+.add { color: var(--ok); } .del { color: var(--err); }
+.diffcard .dc-b { display: grid; grid-template-columns: minmax(180px, 290px) minmax(0, 1fr); }
+.diffcard .dc-files { border-right: 1px solid var(--line); padding: 12px 10px; display: grid; align-content: start; gap: 2px; }
+.diffcard .dc-dir { color: var(--muted); padding: 4px 10px; }
+.diffcard .dc-file { display: flex; gap: 10px; padding: 6px 10px; border-radius: 6px; text-align: left; color: var(--text); }
+.diffcard .dc-file .fn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diffcard .dc-file[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.diffcard .dc-file:hover { background: var(--raise); }
+.diffcard .dc-more { color: var(--muted); padding: 6px 10px; text-align: left; }
+.diffcard .dc-prev { padding: 12px 18px; min-width: 0; display: grid; gap: 6px; align-content: start; }
+.diffcard .dc-prev .fp { color: var(--text); }
+.diffcard .dc-prev .hk { color: #8ab4f8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.diffcard .dc-prev .ln { white-space: pre; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.diffcard .dc-prev .ln i { font-style: normal; color: var(--faint); margin-right: 8px; }
+.diffcard .dc-prev .ln.add { color: var(--ok); } .diffcard .dc-prev .ln.del { color: var(--err); }
+.diffcard .dc-open { justify-self: start; color: var(--muted); }
+.diffcard .dc-open:hover { color: var(--accent); }
+.diffcard pre.full { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; max-height: 60vh; overflow: auto; }
+.diffcard pre.full .add { color: var(--ok); } .diffcard pre.full .del { color: var(--err); } .diffcard pre.full .hk { color: #8ab4f8; }
+@media (max-width: 899px) { .diffcard .dc-b { grid-template-columns: minmax(0, 1fr); } .diffcard .dc-files { border-right: 0; border-bottom: 1px solid var(--line); } .scard2 { grid-template-columns: 110px minmax(0, 1fr); padding: 14px 16px; font-size: 13px; } .amsg { column-gap: 12px; } }
+/* reply composer as a card */
+#ftr .ccard { max-width: 1110px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line3); border-radius: 14px; padding: 14px 18px 10px; display: flex; flex-direction: column; gap: 8px; }
+#ftr .ccard:focus-within { border-color: var(--accent-dim); }
+#ftr .ccard textarea { min-height: 44px; max-height: 40vh; font-size: 14px; line-height: 1.55; padding: 4px 2px; overflow-y: hidden; }
+#ftr .ccard .crow2 { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+#ftr .ccard .crow2 .ddl { height: 32px; font-size: 13px; }
+#ftr .ccard .crow2 .ddl select.sel { font-size: 13px; }
+#ftr .ccard .send { margin-left: auto; height: 40px; padding: 0 16px; border-radius: 9px; font-size: 13.5px; display: inline-flex; align-items: center; gap: 8px; }
+body[data-bar] #ftr { padding: 16px 0 18px; }
+body[data-bar] .col { max-width: 1180px; padding: 0 40px; }
+.go, .pickup, .bring, .apanel-h button { display: inline-flex; align-items: center; gap: 7px; }
+.pickup, .bring { gap: 9px; }
+.dcaret { display: inline-flex; align-items: center; }
+.yrow .p { max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 899px) {
+  .thdr { gap: 8px; } .thdr .title { flex: 1 1 auto; min-width: 60px; } .thdr .pill + .pill, .thdr .tproj { display: none; }
+  .wrow { flex-wrap: wrap; row-gap: 2px; padding: 8px 12px; }
+  #top .pack-tools { flex-wrap: wrap; row-gap: 8px; }
+}
+body[data-bar] .tx { padding-top: 24px; gap: 18px; }
+.turn { gap: 16px; }
+ (max-width: 899px) { body[data-bar] .col { padding: 0 16px; } }
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -570,6 +793,9 @@ const FIXTURE = new URLSearchParams(location.search).has("fixture"); // render f
 // the keyboard back to the list.
 const PANEL = new URLSearchParams(location.search).has("panel");
 if (PANEL) document.body.dataset.panel = "";
+// ?panel&bar: the daily list's panel, where a thread draws its own header (back, title, status, branch, full screen).
+const BAR = PANEL && new URLSearchParams(location.search).has("bar");
+if (BAR) document.body.dataset.bar = "";
 addEventListener("message", (e) => {
   if (e.origin !== location.origin || !PANEL) return;
   if (e.data?.rux === "focus") $("#ftr textarea")?.focus();
@@ -619,6 +845,7 @@ function drawStrip() {
   const sp = (cls, ...k) => h("span", { class: cls || null }, ...k);
   const state = !p ? "connecting" : !packLive ? "offline" : p.degraded ? "degraded" : "live";
   $("#strip").replaceChildren(...[
+    h("span", { class: "brandmark" }, h("i"), "rux"),
     sp("", h("span", { class: "dot " + (!p ? "" : !packLive ? "failed" : p.degraded ? "provisioning" : "ok"), "aria-hidden": "true" }), h("b", {}, state)),
     p && !p.vault_ok ? sp("", h("span", { class: "dot failed", "aria-hidden": "true" }), "vault ", h("b", {}, "unreachable")) : null].filter(Boolean)); // the rest is in the monitor
   const lc = $("#leadcard");
@@ -641,6 +868,8 @@ drawStrip();
 // itself at the top). With no hints, and on phones, there's no bottom bar.
 function setFoot(parts, hints = []) {
   $("#foot").hidden = !hints.length;
+  const crumb = parts[0] === "list" ? parts.filter(Boolean) : []; // the daily list names where you are: list › project › thread
+  $("#crumb").replaceChildren(...crumb.flatMap((p, i) => i ? [" › ", h("b", {}, p)] : [p]));
   $("#hints").replaceChildren(...hints.map(([k, l]) => h("span", { class: "hint" }, h("kbd", {}, k), l)));
 }
 
@@ -831,15 +1060,25 @@ async function loadTheme() {
 // tree: "all" draws every branch of the WORK tree open; "focused" only the selected branch's children
 // (the other branches show a count of what they hide). A change made anywhere arrives as a "prefs"
 // event on the pack feed. The last value is kept locally so the first paint is already right.
-let prefs = { tree: store.get("rux.tree") === "focused" ? "focused" : "all" };
+// view: "daily" (the default) shows today's lead, today's projects and earlier days one row each;
+// "all" shows every project and thread for all time.
+let prefs = { tree: store.get("rux.tree") === "focused" ? "focused" : "all", view: store.get("rux.view") === "all" ? "all" : "daily" };
 let onPrefs = () => {}; // the open pack view redraws
 const treeFocused = () => prefs.tree === "focused";
+const dailyOn = () => prefs.view !== "all";
 function applyPrefs(p) {
-  const tree = p?.tree === "focused" ? "focused" : "all";
-  if (tree === prefs.tree) return;
-  prefs = { ...prefs, tree }; store.set("rux.tree", tree);
+  const tree = p?.tree === "focused" ? "focused" : p?.tree === "all" ? "all" : prefs.tree;
+  const view = p?.view === "all" ? "all" : p?.view === "daily" ? "daily" : prefs.view; // an older authority has no view: keep ours
+  if (tree === prefs.tree && view === prefs.view) return;
+  prefs = { ...prefs, tree, view }; store.set("rux.tree", tree); store.set("rux.view", view);
   onPrefs();
   if (location.hash === "#/settings") showSettings(true);
+}
+async function setListView(view) {
+  const was = prefs.view;
+  applyPrefs({ view });
+  if (FIXTURE) return;
+  try { applyPrefs(await api("PUT", "/api/prefs", { view })); } catch (e) { applyPrefs({ view: was }); throw e; }
 }
 async function loadPrefs() {
   try { applyPrefs(await api("GET", "/api/prefs")); } catch {} // an older authority has no prefs
@@ -949,7 +1188,13 @@ function showSettings(keep) {
       h("div", { class: "field" }, h("label", {}, "tree"),
         h("div", { class: "seg2", role: "group", "aria-label": "Tree rendering" }, trSeg("focused"), trSeg("all")), trMsg),
       h("div", { class: "hint", style: "margin-top:6px" }, "all: every project's threads are shown. focused: only the selected project's; the others show how many they hide. z switches it on the WORK view; ",
-        h("code", {}, "rux authority tree focused"), " from a terminal. This app and the terminal UI share it.")),
+        h("code", {}, "rux authority tree focused"), " from a terminal. This app and the terminal UI share it."),
+      h("div", { class: "field", style: "margin-top:10px" }, h("label", {}, "list"),
+        h("div", { class: "seg2", role: "group", "aria-label": "List view" }, ...["daily", "all"].map(v => h("button", { type: "button", "aria-pressed": prefs.view === v ? "true" : "false", onclick: async () => {
+          try { await setListView(v); trMsg.className = "saved"; trMsg.textContent = "saved"; } catch (e) { trMsg.className = "err"; trMsg.textContent = e.message; }
+        } }, v === "all" ? "all time" : v)))),
+      h("div", { class: "hint", style: "margin-top:6px" }, "daily: today's lead, today's projects and threads, and earlier days one row each. all time: every project and thread. The filter at the top right of the list (y) picks it too; ",
+        h("code", {}, "rux authority view all"), " from a terminal.")),
     h("section", { class: "psec" }, h("h2", {}, "Theme"), tBox,
       h("div", { class: "agent-tip" }, "The theme colors this app and the terminal UI everywhere at once. Agents can change it too: ",
         h("code", {}, "rux theme use matrix"), ", ", h("code", {}, "rux theme set accent=#ff8a3d"), ", ", h("code", {}, "rux theme reset"), ".")));
@@ -967,7 +1212,7 @@ function route() {
   document.body.dataset.mode = mode;
   store.set("rux.mode", mode);
   if (mode === "work") lastWork = location.hash || "#/";
-  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+))?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/);
+  const m = location.hash.match(/^#\/t\/([^/]+)(?:\/s\/(.+))?$/), pm = location.hash.match(/^#\/p\/([^/]+)(\/settings)?$/), nm = location.hash.match(/^#\/new\/p\/([^/]+)$/), dm = location.hash.match(/^#\/day\/(\d{4}-\d\d-\d\d)$/);
   currentId = m ? decodeURIComponent(m[1]) : null;
   currentProject = pm ? decodeURIComponent(pm[1]) : null;
   renderList();
@@ -986,6 +1231,8 @@ function route() {
   else if (pm) { document.body.dataset.view = "project"; showProject(currentProject); }
   else if (nm) { document.body.dataset.view = "new"; showNew(decodeURIComponent(nm[1])); }
   else if (location.hash === "#/lead") { document.body.dataset.view = "project"; showLead(); }
+  else if (location.hash === "#/today") { document.body.dataset.view = "project"; showToday(); }
+  else if (dm) { document.body.dataset.view = "project"; showDay(dm[1]); }
   else if (location.hash === "#/archive") { document.body.dataset.view = "project"; showArchive(); }
   else if (location.hash === "#/settings") { document.body.dataset.view = "project"; showSettings(); }
   else if (location.hash === "#/new-project") { document.body.dataset.view = "new"; showNewProject(); }
@@ -1000,7 +1247,7 @@ addEventListener("keydown", (e) => {
   const t = e.target;
   if (e.key === "Escape") {
     const menu = document.querySelector(".menu-pop");
-    if (menu) { menu.remove(); return; }
+    if (menu) { menu.closest(".filt")?.dispatchEvent(new Event("closefilt")); menu.remove(); return; }
     if (PANEL) { if (typingIn(t)) t.blur(); e.preventDefault(); parent.postMessage({ rux: "panel-esc" }, location.origin); return; }
     if (typingIn(t)) { t.blur(); e.preventDefault(); return; } // a way out of an autofocused composer; a second esc leaves
     if (document.body.dataset.view !== "pack") { e.preventDefault(); location.hash = "#/"; }
@@ -1048,6 +1295,7 @@ function packFeed(onChange, onLive) {
   const es = new EventSource("/api/pack/stream");
   es.addEventListener("theme", (e) => { try { applyTheme(JSON.parse(e.data).data); } catch {} });
   es.addEventListener("prefs", (e) => { try { applyPrefs(JSON.parse(e.data).data); } catch {} });
+  es.addEventListener("day", (e) => { try { dayArrived(JSON.parse(e.data).data); ping(null); } catch {} });
   es.addEventListener("persona", (e) => { try { const p = JSON.parse(e.data).data; if (p?.setup) { persona = p; applyPersona(); } } catch {} });
   for (const n of ["pack", "pack.delta", "thread.status", "pack.clients"]) es.addEventListener(n, (e) => { try { const ev = JSON.parse(e.data); packApply(ev.type, ev.data); ping(null); } catch {} });
   es.onopen = () => ping(true);
@@ -1059,7 +1307,8 @@ const projName = (id) => !id ? "scratch" : (projects.find(x => x.id === id) || {
 // Group the pack's threads by project: the manager, its workers (children of the manager plus threads
 // started by hand), newest first. Threads that are another thread's sub-agent stay under that thread.
 function packProjects(p) {
-  const ts = allThreads(p).filter(t => t.kind !== "lead"), byId = new Map(ts.map(t => [t.id, t]));
+  // the lead and earlier days' leads (kind lead.past) aren't a project's threads
+  const ts = allThreads(p).filter(t => t.kind !== "lead" && t.kind !== "lead.past"), byId = new Map(ts.map(t => [t.id, t]));
   const groups = new Map();
   for (const t of ts) { const k = t.project || ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); }
   const out = [];
@@ -1084,6 +1333,8 @@ const typingIn = (t) => !!t?.closest?.("input, textarea, select, [contenteditabl
 // just enough to keep the selected row in view). v switches; narrow screens always get the list.
 let packView = store.get("rux.packview") === "tree" ? "tree" : "list"; // the list unless you picked the tree
 const packCollapsed = new Set((() => { try { return JSON.parse(store.get("rux.collapsed") || "[]"); } catch { return []; } })());
+const daysOpen = new Set((() => { try { return JSON.parse(store.get("rux.daysOpen") || "[]"); } catch { return []; } })()); // the earlier days unfolded in the daily list
+const saveOpen = () => store.set("rux.daysOpen", JSON.stringify([...daysOpen].slice(-30)));
 const TREE = { cw: 240, ch: 84, gx: 150, gy: 14, gg: 34 };
 let packZoom = Math.min(2, Math.max(0.35, Number(store.get("rux.zoom")) || (matchMedia("(max-width: 899px)").matches ? 0.55 : 1))); // phones start zoomed out // card size, column gap, card gap, gap between projects
 function showPack() {
@@ -1093,26 +1344,57 @@ function showPack() {
   // (the app itself, in ?panel mode) takes the right; enter talks in it, f goes full screen.
   const frame = h("iframe", { class: "apanel-f", title: "agent panel" });
   const panelTitle = h("b", {}), panelEmpty = h("div", { class: "empty" }, "nothing to talk to here");
-  const panelBox = h("section", { class: "apanel", "aria-label": "Agent panel" },
-    h("div", { class: "apanel-h" }, panelTitle,
-      h("button", { type: "button", class: "plain", title: "full screen (f)", onclick: () => openCur() }, "⤢ full screen")),
-    frame, panelEmpty);
+  const panelHead = h("div", { class: "apanel-h" }, panelTitle,
+    h("button", { type: "button", class: "plain", title: "full screen (f)", onclick: () => openCur() }, ico(ICON_FULL, 13), " full screen"));
+  const paneBox = h("div", { class: "dpane", hidden: true }); // daily: the today pane, or a past day's
+  const panelBox = h("section", { class: "apanel", "aria-label": "Agent panel" }, panelHead, frame, panelEmpty, paneBox);
   const root = h("div", { class: "pack" }, h("div", { class: "pack-main" }, bannerBox, body), panelBox);
   const splitMq = matchMedia("(min-width: 1100px)");
   const split = () => layout() === "list" && splitMq.matches;
-  let panelAt = null;
+  const daily = () => layout() === "list" && dailyOn();
+  let panelAt = null, frameBase = "", pane = null, paneKey = "";
+  // The daily view's leader is the today pane until today's lead has a session (or you asked for the
+  // pane: packSel.overview); then it's the lead's conversation.
+  const leaderPane = () => daily() && (packSel.overview || !todaysLead());
+  const paneOpts = () => ({
+    onSent: (id) => { pendingLead = pendingLead || id; packSel = { ...packSel, kind: "leader", overview: false, day: null }; draw(); },
+    onOpenDay: (date) => { daysOpen.add(date); saveOpen(); select("day", null, null, date); },
+    onOpenThread: (id, date) => select("thread", allThreads(packState).find(t => t.id === id)?.project ?? null, id, date),
+    onBack: () => { packSel = { ...packSel, kind: "leader", overview: true, day: null }; draw(); },
+    onFull: () => openCur(),
+  });
   function updatePanel() {
     const g = model.sel, k = packSel.kind;
-    const target = k === "leader" ? "#/lead" : k === "thread" ? "#/t/" + encodeURIComponent(packSel.thread) : canOpenProject(g) ? "#/p/" + encodeURIComponent(g.id) : null;
+    const native = daily() && (k === "day" || (k === "leader" && leaderPane()));
+    paneBox.hidden = !native; panelHead.hidden = native || daily();
+    if (native) {
+      frame.hidden = true; panelEmpty.hidden = true;
+      const key = k === "day" ? "day:" + packSel.day : "today";
+      if (key !== paneKey) {
+        pane?.stop(); paneKey = key;
+        pane = k === "day" ? dayPane(packSel.day, paneOpts()) : todayPane(paneOpts());
+        paneBox.replaceChildren(pane.el);
+      } else pane.update();
+      return;
+    }
+    if (pane) { pane.stop(); pane = null; paneKey = ""; paneBox.replaceChildren(); }
+    const lead = todaysLead();
+    const target = k === "leader" ? (lead ? "#/t/" + encodeURIComponent(lead.id) : "#/lead") : k === "thread" ? "#/t/" + encodeURIComponent(packSel.thread) : canOpenProject(g) ? "#/p/" + encodeURIComponent(g.id) : null;
     panelTitle.textContent = k === "leader" ? "lead" : k === "thread" ? (g?.threads.find(t => t.id === packSel.thread)?.title || "thread") : projName(g?.id) + (g?.manager ? " · manager" : "");
     frame.hidden = !target; panelEmpty.hidden = !!target;
-    if (!target || target === panelAt) return;
+    const base = "/?panel" + (daily() ? "&bar" : "") + (FIXTURE ? "&fixture" : "");
+    if (!target || (target === panelAt && base === frameBase)) return;
     panelAt = target;
-    if (!frame.getAttribute("src")) frame.src = "/?panel" + (FIXTURE ? "&fixture" : "") + target;
-    else try { frame.contentWindow.location.hash = target; } catch { frame.src = "/?panel" + (FIXTURE ? "&fixture" : "") + target; }
+    if (!frame.getAttribute("src") || base !== frameBase) { frameBase = base; frame.src = base + target; }
+    else try { frame.contentWindow.location.hash = target; } catch { frame.src = base + target; }
   }
-  const talk = () => { if (frame.hidden) return openCur(); frame.focus(); frame.contentWindow?.postMessage({ rux: "focus" }, location.origin); };
-  const onPanelMsg = (e) => { if (e.origin === location.origin && e.data?.rux === "panel-esc") { window.focus(); body.querySelector('.lrow[aria-pressed="true"]')?.focus({ preventScroll: true }); } };
+  const talk = () => { if (!paneBox.hidden && pane) return pane.focus(); if (frame.hidden) return openCur(); frame.focus(); frame.contentWindow?.postMessage({ rux: "focus" }, location.origin); };
+  const onPanelMsg = (e) => {
+    if (e.origin !== location.origin) return;
+    if (e.data?.rux === "panel-esc") { window.focus(); body.querySelector('.lrow[aria-pressed="true"]')?.focus({ preventScroll: true }); }
+    else if (e.data?.rux === "panel-full") openCur();
+    else if (e.data?.rux === "panel-back") { packSel = { ...packSel, kind: "leader", overview: true, thread: null, day: null }; draw(); }
+  };
   addEventListener("message", onPanelMsg);
   const tv = h("div", { class: "tv" }), tw = h("div", { class: "tw" }), svg = document.createElementNS(SVGNS, "svg");
   tw.append(svg);
@@ -1126,16 +1408,21 @@ function showPack() {
   $("#main").replaceChildren(root);
   let live = false, model = null, lastSel = "", lastMode = "", pan = { x: 0, y: 0 }, at = null;
   const tick = setInterval(() => draw(), 5000);
-  const stop = packFeed(() => draw(), (v) => { live = v; });
+  let statusKey = "";
+  const stop = packFeed(() => { const k = allThreads(packState).map(t => t.id + t.status).join(); if (k !== statusKey) { if (statusKey) daysAfter(); statusKey = k; } draw(); }, (v) => { live = v; });
   const layout = () => packView;
   const open = (kind, id) => { location.hash = kind === "leader" ? "#/lead" : kind === "project" ? "#/p/" + encodeURIComponent(id) : "#/t/" + encodeURIComponent(id); };
   const visible = (t) => packArchived || (t.status !== "archived" && !t.archived);
-  const selKey = () => packSel.kind === "leader" ? "leader" : packSel.kind === "project" ? "p:" + packSel.project : "t:" + packSel.thread;
-  const select = (kind, projectId, threadId) => { packSel = { ...packSel, kind, project: projectId ?? packSel.project, thread: threadId ?? null }; draw(); };
+  const selKey = () => packSel.kind === "leader" ? "leader" : packSel.kind === "project" ? "p:" + packSel.project : packSel.kind === "day" ? "d:" + packSel.day
+    : "t:" + packSel.thread + (daily() && packSel.day ? "@" + packSel.day : "");
+  const select = (kind, projectId, threadId, day = null) => { packSel = { ...packSel, kind, project: projectId ?? packSel.project, thread: threadId ?? null, day, overview: kind === "leader" ? packSel.overview : false }; draw(); };
   const canOpenProject = (g) => g && (g.manager || projects.some(x => x.id === g.id));
   const openCur = () => {
     if (!model) return;
-    if (packSel.kind === "leader") open("leader");
+    if (packSel.kind === "leader" && leaderPane()) location.hash = "#/today";
+    else if (packSel.kind === "day") location.hash = "#/day/" + packSel.day;
+    else if (packSel.kind === "leader" && daily() && todaysLead()) open("thread", todaysLead().id);
+    else if (packSel.kind === "leader") open("leader");
     else if (packSel.kind === "project") {
       const g = model.sel;
       if (canOpenProject(g)) open("project", g.id);
@@ -1145,6 +1432,20 @@ function showPack() {
   };
   const setView = (v) => { packView = v; store.set("rux.packview", v); draw(); };
   onPrefs = () => { pan = { x: 0, y: 0 }; draw(); };
+  // Daily: earlier days fold open and shut (kept like the folded projects); the filter picks the view.
+  const toggleDay = (date) => { if (daysOpen.has(date)) daysOpen.delete(date); else daysOpen.add(date); saveOpen(); select("day", null, null, date); };
+  let filterOpen = false;
+  const toggleFilter = (on = !filterOpen) => { filterOpen = on; draw(); if (on) requestAnimationFrame(() => toolBox.querySelector(".filt .menu-pop button")?.focus()); };
+  const onDocClick = (e) => { if (filterOpen && !e.target.closest?.(".filt")) { filterOpen = false; draw(); } };
+  document.addEventListener("click", onDocClick);
+  const onCloseFilt = () => { filterOpen = false; setTimeout(draw, 0); };
+  toolBox.addEventListener("closefilt", onCloseFilt);
+  onDay = () => draw();
+  loadDays().then(() => draw());
+  if (!persona && !FIXTURE) loadPersona().then(() => draw());
+  const daysTick = setInterval(() => { if (daily()) loadDays().then(() => draw()); }, 10000);
+  let daysSoon = 0; // a thread's status changed: the days follow shortly
+  const daysAfter = () => { clearTimeout(daysSoon); daysSoon = setTimeout(() => loadDays().then(() => draw()), 1500); };
   const toggle = (id) => { if (packCollapsed.has(id)) packCollapsed.delete(id); else packCollapsed.add(id); store.set("rux.collapsed", JSON.stringify([...packCollapsed])); draw(); };
 
   // ←↑↓→ walk the tree; enter opens. In the tree ↑↓ stay on one level; in the list they walk the rows,
@@ -1156,8 +1457,23 @@ function showPack() {
     const { groups, sel, flat } = model, k = packSel.kind, list = layout() === "list";
     const ts = sel ? sel.threads : [], gi = groups.indexOf(sel), folded = sel && packCollapsed.has(sel.id);
     let handled = true;
-    if (e.key === "Enter") { if (split()) talk(); else openCur(); }
+    if (e.key === "Enter") { if (split()) talk(); else if (daily() && k === "day") toggleDay(packSel.day); else openCur(); }
     else if (e.key === "f" && split()) openCur();
+    else if (e.key === "y" && list) toggleFilter();
+    else if (daily() && (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      const i = flat.findIndex(x => x.key === selKey()), cur = flat[i];
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { const it = flat[i + (e.key === "ArrowDown" ? 1 : -1)]; if (it) select(it.kind, it.project, it.thread, it.day); else handled = false; }
+      else if (e.key === "ArrowRight") {
+        if (cur?.kind === "day" && !daysOpen.has(cur.day)) toggleDay(cur.day);
+        else if (cur?.kind === "day" || cur?.kind === "project" || cur?.kind === "leader") { const it = flat[i + 1]; if (it && it.kind === "thread") select(it.kind, it.project, it.thread, it.day); else handled = false; }
+        else handled = false;
+      } else {
+        if (cur?.kind === "thread" && cur.parentKey) { const p = flat.find(x => x.key === cur.parentKey); if (p) select(p.kind, p.project, p.thread, p.day); }
+        else if (cur?.kind === "day" && daysOpen.has(cur.day)) toggleDay(cur.day);
+        else if (cur?.kind !== "leader") select("leader");
+        else handled = false;
+      }
+    }
     else if (e.key === "v") setView(packView === "tree" ? "list" : "tree");
     else if (e.key === "z") setTree(treeFocused() ? "all" : "focused").catch(() => {});
     else if (!list && (e.key === "+" || e.key === "=")) zoomBy(1.2);
@@ -1262,7 +1578,7 @@ function showPack() {
     tw.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
     zoomLbl.textContent = Math.round(s * 100) + "%";
   }
-  cleanup = () => { onPrefs = () => {}; stop(); clearInterval(tick); removeEventListener("keydown", onKey); removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp); removeEventListener("resize", onResize); removeEventListener("click", onClickCtl); removeEventListener("message", onPanelMsg); };
+  cleanup = () => { onPrefs = () => {}; onDay = () => {}; pane?.stop(); stop(); clearInterval(tick); clearInterval(daysTick); clearTimeout(daysSoon); document.removeEventListener("click", onDocClick); toolBox.removeEventListener("closefilt", onCloseFilt); removeEventListener("keydown", onKey); removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp); removeEventListener("resize", onResize); removeEventListener("click", onClickCtl); removeEventListener("message", onPanelMsg); };
   setFoot(["…"], []);
 
   function draw() {
@@ -1274,15 +1590,29 @@ function showPack() {
     if (!p) { body.replaceChildren(h("div", { class: "empty" }, "connecting…")); return; }
     const auths = p.authorities || [], all = allThreads(p);
     const groups = packProjects(p).map(g => ({ ...g, threads: g.workers.filter(visible) }));
+    const isDaily = daily();
+    if (isDaily) { // daily: the selection is a row of the daily list; a thread opened by link finds its day
+      if (packSel.kind === "thread" && !all.some(t => t.id === packSel.thread)) packSel = { ...packSel, kind: "leader", thread: null };
+      if (packSel.kind === "thread" && daysState && !packSel.day) {
+        const d = daysState.days.find(x => x.threads.some(t => t.id === packSel.thread));
+        if (d) { packSel.day = d.date; if (d.date !== daysState.today) daysOpen.add(d.date); }
+      }
+      if (packSel.kind === "day" && daysState && !daysState.days.some(d => d.date === packSel.day)) packSel = { ...packSel, kind: "leader", day: null };
+      if (packSel.kind === "project" && !groups.some(g => g.id === packSel.project)) packSel.kind = "leader";
+    } else {
+    if (packSel.kind === "day") packSel = { ...packSel, kind: "leader", day: null };
     if (packSel.kind === "thread" && packSel.thread) { // opened by link: find where it sits in the tree
       const t = all.find(x => x.id === packSel.thread), pt = t?.parent && all.find(x => x.id === t.parent && x.kind !== "manager");
       if (t?.kind === "manager") packSel = { ...packSel, kind: "project", project: t.project || "", thread: null };
       else if (t) packSel = { ...packSel, project: t.project || "", thread: pt ? pt.id : t.id };
     }
     if (!groups.some(g => g.id === packSel.project)) packSel.project = (groups.find(g => g.manager) || groups[0])?.id ?? null;
+    const s0 = groups.find(g => g.id === packSel.project);
+    if (packSel.kind === "thread" && !s0?.threads.some(t => t.id === packSel.thread)) { packSel.kind = s0 ? "project" : "leader"; packSel.thread = null; }
+    if (packSel.kind === "project" && !s0) packSel.kind = "leader";
+    }
+    if (isDaily && packSel.kind === "thread") { const t = all.find(x => x.id === packSel.thread); if (t?.kind === "manager") packSel = { ...packSel, kind: "project", project: t.project || "", thread: null }; else if (t) packSel.project = t.project || ""; }
     const sel = groups.find(g => g.id === packSel.project);
-    if (packSel.kind === "thread" && !sel?.threads.some(t => t.id === packSel.thread)) { packSel.kind = sel ? "project" : "leader"; packSel.thread = null; }
-    if (packSel.kind === "project" && !sel) packSel.kind = "leader";
     const mode = layout(), k = packSel.kind, key = selKey();
 
     const leader = auths.find(a => a.name === p.leader);
@@ -1292,7 +1622,14 @@ function showPack() {
       !p.vault_ok ? h("div", { class: "pack-banner err" }, "vault unreachable: cached keys work until their TTL, new credentialed work will fail") : null,
       !live ? h("div", { class: "pack-banner warn" }, "live feed disconnected, reconnecting…") : null].filter(Boolean));
     const seg = (v, label) => h("button", { type: "button", "aria-pressed": packView === v ? "true" : "false", onclick: () => setView(v) }, label);
+    const fopt = (v, label, sub) => h("button", { type: "button", role: "menuitemradio", "aria-checked": prefs.view === v ? "true" : "false", onclick: () => { filterOpen = false; setListView(v).catch(err => alert(err.message)); } },
+      h("span", { class: "ck" }, prefs.view === v ? ico("M5 12l5 5L20 7", 13, { "stroke-width": 2.4 }) : ""), h("span", {}, label, h("small", {}, sub)));
     toolBox.replaceChildren(...[
+      mode === "list" ? h("div", { class: "filt" },
+        h("button", { type: "button", "aria-haspopup": "menu", "aria-expanded": filterOpen ? "true" : "false", title: "what the list shows (y)", onclick: () => toggleFilter() },
+          ico(["M3 5h18", "M6 12h12", "M10 19h4"], 14), isDaily ? "daily" : "all time", h("span", { class: "cv" }, ico(ICON_DOWN, 12))),
+        filterOpen ? h("div", { class: "menu-pop", role: "menu", onkeydown: (e) => { if (e.key === "Escape") { e.stopPropagation(); toggleFilter(false); } } },
+          fopt("daily", "Daily", "today, then earlier days"), fopt("all", "All time", "every project and thread")) : null) : null,
       h("div", { class: "seg2", role: "group", "aria-label": "Layout" }, seg("tree", "tree"), seg("list", "list")),
       h("a", { href: "#/new/p/" + encodeURIComponent(packSel.project || "scratch") }, "+ thread"),
       h("a", { href: "#/new-project" }, "+ project"),
@@ -1322,9 +1659,15 @@ function showPack() {
     model = { groups, sel, flat: [], ly: 0 };
     root.classList.toggle("treeview", mode === "tree");
     root.classList.toggle("split", split());
-    if (mode === "tree") drawTree(); else drawList();
+    root.classList.toggle("daily", isDaily);
+    if (mode === "tree") drawTree(); else if (isDaily) drawDaily(); else drawList();
 
-    const cur = k === "thread" ? sel?.threads.find(t => t.id === packSel.thread) : null;
+    const cur = k === "thread" ? all.find(t => t.id === packSel.thread) : null;
+    if (isDaily) {
+      const dd = k === "day" ? daysState?.days.find(d => d.date === packSel.day) : null;
+      const crumb = k === "leader" ? [leadName] : k === "day" ? [dd ? `${dd.label} · ${dd.short}` : packSel.day] : k === "project" ? [projName(packSel.project)] : [projName(cur?.project), cur?.title || "thread"];
+      setFoot(["list", ...crumb], [["←↑↓→", "move"], ...(split() ? [["enter", "talk"], ["f", "full screen"]] : [["enter", "open"]]), ["esc", "back here"], ["y", "filter"], ["v", "tree"], ["n", "new thread"], ["p", "new project"], ["m", "monitor"]]);
+    } else
     setFoot([k === "leader" ? p.leader || "leader" : k === "project" ? projName(packSel.project) : cur?.title || cur?.id || "thread"],
       [["←↑↓→", "move"], ...(split() ? [["enter", "talk"], ["f", "full screen"]] : [["enter", "open"]]), ["esc", "back here"], ["v", mode === "tree" ? "list" : "tree"], ["z", treeFocused() ? "show all" : "focus"], ...(mode === "tree" ? [["+ −", "zoom"]] : []), ["n", "new thread"], ["p", "new project"], ["m", "monitor"], [",", "settings"]]);
     if (split()) updatePanel();
@@ -1381,6 +1724,67 @@ function showPack() {
       place(moved && lastMode === "tree");
     }
 
+    // The daily list: TODAY (the lead), TODAY'S PROJECTS (each with today's threads), EARLIER (a row per
+    // day, which unfolds into that day's threads). Rows are the list's, so the keys and focus work alike.
+    function drawDaily() {
+      const rows = [], flat = model.flat, phone = narrow(), ds = daysState;
+      const sec = (...k) => rows.push(h("div", { class: "dsec" }, ...k));
+      const row = (nk, item, cls, on, dotCls, name, meta, onclick, extra = []) => {
+        flat.push({ key: nk, ...item });
+        rows.push(h("div", { class: "lrow-w " + cls },
+          h("button", { type: "button", class: "lrow", "data-k": nk, "aria-pressed": on ? "true" : "false", onclick, ondblclick: openCur },
+            dotCls == null ? null : h("span", { class: "dot " + dotCls, "aria-hidden": "true" }), h("span", { class: "ln" }, ...[].concat(name)), h("span", { class: "lm" }, ...[].concat(meta)), ...extra)));
+      };
+      const td = ds?.days?.[0], today = ds?.today;
+      const lead = todaysLead();
+      sec(h("b", {}, "today"), h("span", {}, td?.short || ""));
+      const leadMeta = `${!lead ? "fresh session" : lead.status === "running" ? "working" : lead.status === "idle" ? "session ready" : lead.status} · ${all.filter(isWorking).length}/${all.length} threads working`;
+      row("leader", { kind: "leader" }, "l0", k === "leader", lead ? packDot(lead.status) : leaderDot, [leadName, h("span", { class: "tag" }, "today's lead")], leadMeta,
+        () => phone ? (location.hash = lead ? "#/t/" + encodeURIComponent(lead.id) : "#/today") : k === "leader" && todaysLead() ? (packSel.overview = !packSel.overview, draw()) : select("leader"));
+      if (!ds) { rows.push(h("div", { class: "dnone" }, "loading days…")); }
+      else {
+        sec("today's projects");
+        if (!td.projects.length) rows.push(h("div", { class: "dnone" }, "nothing yet today · n starts a thread, or ask " + leadName));
+        for (const dp of td.projects) {
+          const g = groups.find(x => x.id === dp.id), ts = td.threads.filter(t => t.project === dp.id && (packArchived || !t.archived));
+          const ms = g?.manager?.status || dp.manager;
+          const mdot = ms ? packDot(ms) : "idle";
+          row("p:" + dp.id, { kind: "project", project: dp.id }, "l1", k === "project" && packSel.project === dp.id, mdot, dp.name,
+            `${ms ? "manager " + ms : dp.id === "scratch" || dp.id === "" ? "no project" : "no manager yet"} · ${plural(ts.length, "thread")}`,
+            () => phone ? (canOpenProject(g || { id: dp.id }) && open("project", dp.id)) : select("project", dp.id));
+          for (const t of ts) {
+            const s = liveStatus(t), live = all.find(x => x.id === t.id);
+            row("t:" + t.id + "@" + today, { kind: "thread", project: dp.id, thread: t.id, day: today, parentKey: "p:" + dp.id }, "l2", k === "thread" && packSel.thread === t.id && packSel.day === today, packDot(s), t.title,
+              [live?.zone_flag ? h("span", { class: "zflag", title: live.zone_flag }, "⚠ " + live.zone_flag + " · ") : "", [s, t.guest, ago(live?.updated || t.last)].filter(Boolean).join(" · ")],
+              () => phone ? open("thread", t.id) : select("thread", dp.id, t.id, today));
+          }
+          rows.push(h("div", { class: "lgap" }));
+        }
+        const earlier = ds.days.filter(d => d.date !== today && (d.threads.length || d.lead));
+        if (earlier.length) { sec("earlier"); rows[rows.length - 1].classList.add("rule"); }
+        for (const d of earlier) {
+          const shut = !daysOpen.has(d.date), names = [...new Set(d.projects.map(p => shortProj(p.name)))];
+          row("d:" + d.date, { kind: "day", day: d.date }, "lday", k === "day" && packSel.day === d.date, null, [h("b", {}, d.label), h("span", {}, d.short)],
+            `${plural(d.threads.length, "thread")}${names.length ? " · " + names.join(", ") : d.lead ? " · lead session" : ""}`,
+            () => { if (phone) { toggleDay(d.date); return; } if (k === "day" && packSel.day === d.date) toggleDay(d.date); else { daysOpen.add(d.date); saveOpen(); select("day", null, null, d.date); } },
+            [h("span", { class: "dcaret", "aria-hidden": "true", onclick: (e) => { e.stopPropagation(); toggleDay(d.date); } }, ico(shut ? ICON_RIGHT : ICON_DOWN, 13))]);
+          if (shut) continue;
+          if (phone) rows.push(h("a", { class: "dnone", href: "#/day/" + d.date, style: "color:var(--accent)" }, "open " + d.label + " ›"));
+          for (const t of d.threads) {
+            const s = liveStatus(t);
+            row("t:" + t.id + "@" + d.date, { kind: "thread", project: t.project, thread: t.id, day: d.date, parentKey: "d:" + d.date }, "l2", k === "thread" && packSel.thread === t.id && packSel.day === d.date,
+              goneStatus(s) ? "" : packDot(s), t.title, `${projOf(d, t.project)} · ${dayStatus(s, true)}`,
+              () => phone ? open("thread", t.id) : select("thread", t.project, t.id, d.date));
+          }
+          rows.push(h("div", { class: "lgap" }));
+        }
+      }
+      at = null;
+      plist.replaceChildren(...rows);
+      if (body.firstChild !== plist) body.replaceChildren(plist);
+      if (key !== lastSel || mode !== lastMode) requestAnimationFrame(() => plist.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", behavior: lastMode === "list" ? "smooth" : "auto" }));
+    }
+
     function drawList() {
       const rows = [], flat = model.flat, phone = narrow();
       const row = (nk, item, level, on, dotCls, name, meta, onclick, extra = []) => {
@@ -1409,6 +1813,250 @@ function showPack() {
     }
   }
   draw();
+}
+
+// ---------- daily view ----------
+// GET /api/days (wire types: internal/rux/authapi/days.go): the authority buckets threads into its
+// local days (created or active that day). Today comes first, then earlier days with threads. A past
+// day's recap is written lazily by the authority; GET /api/days/{date} starts it, and a "day" event
+// on the pack feed says it's ready. Every day starts a fresh lead session: POST /api/lead talks to
+// today's; an earlier day's lead (kind lead.past) is read-only.
+let daysState = null, daysLoading = null, onDay = () => {}, pendingLead = null;
+const dayCache = new Map(); // date → Day with its recap
+async function loadDays() {
+  if (FIXTURE) return daysState;
+  daysLoading ??= api("GET", "/api/days?limit=60").then(d => { daysState = d; return d; }).catch(() => daysState).finally(() => { daysLoading = null; });
+  return daysLoading;
+}
+async function loadDay(date) { const d = await api("GET", `/api/days/${date}`); dayCache.set(date, d); return d; }
+function dayArrived(d) {
+  if (!d?.date) return;
+  dayCache.set(d.date, d);
+  const i = daysState?.days?.findIndex(x => x.date === d.date) ?? -1;
+  if (i >= 0) daysState.days[i] = { ...daysState.days[i], recap: d.recap };
+  onDay(d);
+}
+const shortProj = (name) => String(name || "scratch").split("/").pop();
+const goneStatus = (s) => s === "destroyed" || s === "destroying" || s === "archived";
+const dayStatus = (s, past) => past && (s === "destroyed" || s === "archived") ? "done" : s;
+const projOf = (d, id) => (d?.projects || []).find(p => p.id === id)?.name || projName(id);
+const leadName = () => persona?.name || "jarvis";
+const todaysLead = () => leadOf(packState) || threads.find(t => t.kind === "lead" && t.status !== "destroyed") || (pendingLead ? { id: pendingLead, status: "starting" } : null);
+const earlierDay = () => daysState?.days?.find(d => d.date < daysState.today && (d.threads.length || d.lead));
+const fmtLong = (d) => d.long || d.date; // "friday, november 27"
+const whatYouDid = (d) => d.label === "yesterday" ? "what you did yesterday" : /^(last )?[a-z]+day$/.test(d.label) ? "what you did " + (d.label.startsWith("last") ? d.label : "on " + d.label) : "what you did on " + d.short;
+// The live status of a day's thread: the pack's, which moves before the next /api/days.
+function liveStatus(t) { const x = allThreads(packState).find(y => y.id === t.id); return x ? x.status : t.status; }
+
+function dayContext(d) {
+  const lines = (d.threads || []).map(t => `- "${t.title}" · ${projOf(d, t.project)} · ${liveStatus(t)} · thread ${t.id}`);
+  const recap = d.recap?.status === "ready" ? d.recap.text : d.recap?.status === "pending" ? "(the recap is still being written)" : "(no recap)";
+  return [`Recap of ${d.label}, ${fmtLong(d)} (${d.date}):`, recap, "", `Threads that day (${lines.length}):`, ...lines].join("\n");
+}
+function carryPrompt(d, lead) {
+  const open = (d.threads || []).filter(t => !goneStatus(liveStatus(t)) && !t.archived);
+  return [lead, "", dayContext(d), "",
+    open.length ? "Still open from that day:" : "Nothing from that day is still open.",
+    ...open.map(t => `- "${t.title}" (${projOf(d, t.project)}) · ${liveStatus(t)} · thread ${t.id}`), "",
+    "Check on what's still open, then tell me what to pick up first today."].join("\n");
+}
+const pickupPrompt = (d) => carryPrompt(d, `Let's pick up where ${d.label === "yesterday" ? "yesterday" : d.label + " (" + d.short + ")"} left off.`);
+const bringPrompt = (d) => carryPrompt(d, `Bring ${d.label} (${d.short}) into today: its recap and what's still open are below.`);
+const askDayPrompt = (d, q) => [`A question about ${d.label}, ${fmtLong(d)}: an earlier day, whose lead session is kept read-only${d.lead ? " (thread " + d.lead.id + ")" : ""}. Its context:`, "", dayContext(d), "", "My question: " + q].join("\n");
+
+// sendToLead sends to today's lead, starting today's session with the message when there's none.
+// It returns the lead's thread id.
+async function sendToLead(text, { images = [], model, effort } = {}) {
+  const lead = leadOf(packState) || threads.find(t => t.kind === "lead" && t.status !== "destroyed");
+  if (lead) {
+    if (model !== undefined) {
+      try {
+        const m = await api("GET", `/api/threads/${encodeURIComponent(lead.id)}`);
+        if ((m.model || "") !== (model || "") || (m.effort || "") !== (effort || "")) await api("POST", `/api/threads/${encodeURIComponent(lead.id)}/settings`, { model, effort });
+      } catch (err) { console.warn("lead settings:", err.message); } // a lead keeps its agent; the message still goes
+    }
+    await api("POST", `/api/threads/${encodeURIComponent(lead.id)}/messages`, { text, images });
+    return lead.id;
+  }
+  const t = await api("POST", "/api/lead", { text: text || "(see the images)", model, effort });
+  pendingLead = t.id;
+  if (images.length) await api("POST", `/api/threads/${encodeURIComponent(t.id)}/messages`, { text: "", images }).catch(() => {});
+  loadDays();
+  return t.id;
+}
+
+const ICON_FULL = ["M15 3h6v6", "M9 21H3v-6", "M21 3l-7 7", "M3 21l7-7"], ICON_RET = ["M5 4v7a4 4 0 0 0 4 4h11", "M15 10l5 5-5 5"];
+const ICON_RIGHT = "M9 6l6 6-6 6", ICON_DOWN = "M6 9l6 6 6-6";
+const ICON_CLIP = "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48";
+const ICON_UP = ["M12 19V5", "M5 12l7-7 7 7"];
+// bigComposer: the daily view's composer card: a prompt, then attach, harness, model and effort, send.
+function bigComposer({ placeholder, small = false, onSend }) {
+  const input = h("textarea", { class: "prompt" + (small ? " small" : ""), rows: small ? 2 : 3, placeholder, "data-k": "composer" });
+  const mp = modelPicker({});
+  const attached = [], strip = h("div", { class: "attach-strip", hidden: true });
+  const fileIn = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
+  let busy = false, prepping = false;
+  const btn = h("button", { type: "button", class: "sendup" + (small ? " sm" : ""), disabled: true, onclick: () => go() }, "send", ico(ICON_UP, 15, { "stroke-width": 2.4 }));
+  const sync = () => { btn.disabled = busy || prepping || (!input.value.trim() && !attached.length); };
+  const drawStrip = () => {
+    strip.hidden = !attached.length && !prepping;
+    strip.replaceChildren(...attached.map((a, i) => h("div", { class: "th" }, h("img", { src: a.url, alt: a.name }), h("button", { "aria-label": "Remove", onclick: () => { attached.splice(i, 1); drawStrip(); sync(); } }, "×"))),
+      prepping ? h("span", { class: "busy" }, "preparing…") : null);
+  };
+  async function addImages(files) {
+    prepping = true; drawStrip(); sync();
+    for (const f of [...files].filter(f => f.type.startsWith("image/")).slice(0, 10 - attached.length)) { try { attached.push(await prepImage(f)); } catch (err) { alert(err.message); } }
+    prepping = false; drawStrip(); sync();
+  }
+  fileIn.addEventListener("change", () => { addImages(fileIn.files); fileIn.value = ""; });
+  input.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.items || [])].filter(it => it.kind === "file").map(it => it.getAsFile()).filter(Boolean); if (fs.length) { e.preventDefault(); addImages(fs); } });
+  input.addEventListener("input", () => { autogrow(input); sync(); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && (finePointer || e.metaKey || e.ctrlKey)) { e.preventDefault(); go(); } });
+  async function go(text = input.value.trim()) {
+    if ((!text && !attached.length) || busy) return;
+    busy = true; sync(); btn.firstChild.textContent = "sending";
+    try {
+      await onSend(text, { images: attached.map(({ name, mime, data }) => ({ name, mime, data })), ...mp.get() });
+      if (text === input.value.trim()) input.value = "";
+      autogrow(input); attached.length = 0; drawStrip();
+    } catch (err) { alert(err.message); }
+    busy = false; btn.firstChild.textContent = "send"; sync();
+  }
+  const el = h("div", { class: "composer-card" }, input, strip, fileIn,
+    h("div", { class: "crow" }, h("button", { type: "button", class: "attach-btn", "aria-label": "Attach images", title: "attach images (or paste)", onclick: () => fileIn.click() }, ico(ICON_CLIP, 17)), ...mp.els, btn));
+  return { el, input, send: (t) => go(t), set(t) { input.value = t; autogrow(input); sync(); input.focus(); input.setSelectionRange(t.length, t.length); } };
+}
+
+// todayPane: the lead's day. o: { full, onSent(leadId), onOpenDay(date), onOpenThread(id), onFull() }.
+function todayPane(o = {}) {
+  const hdrDate = h("span"), mascot = h("div", { class: "tm" }), label = h("div", { class: "dlabel" });
+  const chips = h("div", { class: "dchips" }), sugg = h("div", { class: "sugg" }), ybox = h("div", { style: "width:100%" }), sofar = h("div", { class: "sofar" });
+  const comp = bigComposer({ placeholder: "talk to your lead agent…", onSend: async (text, opts) => { const id = await sendToLead(text, opts); o.onSent?.(id); } });
+  const explain = h("div", { class: "explain" });
+  const body = h("div", { class: "today" }, mascot, label, h("div", { class: "dh1" }, "what's on today?"), explain, chips, comp.el, sugg, ybox, sofar);
+  const el = h("div", { class: "dpane" },
+    o.full ? null : h("div", { class: "dp-h" }, h("b", {}, "today"), "·", hdrDate, h("span", { class: "spacer" }), h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => o.onFull?.() }, ico(ICON_FULL, 13), " full screen")),
+    h("div", { class: "dp-b" }, body));
+  let last = "";
+  function update() {
+    const ds = daysState, td = ds?.days?.[0], prev = earlierDay(), lead = todaysLead();
+    const all = allThreads(packState), working = all.filter(isWorking).length;
+    const todayT = td?.threads || [], name = leadName();
+    const key = JSON.stringify([td, prev?.date, prev?.threads?.length, prev?.recap?.status, lead?.id, lead?.status, working, name, !!logoOf(), all.map(t => t.id + t.status).join()]);
+    if (key === last) return;
+    last = key;
+    const d = td ? new Date(td.date + "T12:00:00") : new Date();
+    hdrDate.textContent = td?.short || d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }).toLowerCase();
+    label.textContent = (td?.long || "").toUpperCase() || d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }).toUpperCase();
+    if (!mascot.firstChild && logoOf()?.mask) mascot.replaceChildren(mascotCanvas(logoOf(), 6));
+    explain.textContent = `Every day starts a fresh session with ${name}, your lead agent. It works across every project, talks to their managers and reports back here. Earlier days stay in the sidebar.`;
+    const st = !lead ? "fresh session" : lead.status === "running" ? "lead working" : lead.status === "idle" ? "lead ready" : "lead " + lead.status;
+    chips.replaceChildren(
+      h("span", { class: "dchip" }, h("span", { class: "dot " + (lead ? packDot(lead.status) : "") }), st),
+      h("span", { class: "dchip" }, plural(todayT.length, "thread") + " today"),
+      h("span", { class: "dchip" }, h("span", { class: "dot " + (working ? "ok" : "") }), working + " working now"));
+    const recent = todayT[0]?.project ?? prev?.threads?.[0]?.project;
+    const recentName = recent != null ? projOf(td?.threads?.length ? td : prev, recent) : null;
+    sugg.replaceChildren(...["what's running right now?", "clean up destroyed threads", "summarize today's work"].map(s => h("button", { type: "button", onclick: () => comp.send(s) }, s)),
+      recentName ? h("button", { type: "button", title: "starts the prompt; say what the thread should do", onclick: () => comp.set(`start a thread in ${recentName}: `) }, `start a thread in ${recentName}`) : null);
+    if (prev) {
+      const names = [...new Set(prev.projects.map(p => shortProj(p.name)))].join(", ");
+      ybox.replaceChildren(h("div", { class: "ycard" },
+        h("div", { class: "ycard-h" }, h("b", {}, prev.label), h("span", {}, `${prev.short} · ${plural(prev.threads.length, "thread")}${names ? " · " + names : ""}`), h("span", { class: "spacer" }),
+          h("button", { type: "button", class: "obtn", onclick: () => o.onOpenDay?.(prev.date) }, "open the day ›")),
+        h("div", { class: "ylist" }, ...prev.threads.slice(0, 6).map(t => h("button", { type: "button", class: "yrow", onclick: () => o.onOpenThread?.(t.id, prev.date) },
+          h("span", { class: "dot " + (goneStatus(liveStatus(t)) ? "" : packDot(liveStatus(t))) }), h("span", { class: "t" }, t.title), h("span", { class: "p" }, projOf(prev, t.project)))),
+          prev.threads.length > 6 ? h("div", { class: "smore", style: "padding-left:16px" }, `+ ${prev.threads.length - 6} more`) : null),
+        h("button", { type: "button", class: "pickup", onclick: async (e) => {
+          const b = e.currentTarget; b.disabled = true;
+          try { const d = await loadDay(prev.date).catch(() => prev); const id = await sendToLead(pickupPrompt(d)); o.onSent?.(id); } catch (err) { alert(err.message); }
+          b.disabled = false;
+        } }, ico(ICON_RET, 14), " pick up where " + (prev.label === "yesterday" ? "yesterday" : prev.label) + " left off")));
+    } else ybox.replaceChildren();
+    const cards = todayT.slice(0, 6);
+    sofar.replaceChildren(...(todayT.length ? [h("span", { class: "lbl" }, "today so far"),
+      h("div", { class: "sgrid" }, ...cards.map(t => { const s = liveStatus(t); return h("button", { type: "button", class: "scard", onclick: () => o.onOpenThread?.(t.id, td.date) },
+        h("b", {}, t.title), h("span", { class: "p" }, projOf(td, t.project)), h("span", { class: "s" }, h("span", { class: "dot " + packDot(s) }), `${s} · ${ago(t.last)}`)); })),
+      todayT.length > cards.length ? h("div", { class: "smore" }, `+ ${todayT.length - cards.length} more in the sidebar`) : null] : []));
+  }
+  update();
+  return { el, update, focus: () => comp.input.focus(), stop() {} };
+}
+
+// dayPane: an earlier day, read-only. o: { full, onSent(leadId), onBack(), onOpenThread(id) }.
+function dayPane(date, o = {}) {
+  const hdr = h("div", { class: "dp-h" }), main = h("div", { class: "pastday" });
+  let d = dayCache.get(date) || daysState?.days?.find(x => x.date === date) || null, err = "";
+  const comp = bigComposer({ placeholder: `ask ${leadName()} about that day…`, small: true, onSend: async (text, opts) => { const id = await sendToLead(askDayPrompt(d || { date, label: date, short: date, threads: [], projects: [] }, text), opts); o.onSent?.(id); } });
+  const el = h("div", { class: "dpane" }, hdr, h("div", { class: "dp-b" }, main), h("div", { class: "dp-f" }, comp.el));
+  let last = "", poll = 0, stopped = false;
+  async function fetchIt() {
+    try { d = await loadDay(date); err = ""; } catch (e) { err = e.message; }
+    if (stopped) return;
+    update();
+    clearTimeout(poll);
+    if (d?.recap?.status === "pending") poll = setTimeout(fetchIt, 3000);
+  }
+  function update() {
+    if (d && dayCache.get(date) && dayCache.get(date) !== d) d = dayCache.get(date); // a "day" event brought the recap
+    const key = JSON.stringify([d, err, leadName(), (d?.threads || []).map(liveStatus)]);
+    if (key === last) return;
+    last = key;
+    if (!d) { hdr.replaceChildren(h("b", {}, date)); main.replaceChildren(h("div", { class: "empty" }, err || "loading…")); return; }
+    comp.input.placeholder = `ask ${leadName()} about ${d.label === "yesterday" ? "yesterday" : d.label}…`;
+    hdr.replaceChildren(...[h("b", {}, d.label), "·", h("span", {}, d.short), h("span", { class: "badge2" }, "past day · read only"), h("span", { class: "spacer" }),
+      o.full ? null : h("button", { type: "button", class: "go", style: "color:var(--muted)", title: "full screen (f)", onclick: () => o.onFull?.() }, ico(ICON_FULL, 13), " full screen"),
+      h("button", { type: "button", class: "go", onclick: () => o.onBack?.() }, "back to today ›")].filter(Boolean));
+    const r = d.recap || { status: "none" };
+    const recapBody = r.status === "ready" ? h("div", { class: "text" }, md(r.text || ""))
+      : r.status === "pending" ? h("div", { class: "muted" }, "◌ writing the recap: what shipped, what's still open, what to pick up next…")
+      : r.status === "failed" ? h("div", { class: "muted" }, "couldn't write the recap: " + (r.error || "error"), " ", h("button", { type: "button", class: "go", onclick: regen }, "try again"))
+      : h("div", { class: "muted" }, d.threads.length || d.lead ? "no recap yet" : "nothing happened that day");
+    const groups = d.projects.map(p => ({ p, ts: d.threads.filter(t => t.project === p.id) }));
+    main.replaceChildren(
+      h("div", { class: "dlabel" }, fmtLong(d).toUpperCase()),
+      h("div", { class: "dh1" }, whatYouDid(d)),
+      h("div", { class: "dtiles" },
+        h("div", { class: "dtile" }, h("span", {}, "threads"), h("b", {}, d.threads.length)),
+        h("div", { class: "dtile" }, h("span", {}, "projects"), h("b", {}, d.projects.length)),
+        d.lead ? h("a", { class: "dtile", href: "#/t/" + encodeURIComponent(d.lead.id), title: "open that day's lead session, read-only" }, h("span", {}, "lead session"), h("b", {}, "saved"))
+          : h("div", { class: "dtile" }, h("span", {}, "lead session"), h("b", {}, "none"))),
+      h("div", { class: "recap" }, h("div", { class: "recap-h" }, h("span", { class: "avatar" }, "›"), leadName().toUpperCase() + "'S RECAP",
+        r.status === "ready" ? h("small", {}, r.source === "model" ? "written by " + shortModel(r.model || "the model") : "from the threads' statuses") : null), recapBody),
+      ...groups.map(({ p, ts }) => h("div", { class: "pgroup" },
+        h("div", { class: "pgroup-h" }, ico(ICON_FOLDER, 15), h("b", {}, p.name), plural(ts.length, "thread")),
+        ...ts.map(t => { const s = liveStatus(t); return h("a", { href: "#/t/" + encodeURIComponent(t.id), onclick: (e) => { if (o.onOpenThread) { e.preventDefault(); o.onOpenThread(t.id, date); } } },
+          h("span", { class: "dot " + (goneStatus(s) ? "" : packDot(s)) }), h("span", { class: "t" }, t.title), h("span", { class: "s" }, dayStatus(s, true))); }))),
+      h("button", { type: "button", class: "bring", onclick: async (e) => {
+        const b = e.currentTarget; b.disabled = true;
+        try { const id = await sendToLead(bringPrompt(d)); o.onSent?.(id); } catch (er) { alert(er.message); }
+        b.disabled = false;
+      } }, ico(ICON_RET, 15), " bring this into today"));
+  }
+  async function regen() { try { await api("POST", `/api/days/${date}/recap`); fetchIt(); } catch (e) { alert(e.message); } }
+  update(); fetchIt();
+  return { el, update, focus: () => comp.input.focus(), stop() { stopped = true; clearTimeout(poll); } };
+}
+
+// #/today and #/day/DATE: the panes full screen (and on phones).
+function showFullPane(make, title) {
+  $("#hdr").replaceChildren(h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), h("span", { class: "title" }, title));
+  const pane = make();
+  $("#main").replaceChildren(pane.el);
+  const stopFeed = packFeed(() => pane.update(), () => {});
+  loadDays().then(() => pane.update());
+  if (!persona) loadPersona().then(() => pane.update());
+  const tick = setInterval(() => loadDays().then(() => pane.update()), 15000);
+  onDay = () => pane.update();
+  cleanup = () => { pane.stop(); stopFeed(); clearInterval(tick); onDay = () => {}; };
+  setFoot([], [["esc", "back"]]);
+}
+function showToday() {
+  showFullPane(() => todayPane({ full: true, onSent: (id) => { location.hash = "#/t/" + encodeURIComponent(id); }, onOpenDay: (d) => { location.hash = "#/day/" + d; }, onOpenThread: (id) => { location.hash = "#/t/" + encodeURIComponent(id); } }), "today");
+}
+function showDay(date) {
+  document.body.dataset.nobar = ""; // the pane has its own header
+  showFullPane(() => dayPane(date, { full: true, onSent: (id) => { location.hash = "#/t/" + encodeURIComponent(id); }, onBack: () => { location.hash = "#/today"; } }), "past day");
 }
 
 // ---------- new thread ----------
@@ -1936,14 +2584,34 @@ function showThread(id, proj = null, sub = null) {
   const tx = h("div", { class: "tx" });
   const working = h("div", { class: "working", hidden: true }, "working", h("span", { class: "cursor" }));
   const panel = proj ? threadsPanel(proj.id) : null;
-  main.replaceChildren(h("div", { class: "col" }, panel?.el, tx, working));
+  // The details card: project, status, guest, last activity, and the workspace once it's checked out.
+  const card = h("div", { class: "scard2", hidden: true }), wsRow = h("div", { class: "wsrow", hidden: true });
+  const txEmpty = h("div", { class: "tx-empty", hidden: true }, "nothing in this thread's transcript yet");
+  main.replaceChildren(h("div", { class: "col" }, panel?.el, proj || sub ? null : card, txEmpty, tx, working));
 
   const titleEl = h("span", { class: "title" }, proj ? proj.name : "");
   setFoot(["work", proj ? proj.name : "thread"], [["enter", "send"], ["esc", "leave composer"]]);
-  const statusHolder = h("span");
-  const menu = h("div", { class: "menu" }, h("button", { class: "icon-btn", "aria-label": "More", onclick: (e) => { e.stopPropagation(); toggleMenu(); } }, "⋯"));
-  $("#hdr").replaceChildren(...[h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹"), titleEl, statusHolder,
-    proj ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null, menu].filter(Boolean));
+  const statusHolder = h("span", { style: "display:contents" }), projEl = h("span", { class: "tproj" });
+  let commit = ""; // the commit it last pushed, when the transcript says
+  const menu = h("div", { class: "menu" }, h("button", { class: "icon-btn", "aria-label": "More", onclick: (e) => { e.stopPropagation(); toggleMenu(); } }, ico(["M5 12h.01", "M12 12h.01", "M19 12h.01"], 18, { "stroke-width": 3 })));
+  const back = BAR ? h("button", { type: "button", class: "back", "aria-label": "Back", onclick: () => parent.postMessage({ rux: "panel-back" }, location.origin) }, "‹")
+    : h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹");
+  $("#hdr").replaceChildren(h("div", { class: "thdr" }, ...[back, titleEl, statusHolder, projEl,
+    BAR ? h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => parent.postMessage({ rux: "panel-full" }, location.origin) }, ico(ICON_FULL, 13), " full screen") : null,
+    proj ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null, menu].filter(Boolean)));
+  const pillCls = (m) => m.archived ? "" : m.status === "failed" || m.status === "destroyed" || m.status === "lost" ? "bad" : m.status === "running" || m.status === "idle" ? "ok" : m.status === "asleep" ? "" : "warn";
+  function drawHead(m) {
+    const st = m.archived ? "archived" : m.kind === "lead.past" ? "read only" : m.status === "destroyed" ? "destroyed" : statusText(m);
+    statusHolder.replaceChildren(...[h("span", { class: "pill " + pillCls(m) }, h("span", { class: "dot " + (offline(m) ? "" : m.status) }), st),
+      m.branch ? h("span", { class: "pill", title: "branch" + (commit ? " · last pushed commit" : "") }, ico(ICON_BRANCH, 13), m.branch + (commit ? " · " + commit : "")) : null].filter(Boolean));
+    projEl.textContent = proj ? "" : m.kind === "lead" || m.kind === "lead.past" ? "lead · " + (m.day || "") : projName(m.project);
+    if (proj || sub) return;
+    const kv = (k, v, cls = "") => [h("span", {}, k), h("b", { class: cls }, v)];
+    card.hidden = false;
+    card.replaceChildren(...kv("project", m.kind === "lead" || m.kind === "lead.past" ? "every project (lead)" : projName(m.project)), ...kv("status", st, pillCls(m)),
+      ...kv("guest", m.guest || (m.backend === "local" ? "this host" : "none yet")), ...kv("last activity", ago(m.updated)),
+      wsRow);
+  }
 
   const input = h("textarea", { rows: 1, placeholder: proj ? "message the manager…" : "reply…" });
   const btn = h("button", { class: "send", onclick: () => btn.classList.contains("stop") ? interrupt() : send() }, "send");
@@ -1966,7 +2634,7 @@ function showThread(id, proj = null, sub = null) {
   const strip = h("div", { class: "attach-strip", hidden: true });
   const fileIn = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
   fileIn.addEventListener("change", () => { addImages(fileIn.files); fileIn.value = ""; });
-  const attachBtn = h("button", { class: "attach-btn", type: "button", "aria-label": "Attach images", title: "attach images (or paste)", onclick: () => fileIn.click() }, "📎");
+  const attachBtn = h("button", { class: "attach-btn", type: "button", "aria-label": "Attach images", title: "attach images (or paste)", onclick: () => fileIn.click() }, ico(ICON_CLIP, 17));
   function drawStrip() {
     strip.hidden = !attached.length && !strip._busy;
     strip.replaceChildren(...attached.map((a, i) => h("div", { class: "th" }, h("img", { src: a.url, alt: a.name }),
@@ -1992,17 +2660,15 @@ function showThread(id, proj = null, sub = null) {
   const onDragLeave = (e) => { if (!e.relatedTarget) document.body.classList.remove("dropping"); };
   const onDrop = (e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); addImages(e.dataTransfer.files); } document.body.classList.remove("dropping"); };
   addEventListener("dragover", onDragOver); addEventListener("dragleave", onDragLeave); addEventListener("drop", onDrop);
-  $("#ftr-in").replaceChildren(
-    h("div", { class: "opts" }, ...mp.els),
-    strip, fileIn,
-    h("div", { class: "composer" }, input, attachBtn, btn));
+  input.rows = 2;
+  $("#ftr-in").replaceChildren(h("div", { class: "ccard" }, input, strip, fileIn, h("div", { class: "crow2" }, attachBtn, ...mp.els, btn)));
   $("#ftr").hidden = !!sub; // a sub-agent's conversation is read-only
 
   function syncButton() {
     const has = input.value.trim() || attached.length;
     const stop = meta?.status === "running" && !has;
     btn.className = "send" + (stop ? " stop" : "");
-    btn.textContent = stop ? "stop" : "send";
+    btn.replaceChildren(stop ? "stop" : "send", stop ? "" : ico(ICON_UP, 14, { "stroke-width": 2.4 }));
     btn.disabled = !stop && (!has || strip._busy);
   }
   function setMeta(m) {
@@ -2010,7 +2676,8 @@ function showThread(id, proj = null, sub = null) {
     if (!proj) {
       titleEl.textContent = m.title; setFoot(["work", projName(m.project), m.title], [["enter", "send"], ["esc", "leave composer"]]);
     }
-    statusHolder.replaceChildren(h("span", { class: "status" }, dot(m), m.archived ? "archived" : statusText(m)));
+    drawHead(m);
+    $("#ftr").hidden = !!sub || m.kind === "lead.past"; // an earlier day's lead session is read-only
     working.hidden = m.status !== "running";
     if (caughtUp && !document.hidden && !unseen.size) markSeen(m.id, m.replied);
     syncButton();
@@ -2138,6 +2805,7 @@ function showThread(id, proj = null, sub = null) {
     if (caughtUp) syncPill();
   }
   function startTurn(head) {
+    txEmpty.hidden = true;
     const work = h("div", { class: "work" });
     const el = h("div", { class: "turn" }, head, work);
     const stick = !caughtUp || atBottom();
@@ -2152,21 +2820,96 @@ function showThread(id, proj = null, sub = null) {
     // The reply is the last text; it and anything shown to the user stay out.
     const texts = kids.filter(k => k.classList.contains("text"));
     const final = texts[texts.length - 1];
-    const keep = kids.filter(k => k === final || k.classList.contains("asset") || k.classList.contains("ui-block") || k.classList.contains("err-line") || k.classList.contains("tool-run"));
+    const keep = kids.filter(k => k === final || k.classList.contains("asset") || k.classList.contains("ui-block") || k.classList.contains("err-line") || k.classList.contains("tool-run") || k.classList.contains("diffcard"));
     const steps = kids.filter(k => !keep.includes(k));
-    for (const k of keep) t.el.append(k);
+    // The reply: who said it, the text, then its time, turns and model with a copy button.
+    for (const k of keep) t.el.append(k === final ? replyBlock(final, summary) : k);
     if (steps.length) {
       const n = steps.filter(k => k.classList.contains("step")).length, more = steps.length - n;
       const label = [n ? `${n} step${n === 1 ? "" : "s"}` : "", more ? `${more} note${more === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
       t.work.prepend(h("button", { class: "fold", onclick: () => { t.work.classList.toggle("folded"); t.work.classList.toggle("opened"); } }, label));
       t.work.classList.add("folded");
     }
-    if (summary) t.el.append(summary);
+    if (summary && !final) t.el.append(summary);
     if (caughtUp) syncPill();
   }
   main.addEventListener("scroll", () => { if (newReply) syncPill(); });
   const onVisSeen = () => { if (!document.hidden) for (const el of unseen) { io.unobserve(el); io.observe(el); } };
   document.addEventListener("visibilitychange", onVisSeen);
+  // replyBlock: the turn's reply with who said it, and a meta line (time, turns, model) with copy.
+  function replyBlock(textEl, summary) {
+    const who = /codex/.test(meta?.model || "") ? "codex" : meta?.engine === "harness" ? shortModel(meta.model || "") : "claude";
+    const cp = h("button", { type: "button", class: "cp", title: "copy the reply", "aria-label": "Copy", onclick: () => {
+      navigator.clipboard?.writeText(textEl._src || textEl.textContent).then(() => { cp.style.color = "var(--ok)"; setTimeout(() => { cp.style.color = ""; }, 900); }).catch(() => {});
+    } }, ico(["M9 9h10v10H9z", "M5 15V5h10"], 15));
+    return h("div", { class: "amsg" }, h("span", { class: "avatar", "aria-hidden": "true" }, "›"), h("div", { class: "aname" }, who), textEl,
+      h("div", { class: "ameta" }, summary ? summary.textContent : "", cp));
+  }
+  // userBubble: your message, right-aligned; a long one is clipped with "show full prompt".
+  function userBubble(content) {
+    const ub = h("div", { class: "ub" }, content), wrap = h("div", { class: "ubub" }, h("span", { class: "who" }, "you"), h("div", { class: "user" }, ub));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (ub.scrollHeight > ub.clientHeight + 4) ub.after(h("button", { type: "button", class: "more", onclick: (e) => { const on = wrap.classList.toggle("full"); e.currentTarget.textContent = on ? "show less" : "show full prompt"; } }, "show full prompt"));
+    }));
+    return wrap;
+  }
+  // diffCard: a git diff a tool printed: its files with +/-, a hunk of the selected one, the whole on demand.
+  function diffCard(cmd, text) {
+    const files = [];
+    for (const part of text.split(/^(?=diff --git )/m)) {
+      const m = part.match(/^diff --git a\/(\S+) b\/(\S+)/);
+      if (!m) continue;
+      const lines = part.split("\n"), f = { name: m[2], add: 0, del: 0, hunk: null, body: [] };
+      for (const l of lines) {
+        if (l.startsWith("+++") || l.startsWith("---")) continue;
+        if (l.startsWith("+")) f.add++; else if (l.startsWith("-")) f.del++;
+        if (l.startsWith("@@") && !f.hunk) f.hunk = l;
+        else if (f.hunk && f.body.length < 3 && !l.startsWith("@@")) f.body.push(l);
+      }
+      files.push(f);
+    }
+    if (!files.length) return null;
+    const add = files.reduce((s, f) => s + f.add, 0), del = files.reduce((s, f) => s + f.del, 0);
+    const prev = h("div", { class: "dc-prev" }), list = h("div", { class: "dc-files" });
+    let selF = files[0], full = null;
+    const card = h("div", { class: "diffcard" });
+    function preview() {
+      const m = selF.hunk?.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
+      let o = m ? +m[1] : 0, n = m ? +m[2] : 0;
+      prev.replaceChildren(h("div", { class: "fp" }, selF.name), selF.hunk ? h("div", { class: "hk" }, selF.hunk) : null,
+        ...selF.body.slice(0, 2).map(l => {
+          const c = l[0] === "+" ? "add" : l[0] === "-" ? "del" : "", nums = c === "add" ? `${n++}` : c === "del" ? `${o++}` : `${o++} ${n++}`;
+          return h("div", { class: "ln " + c }, h("i", {}, nums), l.slice(1));
+        }),
+        h("button", { type: "button", class: "dc-open", onclick: () => {
+          if (full) { full.remove(); full = null; return; }
+          full = h("pre", { class: "full" }, ...text.split("\n").map(l => h("span", { class: l.startsWith("@@") ? "hk" : l.startsWith("+") && !l.startsWith("+++") ? "add" : l.startsWith("-") && !l.startsWith("---") ? "del" : "" }, l + "\n")));
+          card.append(full);
+        } }, "open the full diff ›"));
+      drawFiles();
+    }
+    function drawFiles() {
+      const shown = files.slice(0, 4), dirs = [];
+      const out = [];
+      for (const f of shown) {
+        const dir = f.name.includes("/") ? f.name.slice(0, f.name.lastIndexOf("/") + 1) : "";
+        if (dir !== dirs[dirs.length - 1]) { dirs.push(dir); if (dir) out.push(h("div", { class: "dc-dir" }, dir)); }
+        out.push(h("button", { type: "button", class: "dc-file", "aria-pressed": f === selF ? "true" : "false", onclick: () => { selF = f; preview(); } },
+          h("span", { class: "fn" }, f.name.slice(dir.length)), h("span", { class: "add" }, "+" + f.add), h("span", { class: "del" }, "-" + f.del)));
+      }
+      if (files.length > shown.length) out.push(h("div", { class: "dc-more" }, `+ ${files.length - shown.length} more file${files.length - shown.length === 1 ? "" : "s"}`));
+      list.replaceChildren(...out);
+    }
+    card.append(h("div", { class: "dc-h" }, h("span", {}, cmd.trim().split("\n")[0].slice(0, 80)), h("span", { class: "n" }, plural(files.length, "file"), " ", h("span", { class: "add" }, "+" + add), " ", h("span", { class: "del" }, "-" + del))),
+      h("div", { class: "dc-b" }, list, prev));
+    preview();
+    return card;
+  }
+  // The commit a push or a reply names, for the branch pill.
+  function noteCommit(s) {
+    const m = s.match(/\b[0-9a-f]{7,40}\.\.([0-9a-f]{7,40})\s+\S+\s+->\s+\S+/) || s.match(/\bcommit `?([0-9a-f]{7,40})`?/);
+    if (m && m[1] !== commit) { commit = m[1].slice(0, 7); if (meta) drawHead(meta); }
+  }
   function step(name, arg, detail, sigil = "$") {
     const mark = h("span", { class: "mark" });
     const det = h("div", { class: "detail" }, ...(detail || []));
@@ -2194,7 +2937,9 @@ function showThread(id, proj = null, sub = null) {
         if (!setup) { setup = logStep("guest", "#"); setup.argEl.textContent = "setting up…"; }
         setup.line(ev.text); break;
       case "rux_preparing":
-        ws = logStep("workspace", "#"); ws.argEl.textContent = meta?.repo ? "cloning " + shortRepo(meta.repo) + "…" : "creating a blank repo…"; break;
+        if (proj || sub) { ws = logStep("workspace", "#"); }
+        else { const pre = h("pre"), s = step("workspace", "", [pre], "#"); ws = { ...s, line(t) { pre.append(t + "\n"); } }; wsRow.hidden = false; wsRow.replaceChildren(s.el); }
+        ws.argEl.textContent = meta?.repo ? "cloning " + shortRepo(meta.repo) + "…" : "creating a blank repo…"; break;
       case "rux_checkout":
         if (ws) ws.argEl.textContent = [ev.branch, ev.dir].filter(Boolean).join("  ");
         break;
@@ -2277,12 +3022,17 @@ function showThread(id, proj = null, sub = null) {
         if (ev.text.startsWith("[rux] ")) {
           const m = ev.text.match(/^\[rux\] worker \S+ \("(.*?)"\)(?::| )(.*?)(?:\. Its last message|$)/m);
           const tm = ev.text.match(/^\[rux\] Action run \S+ \((.*?)\) ended: (\w+)/);
+          if (m && !tm) { // a worker's news: one row; a click shows the whole message
+            const det = h("pre", { class: "wake-d", hidden: true }, ev.text.slice(6));
+            startTurn(h("div", {}, h("button", { type: "button", class: "wrow", onclick: () => { det.hidden = !det.hidden; } }, h("span", { class: "dot running", style: "animation:none;background:var(--accent)" }), h("span", { class: "w" }, "worker"), h("b", {}, m[1]), "· " + m[2]), det));
+            break;
+          }
           const s = tm ? step("tool", `${tm[1]} · ${tm[2]}`, [h("pre", {}, ev.text.slice(6))], "⚙")
-            : step("worker", m ? `${m[1]} · ${m[2]}` : ev.text.slice(6, 120), [h("pre", {}, ev.text.slice(6))], "#");
+            : step("worker", ev.text.slice(6, 120), [h("pre", {}, ev.text.slice(6))], "#");
           s.el.classList.add("wake"); startTurn(s.el);
         } else {
           const imgs = (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy", onclick: () => openImage(u) }))) : null;
-          startTurn(h("div", { class: "user" }, imgs ? h("div", {}, ev.text ? h("div", {}, ev.text) : null, imgs) : ev.text));
+          startTurn(userBubble(imgs ? h("div", {}, ev.text ? h("div", {}, ev.text) : null, imgs) : ev.text));
         }
         break;
       case "rux_interrupt": add(h("div", { class: "done" }, "stopped")); break;
@@ -2299,10 +3049,11 @@ function showThread(id, proj = null, sub = null) {
         break;
       case "assistant":
         for (const p of ev.message?.content || []) {
-          if (p.type === "text" && p.text.trim()) add(h("div", { class: "text" }, md(p.text)));
+          if (p.type === "text" && p.text.trim()) { const el = h("div", { class: "text" }, md(p.text)); el._src = p.text; noteCommit(p.text); add(el); }
           else if (p.type === "thinking" && p.thinking) add(step("thinking", "", [h("pre", {}, p.thinking)], "~").el);
           else if (p.type === "tool_use") {
             const s = step(p.name, argOf(p.input), [h("pre", {}, clip(JSON.stringify(p.input, null, 2)))]);
+            if (/^\s*git (diff|show)\b/.test(p.input?.command || "")) s.diffCmd = p.input.command;
             tools.set(p.id, s); add(s.el);
           }
         }
@@ -2320,6 +3071,8 @@ function showThread(id, proj = null, sub = null) {
           }
           const text = textOf(parts.length ? parts.filter(c => c.type !== "image") : p.content);
           if (text.trim()) s.det.append(h("pre", {}, clip(text)));
+          if (s.diffCmd && !p.is_error && text.includes("diff --git")) { const dc = diffCard(s.diffCmd, text); if (dc) add(dc); }
+          if (s.nameEl.textContent === "Bash") noteCommit(text);
         }
         break;
       case "result": {
@@ -2391,6 +3144,7 @@ function showThread(id, proj = null, sub = null) {
     es.addEventListener("caughtup", () => {
       if (caughtUp) return;
       caughtUp = true;
+      txEmpty.hidden = !!proj || !!sub || !!tx.querySelector(".turn, .text, .asset, .ui-block, .err-line");
       if (seenPtr === Infinity) { seenPtr = lastId; saveSeen(lastId); } // first visit: nothing is "new"
       const first = [...unseen].filter(el => el.isConnected).sort((a, b) => +a.dataset.ev - +b.dataset.ev)[0];
       // Land on the first thing you haven't seen, or at the bottom.
@@ -2456,22 +3210,30 @@ function showMonitor() {
 }
 function md(src) {
   const frag = document.createDocumentFragment();
+  const inline = (el, line) => line.split(/(`[^`]+`|\*\*[^*]+\*\*)/).forEach((s, j) => {
+    if (!(j % 2)) el.append(s);
+    else if (s[0] === "`") el.append(h("code", {}, s.slice(1, -1)));
+    else el.append(h("strong", {}, s.slice(2, -2)));
+  });
   src.split(/```[^\n]*\n?/).forEach((chunk, i) => {
     if (i % 2) { frag.append(h("pre", {}, chunk.replace(/\n$/, ""))); return; }
     for (const para of chunk.split(/\n{2,}/)) {
       if (!para.trim()) continue;
-      const p = h("p");
-      para.split("\n").forEach((line, k) => {
-        if (k) p.append(h("br"));
+      // A paragraph is lines of text and "- " / "* " / "1. " items; an indented line continues an item.
+      let p = null, ul = null, li = null;
+      for (const line of para.split("\n")) {
+        const item = line.match(/^\s{0,3}(?:[-*+]|\d+[.)])\s+(.*)$/);
+        if (item) {
+          if (!ul) { ul = h("ul"); frag.append(ul); p = null; }
+          li = h("li"); inline(li, item[1]); ul.append(li);
+          continue;
+        }
+        if (li && /^\s+\S/.test(line)) { li.append(" "); inline(li, line.trim()); continue; }
+        ul = li = null;
         const head = line.match(/^#{1,6}\s+(.*)$/);
-        if (head) { p.append(h("strong", {}, head[1])); return; }
-        line.split(/(`[^`]+`|\*\*[^*]+\*\*)/).forEach((s, j) => {
-          if (!(j % 2)) p.append(s);
-          else if (s[0] === "`") p.append(h("code", {}, s.slice(1, -1)));
-          else p.append(h("strong", {}, s.slice(2, -2)));
-        });
-      });
-      frag.append(p);
+        if (!p) { p = h("p"); frag.append(p); } else p.append(h("br"));
+        if (head) p.append(h("strong", {}, head[1])); else inline(p, line);
+      }
     }
   });
   return frag;
