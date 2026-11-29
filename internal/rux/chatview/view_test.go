@@ -67,7 +67,7 @@ func TestRenderConversation(t *testing.T) {
 	v.SetSize(100, 30)
 	d := Decode(events())
 	v.Set(Conv{Key: "t1", Snap: d.Snapshot("running"), Header: "● mac · running", Placeholder: "Message this thread",
-		Left: "api manager", Where: "mac · g-1",
+		Left: "api manager", Where: "mac · g-1", Harness: "claude code", Model: "opus", Effort: "high",
 		Agents: []Agent{{Name: "manager", Status: "running"}, {ID: "s1", Name: "tests", Status: "idle"}}})
 	out := render(v)
 	lines := strings.Split(out, "\n")
@@ -77,7 +77,7 @@ func TestRenderConversation(t *testing.T) {
 	for _, want := range []string{
 		"● mac · running", "❯ fix the login bug", "Looking at auth.", "Read auth.go", "package auth",
 		"◆ plan", "✓ answered: approve", "esc to interrupt",
-		"manager", "tests", "╭─ api manager", "Message this thread", "mac · g-1 ─╯",
+		"manager", "tests", "╭─ api manager", "Message this thread", "mac · g-1 ─╮", "claude code · opus · effort high · enter send ↑ ─╯",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("view lacks %q\n%s", want, out)

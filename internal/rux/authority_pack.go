@@ -310,7 +310,7 @@ func (s *server) summarize(m threadMeta, cost float64, subs []authapi.SubAgentSu
 		Authority: s.authName(), Guest: m.Guest, Placement: authapi.Placement{Local: m.Backend == "local", Authority: s.authName()},
 		SubAgents: subs, Cost: cost, Updated: m.Updated.UTC().Format(time.RFC3339),
 		Parent: m.Parent, ParentAuthority: parentAuth, Kind: publicKind(&m), Created: m.Created.UTC().Format(time.RFC3339),
-		ZoneFlag: s.zoneFlagOf(&m), CPUs: m.CPUs, Memory: m.Memory,
+		ZoneFlag: s.zoneFlagOf(&m), CPUs: m.CPUs, Memory: m.Memory, Model: m.Model, Effort: m.Effort, Engine: m.Engine,
 	}
 }
 

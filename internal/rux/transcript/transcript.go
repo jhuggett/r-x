@@ -238,27 +238,3 @@ func Truncate(s string, w int) string {
 func Opens(e harness.Entry) bool {
 	return e.Kind == "tool" || e.Kind == "thinking" || e.Kind == "ui" || (e.Kind == "user" && e.From != "you" && e.From != "")
 }
-
-// PromptBox draws the input (the rendered lines of a text field) in a rounded box, with
-// who it's for at the top left, the model on its top border and where the agent works on
-// its bottom border. The model may be empty. mark wraps it in a click zone.
-func PromptBox(w int, border lipgloss.Style, left, model string, mark func(string) string, where, input string) string {
-	top := border.Render("╭─")
-	if left != "" {
-		top += " " + left + " "
-	}
-	seg, segW := "", 0
-	if model != "" {
-		seg, segW = " "+mark(StAccent.Render(model))+" ", lipgloss.Width(model)+2
-	}
-	fill := w - lipgloss.Width(top) - segW - 2
-	top += border.Render(strings.Repeat("─", max(fill, 1))) + seg + border.Render("─╮")
-	bfill := w - lipgloss.Width(where) - 5
-	bottom := border.Render("╰"+strings.Repeat("─", max(bfill, 1))) + " " + StDim.Render(where) + " " + border.Render("─╯")
-	var mid []string
-	for _, line := range strings.Split(input, "\n") {
-		pad := w - 4 - lipgloss.Width(line)
-		mid = append(mid, border.Render("│")+" "+line+strings.Repeat(" ", max(pad, 0))+" "+border.Render("│"))
-	}
-	return strings.Join(append(append([]string{top}, mid...), bottom), "\n")
-}

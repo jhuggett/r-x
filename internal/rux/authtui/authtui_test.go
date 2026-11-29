@@ -841,7 +841,7 @@ func TestSubAgentConversationAndUptime(t *testing.T) {
 		t.Fatalf("tab %v sub %q", m.tab, m.convSub)
 	}
 	v := plain(m.View())
-	for _, want := range []string{"sub-agent tests", "run the tests for s1", "All green.", "Read-only"} {
+	for _, want := range []string{"sub-agent tests", "run the tests for s1", "All green.", "read only · a sub-agent's conversation", "read only ─╯"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("lacks %q\n%s", want, v)
 		}

@@ -91,7 +91,7 @@ func TestChatShowsAThreadAndItsSubAgents(t *testing.T) {
 	}
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyTab})
 	drive(m, cmd)
-	if m.sub == "" || !m.chat.Conv().ReadOnly || !strings.Contains(chatView(m), "Read-only") {
+	if m.sub == "" || !m.chat.Conv().ReadOnly || !strings.Contains(chatView(m), "read only · a sub-agent") {
 		t.Fatalf("tab didn't open the sub-agent read-only: sub %q\n%s", m.sub, chatView(m))
 	}
 	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})

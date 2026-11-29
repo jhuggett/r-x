@@ -11,6 +11,7 @@ import (
 	"github.com/rex-agents/r-x/internal/harness"
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"github.com/rex-agents/r-x/internal/rux/chatview"
+	"github.com/rex-agents/r-x/internal/rux/transcript"
 )
 
 // The open conversation is drawn by chatview, the view `rux agent` uses too: this file turns
@@ -127,13 +128,18 @@ func buildConv(s convSource) chatview.Conv {
 			c.Agents[0].Detail = c.Snap.Detail
 		}
 	}
+	// The composer's hint row: the harness, model and effort it runs (the defaults until it starts).
+	c.Harness, c.Model, c.Effort = "claude code", "", ""
+	if t != nil {
+		c.Harness, c.Model, c.Effort = transcript.ComposerHarness(t.Engine, t.Model), t.Model, t.Effort
+	}
 	lead := s.lead || (t != nil && t.Kind == "lead")
 	mgr := !lead && (t == nil || t.Kind == "manager")
 	name := cmpOr(s.brand, "your lead agent")
 	switch {
 	case s.sub != "":
 		c.ReadOnly = true
-		c.Placeholder = "Read-only: a sub-agent's conversation (esc to go back)"
+		c.Placeholder = "a sub-agent's conversation · esc goes back"
 		if sa := subOf(t, s.sub); sa != nil {
 			c.Left = cmpOr(sa.Name, sa.ID) + stDim.Render(" on "+cmpOr(sa.Authority, t.Authority))
 			if sa.Guest != "" {
@@ -144,7 +150,7 @@ func buildConv(s convSource) chatview.Conv {
 		}
 	case t != nil && t.Kind == authapi.LeadPastKind: // an earlier day's lead session: kept, read-only
 		c.ReadOnly = true
-		c.Placeholder = "Read-only: an earlier day's lead session (today's lead takes messages)"
+		c.Placeholder = "an earlier day's lead session · today's lead takes messages"
 		c.Left = stText.Render(cmpOr(s.brand, "lead")) + stDim.Render(" · an earlier day")
 	case lead:
 		c.Placeholder = "Talk to " + name
@@ -154,6 +160,9 @@ func buildConv(s convSource) chatview.Conv {
 		c.Left = stText.Render(cmpOr(s.projName, s.project) + " manager")
 	default:
 		c.Placeholder = "Message this thread"
+		if t != nil {
+			c.Left = stText.Render(transcript.Truncate(cmpOr(t.Title, t.ID), 40)) // who it's for
+		}
 	}
 	if s.sub == "" && (lead || mgr) {
 		w := &chatview.Welcome{Logo: s.logo}

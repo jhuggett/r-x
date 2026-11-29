@@ -112,6 +112,10 @@ type ThreadSummary struct {
 	// CPUs and Memory are the guest's size when the thread asked for one (rox up --cpus, --memory).
 	CPUs   int    `json:"cpus,omitempty"`
 	Memory string `json:"memory,omitempty"`
+	// Model, Effort and Engine are what the thread runs (empty: the defaults), for the composer's hint row.
+	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
+	Engine string `json:"engine,omitempty"`
 }
 
 // Event types carried by PackEvent.

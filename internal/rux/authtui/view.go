@@ -306,10 +306,19 @@ func (m *Model) formView() string {
 		place = "○ VM   ● local"
 	}
 	proj := cmpOr(f.projLabel, scratchName)
+	// The task is typed in the TUI's one composer (transcript.Composer), like every message.
+	cw := min(m.w-4, 74) - 4 // the form's width less its padding
+	f.prompt.Width = max(cw-8, 4)
+	task := transcript.Composer{Width: cw, Border: fg(hFaint), For: stText.Render("new thread") + stDim.Render(" · "+proj),
+		Input: f.prompt.View(), Harness: "claude code", Send: "enter run ↑"}
+	if f.field == 0 {
+		task.Border = fg(hAccent)
+	}
 	body := []string{
 		stBold.Render("New thread") + stDim.Render("  in "+proj),
 		"",
-		row(0, "prompt", f.prompt.View()),
+		task.View(),
+		"",
 		row(1, "placement", stText.Render(place)),
 		row(2, "authority", stText.Render("‹ "+f.choices[f.auth]+" ›")),
 		"",
