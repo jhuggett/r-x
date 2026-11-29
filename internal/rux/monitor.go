@@ -389,6 +389,7 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 	threads := map[string]authapi.ThreadSummary{}
 	working, total := 0, 0
 	up, guestsRunning := 0, 0
+	exposedN, publicN := 0, 0
 	for _, a := range p.Authorities {
 		if a.Status == "up" {
 			up++
@@ -405,6 +406,12 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 		for _, g := range a.Guests {
 			if g.Phase == "running" {
 				guestsRunning++
+			}
+			for _, e := range g.Exposed {
+				exposedN++
+				if e.Access == "public" {
+					publicN++
+				}
 			}
 		}
 	}
@@ -424,6 +431,7 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 		el("Stat", P{"label": "hosts up", "value": fmt.Sprintf("%d/%d", up, len(p.Authorities)), "tone": map[bool]string{true: "green", false: "warn"}[up == len(p.Authorities)]}),
 		el("Stat", P{"label": "devices connected", "value": live, "sub": fmt.Sprintf("%d client%s", len(p.Clients), map[bool]string{true: "", false: "s"}[len(p.Clients) == 1])}),
 		el("Stat", P{"label": "guests running", "value": guestsRunning}),
+		exposedTile(exposedN, publicN),
 		el("Stat", P{"label": "threads working", "value": fmt.Sprintf("%d/%d", working, total)}),
 		el("Stat", P{"label": "turns today", "value": sp.Days[len(sp.Days)-1], "sub": fmt.Sprintf("%d this week", week)}),
 	}
@@ -586,7 +594,7 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 	}
 
 	// Guests: a table, and their CPU over the last two hours.
-	var rows []any
+	var rows, exposures []any
 	var gSeries []any
 	var gLabels []any
 	for _, a := range p.Authorities {
@@ -602,7 +610,13 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 			if t, ok := threads[g.Thread]; ok {
 				thread = clipText(cmpOr(t.Title, t.ID), 50)
 			}
-			rows = append(rows, P{"host": a.Name, "guest": g.Name, "phase": g.Phase, "backend": cmpOr(g.Backend, "-"), "cpu": fmt.Sprintf("%.0f%%", g.CPU), "mem": mem, "thread": thread})
+			var ports []string
+			for _, e := range g.Exposed {
+				ports = append(ports, e.Access+" "+e.Ports())
+				exposures = append(exposures, P{"host": a.Name, "guest": g.Name, "ports": e.Ports(), "access": e.Access, "url": e.URL})
+			}
+			rows = append(rows, P{"host": a.Name, "guest": g.Name, "phase": g.Phase, "backend": cmpOr(g.Backend, "-"), "cpu": fmt.Sprintf("%.0f%%", g.CPU), "mem": mem,
+				"exposed": cmpOr(strings.Join(ports, ", "), "-"), "thread": thread})
 			if g.Phase == "running" && len(gSeries) < 6 {
 				l, d := series(guests[a.Name+"/"+g.Name], func(x monGuestSample) int64 { return x.T }, now, 2*time.Hour, 48, func(x monGuestSample) float64 { return x.CPU })
 				gLabels = l
@@ -615,19 +629,29 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 		guestKids = append(guestKids, el("Text", P{"text": "no guests", "tone": "muted"}))
 	} else {
 		guestKids = append(guestKids, el("Table", P{"columns": []any{"host", "guest", "phase", "backend",
-			P{"key": "cpu", "label": "CPU", "align": "right"}, P{"key": "mem", "label": "memory", "align": "right"}, "thread"}, "rows": rows}))
+			P{"key": "cpu", "label": "CPU", "align": "right"}, P{"key": "mem", "label": "memory", "align": "right"}, "exposed", "thread"}, "rows": rows}))
 	}
 	if len(gSeries) > 0 {
 		guestKids = append(guestKids, el("Chart", P{"kind": "line", "labels": gLabels, "series": gSeries, "height": 120, "yUnit": "%", "yLabel": "CPU of the running guests, last two hours"}))
 	}
 	guestCard := el("Card", P{"title": "Guests", "subtitle": fmt.Sprintf("%d running", guestsRunning)}, el("Stack", P{"gap": 3}, guestKids...))
 
+	// Ports the hosts' Tailscale serves from guests: rox serve keeps them on the tailnet, rox funnel makes them public.
+	var exposureKids []any
+	if len(exposures) == 0 {
+		exposureKids = append(exposureKids, el("Text", P{"text": "no guest ports are served or funneled. rox serve add NAME PORT puts one on the tailnet", "tone": "muted"}))
+	} else {
+		exposureKids = append(exposureKids, el("Table", P{"columns": []any{"host", "guest", P{"key": "ports", "label": "guest:https"}, "access", "url"}, "rows": exposures}))
+	}
+	exposureCard := el("Card", P{"title": "Tailscale", "subtitle": "guest ports the hosts serve to the tailnet (rox serve) or the internet (rox funnel)"}, el("Stack", P{"gap": 2}, exposureKids...))
+
 	root := el("Stack", P{"gap": 4},
 		el("Grid", P{"columns": len(tiles), "minWidth": 140}, tiles...),
 		el("Grid", P{"columns": 2, "minWidth": 360}, subscription, activity),
 		connections,
 		el("Grid", P{"columns": 2, "minWidth": 360}, hostCards...),
-		guestCard)
+		guestCard,
+		exposureCard)
 	raw, _ := json.Marshal(root)
 	return uispec.Normalize(raw)
 }
@@ -678,4 +702,16 @@ func (s *server) handleMonitor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSONResp(w, 200, map[string]any{"at": time.Now().UnixMilli(), "spec": spec})
+}
+
+// exposedTile counts the guest ports served or funneled, and warns when any is public.
+func exposedTile(n, public int) map[string]any {
+	p := P{"label": "ports exposed", "value": n, "sub": "rox serve, rox funnel"}
+	switch {
+	case public > 0:
+		p["sub"], p["tone"] = fmt.Sprintf("%d public", public), "warn"
+	case n > 0:
+		p["sub"] = "all tailnet-only"
+	}
+	return el("Stat", p)
 }

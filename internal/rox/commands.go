@@ -305,10 +305,10 @@ func (g *Guest) Entry() contract.Entry {
 		e.Sessions[""] = g.SessionID
 	}
 	for _, f := range g.Funnels {
-		e.Funnels = append(e.Funnels, contract.FunnelEntry{URL: f.URL, Port: f.Port})
+		e.Funnels = append(e.Funnels, contract.FunnelEntry{URL: f.URL, Port: f.Port, HTTPS: f.HTTPS, Path: f.Path})
 	}
 	for _, s := range g.Serves {
-		e.Serves = append(e.Serves, contract.FunnelEntry{URL: s.URL, Port: s.Port})
+		e.Serves = append(e.Serves, contract.FunnelEntry{URL: s.URL, Port: s.Port, HTTPS: s.HTTPS, Path: s.Path})
 	}
 	return e
 }

@@ -157,10 +157,13 @@ type Checkout struct {
 	Workspace string `json:"workspace"`
 }
 
-// FunnelEntry is a URL in an Entry: public in Funnels, tailnet-only in Serves.
+// FunnelEntry is a URL in an Entry: public in Funnels, tailnet-only in Serves. Port is the guest's
+// port; HTTPS and Path are where this machine's Tailscale serves it (older rox left them out).
 type FunnelEntry struct {
-	URL  string `json:"url"`
-	Port int    `json:"port"`
+	URL   string `json:"url"`
+	Port  int    `json:"port"`
+	HTTPS int    `json:"https,omitempty"`
+	Path  string `json:"path,omitempty"`
 }
 
 // WantCredentials reports whether rix should push agent credentials for this launch.
