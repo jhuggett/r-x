@@ -67,7 +67,7 @@ So a phone that uses `jarvis`'s app gets notifications for threads on every auth
 
 The key is the authority's own, like its quorum credentials in `quorum.json`, not a user secret, so it stays in the data dir rather than in rix. Deleting `vapid.json` makes a new key, and every device has to turn notifications on again.
 
-A device is dropped when its push service answers 404 or 410 (the subscription is gone), or when every push to it has failed for 7 days (`failing_since`; a delivery in between starts the clock again). Until then the device stays, with its last error and how long it has been failing shown under it.
+A device is dropped when its push service answers 404 or 410 (the subscription is gone), except in the first minute after it subscribes: a push service can say "gone" about a subscription made seconds ago (FCM has), so the device is kept with the error marked ("just subscribed: trying again") and the push is retried once about 10 seconds later. A second "gone" drops it. It is also dropped when every push to it has failed for 7 days (`failing_since`; a delivery in between starts the clock again). Until then the device stays, with its last error and how long it has been failing shown under it.
 
 **The contact.** Every push is signed with a contact for whoever runs the sender (the VAPID JWT's `sub`): Apple's push service expects a `mailto:` address. It's an authority setting, `push_contact` in `~/.rux/authority.json`, set with `rux authority push contact mailto:you@example.com` (or an `https:` URL; `--reset` goes back to the default), in settings → Notifications → **contact**, or `PUT /api/push/contact`. A bare address gets the `mailto:`. Unset, it's `https://github.com/rex-agents/r-x`. A change applies to the next push.
 

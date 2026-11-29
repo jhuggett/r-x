@@ -44,6 +44,8 @@ const (
 	pushOpenedKeep     = 30 * 24 * time.Hour
 	pushBodyMax        = 180
 	pushFailingDrop    = 7 * 24 * time.Hour // a device whose pushes have all failed this long is dropped
+	pushGoneGrace      = time.Minute        // a "gone" this soon after subscribing may be the push service catching up
+	pushGoneRetry      = 10 * time.Second   // when a fresh device's "gone" is retried
 )
 
 // pushDevice is a stored subscription.
@@ -58,6 +60,8 @@ type pushDevice struct {
 	LastSent     time.Time         `json:"last_sent,omitzero"`
 	LastError    string            `json:"last_error,omitempty"`
 	FailingSince time.Time         `json:"failing_since,omitzero"` // the first of the failures since the last delivery
+	Subscribed   time.Time         `json:"subscribed,omitzero"`    // the last POST /api/push/subscribe for this endpoint
+	GoneOnce     bool              `json:"gone_once,omitempty"`    // the push service said "gone" once, inside the grace after subscribing
 }
 
 func (d *pushDevice) public() authapi.PushDevice {
@@ -102,13 +106,14 @@ type pushHub struct {
 	lastErr map[string]string // thread → its latest rux_error text, for the "failed" note
 	client  *http.Client
 	delay   time.Duration
+	retry   time.Duration          // pushGoneRetry; tests shorten it
 	sent    func(authapi.PushNote) // tests: called after a note is delivered locally
 }
 
 func (s *server) pushes() *pushHub {
 	s.pushOnce.Do(func() {
 		h := &pushHub{dir: filepath.Join(s.dataDir, "push"), opened: map[string]time.Time{}, viewing: map[string]pushView{},
-			pending: map[string]*pushPending{}, lastErr: map[string]string{}, delay: pushDebounce,
+			pending: map[string]*pushPending{}, lastErr: map[string]string{}, delay: pushDebounce, retry: pushGoneRetry,
 			client: &http.Client{Timeout: 15 * time.Second}}
 		h.key, h.keyErr = loadOrCreateVAPID(h.dir)
 		if h.keyErr != nil {
@@ -570,8 +575,22 @@ func (s *server) pushSend(n authapi.PushNote, to []*pushDevice) []authapi.PushRe
 	}
 	wg.Wait()
 	h.mu.Lock()
+	var retry []string
 	for i, r := range res {
 		if r.Gone {
+			if d := h.find(r.ID); d != nil && !d.GoneOnce && time.Since(d.Subscribed) < pushGoneGrace {
+				// Just subscribed: the push service may not know the subscription yet (FCM has
+				// answered 410 to a seconds-old one). Keep it, say so, and try once more soon;
+				// a second "gone" drops it.
+				d.GoneOnce, d.LastError = true, r.Error+" (just subscribed: trying again)"
+				if d.FailingSince.IsZero() {
+					d.FailingSince = time.Now().UTC()
+				}
+				res[i].Gone, res[i].Error = false, d.LastError
+				log.Printf("push: %s (%s) subscribed %s ago and is gone already; retrying in %s", r.ID, r.Label, time.Since(d.Subscribed).Round(time.Second), h.retry)
+				retry = append(retry, r.ID)
+				continue
+			}
 			log.Printf("push: %s (%s) is gone from its push service; dropping it", r.ID, r.Label)
 			h.devices = slices.DeleteFunc(h.devices, func(d *pushDevice) bool { return d.ID == r.ID })
 			delete(h.viewing, r.ID)
@@ -583,7 +602,7 @@ func (s *server) pushSend(n authapi.PushNote, to []*pushDevice) []authapi.PushRe
 		}
 		d.LastError = r.Error
 		if r.Error == "" {
-			d.LastSent, d.FailingSince = time.Now().UTC(), time.Time{}
+			d.LastSent, d.FailingSince, d.GoneOnce = time.Now().UTC(), time.Time{}, false
 			continue
 		}
 		log.Printf("push: to %s (%s): %s", r.ID, r.Label, r.Error)
@@ -600,6 +619,16 @@ func (s *server) pushSend(n authapi.PushNote, to []*pushDevice) []authapi.PushRe
 	}
 	h.saveLocked()
 	h.mu.Unlock()
+	for _, id := range retry {
+		time.AfterFunc(h.retry, func() {
+			h.mu.Lock()
+			d := h.find(id)
+			h.mu.Unlock()
+			if d != nil {
+				s.pushSend(n, []*pushDevice{d})
+			}
+		})
+	}
 	return res
 }
 
@@ -663,6 +692,7 @@ func (s *server) handlePushSubscribe(w http.ResponseWriter, r *http.Request) {
 		h.devices = append(h.devices, d)
 	}
 	d.Keys, d.Label, d.UserAgent, d.LastError = keys, label, ua, ""
+	d.Subscribed, d.GoneOnce, d.FailingSince = time.Now().UTC(), false, time.Time{}
 	if req.Prefs != nil {
 		d.Prefs = *req.Prefs
 	}

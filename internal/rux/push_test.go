@@ -225,11 +225,12 @@ func TestPushSubscriptionAPI(t *testing.T) {
 }
 
 func TestPushDropsGoneSubscriptions(t *testing.T) {
-	_, srv := pushServer(t)
+	s, srv := pushServer(t)
 	ps := newFakePushService(t)
 	var a, b authapi.PushDevice
 	pcall(t, "POST", srv.URL+"/api/push/subscribe", ps.device("old"), &a)
 	pcall(t, "POST", srv.URL+"/api/push/subscribe", ps.device("new"), &b)
+	backdate(s, a.ID, 2*time.Minute) // out of the grace a fresh subscription gets
 	ps.mu.Lock()
 	ps.status = 410
 	ps.mu.Unlock()
@@ -622,5 +623,83 @@ func TestPushDropsDevicesFailingForAWeek(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(s.dataDir, "push", "devices.json")); bytes.Contains(b, []byte(dev.ID)) {
 		t.Error("devices.json still has the device")
+	}
+}
+
+// backdate moves a device's subscription time into the past.
+func backdate(s *server, id string, d time.Duration) {
+	h := s.pushes()
+	h.mu.Lock()
+	h.find(id).Subscribed = time.Now().Add(-d)
+	h.mu.Unlock()
+}
+
+func (f *fakePushService) setStatus(st int) {
+	f.mu.Lock()
+	f.status = st
+	f.mu.Unlock()
+}
+
+// A push service can say "gone" about a subscription made seconds ago (FCM has). A device in its
+// first minute is kept, marked, and tried again ~10s later: delivered, it's fine; gone again,
+// it's dropped.
+func TestPushKeepsAFreshDeviceThatLooksGone(t *testing.T) {
+	s, srv := pushServer(t)
+	s.pushes().retry = 200 * time.Millisecond
+	ps := newFakePushService(t)
+	var dev authapi.PushDevice
+	pcall(t, "POST", srv.URL+"/api/push/subscribe", ps.device("phone"), &dev)
+
+	// Gone at first, then the push service catches up: the retry delivers.
+	ps.setStatus(410)
+	var res []authapi.PushResult
+	pcall(t, "POST", srv.URL+"/api/push/test", map[string]string{"id": dev.ID}, &res)
+	if len(res) != 1 || res[0].Gone || !strings.Contains(res[0].Error, "trying again") {
+		t.Fatalf("first gone: %+v", res)
+	}
+	var list []authapi.PushDevice
+	if pcall(t, "GET", srv.URL+"/api/push/devices", nil, &list); len(list) != 1 || !strings.Contains(list[0].LastError, "trying again") {
+		t.Fatalf("kept with the error marked: %+v", list)
+	}
+	ps.setStatus(201)
+	if got := ps.wait(t); got.note.Kind != authapi.PushTest {
+		t.Fatalf("retry = %+v", got)
+	}
+	waitUntil(t, "the error clears", 5*time.Second, func() bool {
+		pcall(t, "GET", srv.URL+"/api/push/devices", nil, &list)
+		return len(list) == 1 && list[0].LastError == "" && list[0].FailingSince.IsZero()
+	})
+	ps.none(t, 400*time.Millisecond) // once: a delivered retry isn't retried
+
+	// Still inside the minute, but delivered since: a new "gone" is again only a first one.
+	// Gone on the retry too: dropped.
+	ps.setStatus(410)
+	pcall(t, "POST", srv.URL+"/api/push/test", map[string]string{"id": dev.ID}, &res)
+	if res[0].Gone {
+		t.Fatalf("dropped on the first gone: %+v", res)
+	}
+	waitUntil(t, "the retry drops it", 5*time.Second, func() bool {
+		pcall(t, "GET", srv.URL+"/api/push/devices", nil, &list)
+		return len(list) == 0
+	})
+
+	// A device that subscribed over a minute ago is dropped on the first gone, as before.
+	var old authapi.PushDevice
+	pcall(t, "POST", srv.URL+"/api/push/subscribe", ps.device("old"), &old)
+	backdate(s, old.ID, 2*time.Minute)
+	pcall(t, "POST", srv.URL+"/api/push/test", map[string]string{"id": old.ID}, &res)
+	if len(res) != 1 || !res[0].Gone {
+		t.Fatalf("an older device's gone: %+v", res)
+	}
+
+	// Subscribing again (enable on the same phone) starts a fresh grace.
+	var again authapi.PushDevice
+	phone := ps.device("again")
+	pcall(t, "POST", srv.URL+"/api/push/subscribe", phone, &again)
+	backdate(s, again.ID, 2*time.Minute)
+	pcall(t, "POST", srv.URL+"/api/push/subscribe", phone, &again)
+	pcall(t, "POST", srv.URL+"/api/push/test", map[string]string{"id": again.ID}, &res)
+	if res[0].Gone {
+		t.Fatalf("a re-subscribed device has no grace: %+v", res)
 	}
 }
