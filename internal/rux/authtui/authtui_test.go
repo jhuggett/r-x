@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -199,6 +200,9 @@ func newFake(t *testing.T) *fake {
 		f.stopped = append(f.stopped, r.PathValue("id"))
 		f.mu.Unlock()
 	})
+	mux.HandleFunc("GET /api/monitor", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"at":1,"spec":{"root":"s","elements":{"s":{"type":"Stack","children":["a","b"]},"a":{"type":"Stat","props":{"label":"hosts up","value":"2/2"}},"b":{"type":"Meter","props":{"label":"5-hour","value":23,"max":100}}}}}`))
+	})
 	mux.HandleFunc("POST /api/projects/{id}/manager", func(w http.ResponseWriter, r *http.Request) {
 		var b struct{ Text string }
 		json.NewDecoder(r.Body).Decode(&b)
@@ -229,6 +233,7 @@ func logo(phase float64) string {
 func boot(t *testing.T, f *fake, w, h int) *Model {
 	t.Helper()
 	m := New(NewClient(f.srv.URL), Options{Logo: logo, Now: func() time.Time { return time.Unix(1000, 0) }})
+	m.packList = false // most tests drive the tree; the list's own tests press v
 	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	p, err := m.c.Pack()
 	if err != nil {
@@ -316,33 +321,36 @@ func TestNavigationAndSelectionPath(t *testing.T) {
 	if got := m.selected(colLeader).name; got != "mac" {
 		t.Fatalf("leader = %q", got)
 	}
+	// → picks the child nearest the card: the middle project (api, web app, scratch by name;
+	// scratch last), then the web app's thread nearest its middle.
 	press(m, "right")
-	if m.focus != colProject || m.selected(colProject).name != "api" { // by name; scratch last
+	if m.focus != colProject || m.selected(colProject).name != "web app" {
 		t.Fatalf("focus %d project %v", m.focus, m.selected(colProject))
 	}
-	press(m, "down")
-	if m.selected(colProject).name != "web app" {
+	press(m, "up")
+	if m.selected(colProject).name != "api" {
 		t.Fatalf("project = %q", m.selected(colProject).name)
 	}
-	press(m, "right")
-	if m.focus != colThread || m.selected(colThread).name != "fix the login bug" {
+	press(m, "down", "right")
+	if m.focus != colThread || m.selected(colThread).name != "hand started" {
 		t.Fatalf("thread = %+v", m.selected(colThread))
 	}
-	press(m, "right")
-	if m.focus != colSub || m.selected(colSub).name != "tests" {
-		t.Fatalf("sub = %+v", m.selected(colSub))
+	press(m, "up")
+	press(m, "right") // threads are the last level: sub-agents aren't in the tree
+	if m.focus != colThread {
+		t.Fatalf("right past a thread: focus %d", m.focus)
 	}
-	press(m, "down")
-	if m.selected(colSub).name != "lint" {
-		t.Fatal("down in sub-agents")
+	press(m, "down") // threads run on into the next project's
+	if m.selected(colThread).name != "hand started" {
+		t.Fatalf("down in threads: %v", m.selected(colThread).name)
 	}
 	// Moving the project resets the threads.
-	press(m, "left", "left", "down")
+	press(m, "left", "down")
 	if m.selected(colProject).name != "scratch" || m.sel[colThread] != 0 {
 		t.Fatalf("project %v threadSel %d", m.selected(colProject).name, m.sel[colThread])
 	}
 	v := plain(m.View())
-	for _, want := range []string{"PACK", "MONITOR", "● live", "leader mac", "term 3", "vault ok", "LEADER", "PROJECT AGENTS", "THREADS", "pack › mac › scratch", "new thread", "T-REX"} {
+	for _, want := range []string{"● live", "LEAD", "PROJECTS", "THREADS", "new thread"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("view lacks %q", want)
 		}
@@ -350,9 +358,9 @@ func TestNavigationAndSelectionPath(t *testing.T) {
 	if strings.Contains(v, "HOSTS") || strings.Contains(v, "SUB-AGENTS") {
 		t.Error("the PACK tab has no hosts column, and shows sub-agents only once stepped into")
 	}
-	// The T-rex sits at the bottom of the first column, under the leader.
-	if h, r := strings.Index(v, "LEADER"), strings.Index(v, "T-REX"); h < 0 || r < h {
-		t.Errorf("T-rex should be below LEADER (LEADER at %d, T-REX at %d)", h, r)
+	// The nav view has no mascot; SETTINGS shows it.
+	if strings.Contains(v, "T-REX") {
+		t.Error("the nav view shouldn't draw the mascot")
 	}
 }
 
@@ -368,7 +376,7 @@ func TestPackColumns(t *testing.T) {
 	m := boot(t, newFake(t), 160, 45)
 	// LEADER: one card with the pack's figures.
 	lead := m.column(colLeader)
-	if len(lead) != 1 || lead[0].name != "mac" || lead[0].body != [3]string{"term 3 · vault ok", "2/2 authorities up", "3/7 threads working"} {
+	if len(lead) != 1 || lead[0].name != "mac" || lead[0].body != [3]string{"term 3 · vault ok · 2/2 up", "no lead yet · enter starts it", "3/7 threads working"} {
 		t.Fatalf("leader %+v", lead)
 	}
 	// PROJECT AGENTS: a card per project; the manager's own card has its workers; scratch last.
@@ -387,7 +395,7 @@ func TestPackColumns(t *testing.T) {
 		t.Errorf("scratch card %+v", ps[2])
 	}
 	// THREADS: the manager's workers and hand-started threads, newest first, no manager.
-	press(m, "right", "down")
+	press(m, "right")
 	if got := strings.Join(names(m.column(colThread)), ","); got != "fix the login bug,hand started,add dark mode,docs pass" {
 		t.Fatalf("web threads %s", got)
 	}
@@ -395,7 +403,7 @@ func TestPackColumns(t *testing.T) {
 	if th.body != [3]string{"running", "mac · g-t1", "2 sub-agents"} {
 		t.Errorf("thread card %+v", th.body)
 	}
-	press(m, "left", "up") // api: no manager, one live thread (the archived one is behind a)
+	press(m, "up") // api: no manager, one live thread (the archived one is behind a)
 	if got := strings.Join(names(m.column(colThread)), ","); got != "rate limiter" {
 		t.Fatalf("api threads %s", got)
 	}
@@ -404,7 +412,7 @@ func TestPackColumns(t *testing.T) {
 		t.Fatalf("api threads with archived %s", got)
 	}
 	v := plain(m.View())
-	for _, want := range []string{"no manager yet", "enter starts one", "$0.84 · 2 threads"} {
+	for _, want := range []string{"no manager yet", "enter starts one", "2 threads"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("view lacks %q\n%s", want, v)
 		}
@@ -413,7 +421,7 @@ func TestPackColumns(t *testing.T) {
 
 func TestEnterOpensTheManager(t *testing.T) {
 	m := boot(t, newFake(t), 140, 40)
-	press(m, "right", "down", "enter")
+	press(m, "right", "enter")
 	if m.tab != tabThread || m.convID != "m-web" {
 		t.Fatalf("tab %v conv %q", m.tab, m.convID)
 	}
@@ -422,12 +430,12 @@ func TestEnterOpensTheManager(t *testing.T) {
 func TestStartAMissingManager(t *testing.T) {
 	f := newFake(t)
 	m := boot(t, f, 140, 40)
-	press(m, "right", "enter") // api: no manager
+	press(m, "right", "up", "enter") // api: no manager
 	if m.form != nil || m.mgr == nil || m.tab != tabThread || m.convID != "" {
 		t.Fatalf("enter did not open the manager conversation: form %v mgr %v tab %v", m.form, m.mgr, m.tab)
 	}
 	v := plain(m.View())
-	for _, want := range []string{"PACK › api › manager", "not started", "This project has no manager yet", "Tell the manager what to do"} {
+	for _, want := range []string{"api › manager", "not started", "This project has no manager yet", "Tell the manager what to do"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("view lacks %q\n%s", want, v)
 		}
@@ -450,7 +458,7 @@ func TestStartAMissingManager(t *testing.T) {
 	}
 	// Typing on the card seeds the input; esc goes back to the pack; scratch has no manager.
 	m = boot(t, f, 140, 40)
-	press(m, "right", "x")
+	press(m, "right", "up", "x")
 	if m.mgr == nil || m.input.Value() != "x" {
 		t.Fatalf("typing did not seed the conversation: %+v", m.mgr)
 	}
@@ -466,7 +474,7 @@ func TestStartAMissingManager(t *testing.T) {
 
 func TestStartManagerErrorKeepsTheText(t *testing.T) {
 	m := boot(t, newFake(t), 140, 40)
-	press(m, "right", "enter")
+	press(m, "right", "up", "enter")
 	g := m.mgr
 	m.input.SetValue("do the thing")
 	g.text, g.starting = "do the thing", true
@@ -484,7 +492,7 @@ func TestStartManagerErrorKeepsTheText(t *testing.T) {
 func TestMonitorColumns(t *testing.T) {
 	m := boot(t, newFake(t), 140, 40)
 	m.opts.Now = func() time.Time { return time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC) }
-	press(m, "2")
+	press(m, "m", "g")
 	if got := strings.Join(names(m.monitorColumn(mcClient)), ","); got != "laptop,phone" {
 		t.Fatalf("clients %s", got)
 	}
@@ -525,9 +533,9 @@ func TestMonitorColumns(t *testing.T) {
 	if m.tab != tabThread || m.convID != "t5" {
 		t.Fatalf("tab %v conv %q", m.tab, m.convID)
 	}
-	press(m, "esc", "2")
+	press(m, "esc", "m", "g")
 	press(m, "up", "o") // mac: g-t1
-	m.tab = tabMonitor
+	m.tab, m.monCols = tabMonitor, true
 	m.mfocus, m.msel[mcHost], m.msel[mcGuest] = mcGuest, 0, 2
 	press(m, "o")
 	if m.tab != tabMonitor {
@@ -562,25 +570,26 @@ func TestClientIdentifiesItself(t *testing.T) {
 	}
 }
 
-func TestConnectorsAndPreview(t *testing.T) {
+func TestConnectors(t *testing.T) {
 	f := newFake(t)
 	m := boot(t, f, 160, 45)
-	press(m, "right", "down", "right") // thread "fix the login bug"
+	press(m, "right", "right", "up") // thread "fix the login bug"
 	v := plain(m.View())
-	if !strings.Contains(v, "│───│") {
-		t.Error("no straight connector between the selected cards")
+	if !regexp.MustCompile(`│─{4}[┤┼]`).MatchString(v) {
+		t.Error("no line from the project card to its threads")
 	}
-	for _, want := range []string{"fix the login bug", "FILES", "shot.png", "RECENT", "Read auth.go", "3 turns", "$0.42", "2 sub-agents", "on     mac · vm"} {
-		if !strings.Contains(v, want) {
-			t.Errorf("preview lacks %q\n%s", want, v)
-		}
+	if !strings.Contains(v, "fix the login bug") || strings.Contains(v, "$") { // no spend anywhere
+		t.Errorf("the card lacks its thread:\n%s", v)
+	}
+	if strings.Contains(v, "FILES") || strings.Contains(v, "RECENT") {
+		t.Errorf("the nav view has no preview panel:\n%s", v)
 	}
 }
 
 func TestOpenThreadAndSend(t *testing.T) {
 	f := newFake(t)
 	m := boot(t, f, 120, 40)
-	press(m, "right", "down", "right", "enter")
+	press(m, "right", "right", "up", "enter")
 	if m.tab != tabThread || m.convID != "t1" {
 		t.Fatalf("tab %v conv %q", m.tab, m.convID)
 	}
@@ -601,7 +610,7 @@ func TestOpenThreadAndSend(t *testing.T) {
 func TestNewThreadRequest(t *testing.T) {
 	f := newFake(t)
 	m := boot(t, f, 120, 40)
-	press(m, "right", "down", "n") // project "web app"
+	press(m, "right", "n") // project "web app"
 	if m.form == nil {
 		t.Fatal("no form")
 	}
@@ -664,7 +673,7 @@ func TestFeedEvents(t *testing.T) {
 	}
 	// Enveloped form, and a new thread arriving.
 	m.Update(feedMsg{SSE{Name: "thread.status", Data: `{"type":"thread.status","data":{"id":"t6","project":"web","title":"fresh","status":"starting","authority":"mac","subagents":[]}}`}})
-	press(m, "right", "down", "right")
+	press(m, "right", "right", "up")
 	found := false
 	for _, n := range m.column(colThread) {
 		found = found || n.name == "fresh"
@@ -679,7 +688,7 @@ func TestFeedEvents(t *testing.T) {
 		t.Error("event not shown")
 	}
 	// Archived toggle.
-	press(m, "tab", "1", "a")
+	press(m, "tab", "a")
 	if !m.archived {
 		t.Error("archived off")
 	}
@@ -703,7 +712,7 @@ func TestNarrowTerminals(t *testing.T) {
 	f := newFake(t)
 	for _, sz := range [][2]int{{160, 45}, {120, 30}, {100, 24}, {80, 24}, {60, 20}, {40, 12}, {24, 7}} {
 		m := boot(t, f, sz[0], sz[1])
-		press(m, "right", "down", "right", "right")
+		press(m, "right", "right", "up", "right")
 		for _, tb := range []string{"1", "2", "?"} {
 			press(m, tb)
 			lines := strings.Split(m.View(), "\n")
@@ -723,14 +732,15 @@ func TestNarrowTerminals(t *testing.T) {
 				t.Errorf("%dx%d line %d is %d wide", sz[0], sz[1], i, w)
 			}
 		}
-		if sz[0] >= 90 && !strings.Contains(plain(v), "FILES") && !strings.Contains(plain(v), "status") {
-			t.Errorf("%dx%d: no preview", sz[0], sz[1])
+		if strings.Contains(plain(v), "FILES") {
+			t.Errorf("%dx%d: the nav view has no preview panel", sz[0], sz[1])
 		}
-		if sz[0] < 90 && strings.Contains(plain(v), "FILES") {
-			t.Errorf("%dx%d: preview should collapse", sz[0], sz[1])
-		}
-		if sz[0] >= 60 && !strings.Contains(plain(v), "THREADS") && !strings.Contains(plain(v), "SUB-AGENTS") {
+		// Wide terminals draw the tree; narrow ones the list.
+		if sz[0] >= listOnlyW && !strings.Contains(plain(v), "THREADS") {
 			t.Errorf("%dx%d: focused column not visible:\n%s", sz[0], sz[1], plain(v))
+		}
+		if sz[0] < listOnlyW && !m.listMode() {
+			t.Errorf("%dx%d: no list:\n%s", sz[0], sz[1], plain(v))
 		}
 	}
 }
@@ -743,13 +753,13 @@ func TestRenderCapture(t *testing.T) {
 	}
 	m := boot(t, newFake(t), 140, 38)
 	m.opts.Now = func() time.Time { return time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC) }
-	press(m, "right", "down", "right") // the web app's threads
+	press(m, "right", "right", "up") // the web app's threads
 	m.act["t1"] = []int{0, 1, 3, 2, 5, 1, 0, 4}
 	var b strings.Builder
 	b.WriteString("=== PACK ===\n" + plain(m.View()) + "\n")
 	press(m, "enter") // the thread opens
 	b.WriteString("=== THREAD ===\n" + plain(m.View()) + "\n")
-	press(m, "tab")
+	press(m, "esc", "m")
 	b.WriteString("=== MONITOR ===\n" + plain(m.View()) + "\n")
 	if err := os.WriteFile(out, []byte(b.String()), 0o644); err != nil {
 		t.Fatal(err)
@@ -761,12 +771,13 @@ func TestSubAgentConversationAndUptime(t *testing.T) {
 	f.pack.Authorities[0].Started = "2026-11-27T09:00:00Z" // 1000s after the fake clock? set below
 	m := boot(t, f, 140, 40)
 	m.opts.Now = func() time.Time { return time.Date(2026, 11, 27, 10, 5, 0, 0, time.UTC) }
-	press(m, "right", "down", "right", "right", "enter") // sub-agent "tests"
+	// Sub-agents aren't in the WORK tree; their conversation still opens read-only.
+	runCmd(m, m.openConv("t1", "s1")) // sub-agent "tests"
 	if m.tab != tabThread || m.convSub != "s1" {
 		t.Fatalf("tab %v sub %q", m.tab, m.convSub)
 	}
 	v := plain(m.View())
-	for _, want := range []string{"sub-agent tests", "run the tests for s1", "All green.", "Read-only", "up 1h05m"} {
+	for _, want := range []string{"sub-agent tests", "run the tests for s1", "All green.", "Read-only"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("lacks %q\n%s", want, v)
 		}
@@ -783,7 +794,7 @@ func TestArchivedFlag(t *testing.T) {
 	f := newFake(t)
 	f.pack.Authorities[0].Threads[2].Archived = true // "add dark mode"
 	m := boot(t, f, 140, 40)
-	press(m, "right", "down", "right")
+	press(m, "right", "right", "up")
 	for _, n := range m.column(colThread) {
 		if n.name == "add dark mode" {
 			t.Error("archived thread shown")
@@ -801,7 +812,7 @@ func TestArchivedFlag(t *testing.T) {
 
 func TestThreadRendersMarkdownToolResultsAndErrors(t *testing.T) {
 	m := boot(t, newFake(t), 120, 40)
-	press(m, "right", "down", "right", "enter")
+	press(m, "right", "right", "up", "enter")
 	v := plain(m.View())
 	for _, want := range []string{
 		"Looking at the auth handler.", // markdown: the ** are gone
@@ -822,7 +833,7 @@ func TestThreadRendersMarkdownToolResultsAndErrors(t *testing.T) {
 // The thread's body is the harness's: the shared renderer draws the same snapshot the same way.
 func TestThreadBodyIsTheSharedRenderer(t *testing.T) {
 	m := boot(t, newFake(t), 120, 40)
-	press(m, "right", "down", "right", "enter")
+	press(m, "right", "right", "up", "enter")
 	want := plain(transcript.New().Render(m.conv.snapshot("running"), m.vp.Width, false, nil, "tool:t1:"))
 	got := plain(m.View())
 	for _, l := range strings.Split(want, "\n") {
@@ -834,7 +845,7 @@ func TestThreadBodyIsTheSharedRenderer(t *testing.T) {
 
 func TestThreadToolsOpenWithKeyAndClick(t *testing.T) {
 	m := boot(t, newFake(t), 120, 40)
-	press(m, "right", "down", "right", "enter")
+	press(m, "right", "right", "up", "enter")
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	if strings.Contains(plain(m.View()), "└ FAIL") == false {
 		t.Fatal("short result should show")
@@ -865,7 +876,7 @@ func TestThreadToolsOpenWithKeyAndClick(t *testing.T) {
 func TestEscInterruptsAWorkingThread(t *testing.T) {
 	f := newFake(t)
 	m := boot(t, f, 120, 40)
-	press(m, "right", "down", "right", "enter") // t1 is running
+	press(m, "right", "right", "up", "enter") // t1 is running
 	press(m, "esc")
 	if m.tab != tabThread {
 		t.Error("esc left a working thread")
@@ -886,7 +897,7 @@ func TestEscInterruptsAWorkingThread(t *testing.T) {
 func TestPackCentersSelectedCard(t *testing.T) {
 	f := newFake(t)
 	m := boot(t, f, 160, 50)
-	press(m, "right", "down", "right")
+	press(m, "right", "right", "up")
 	lines := strings.Split(plain(m.View()), "\n")
 	if len(lines) > 50 {
 		t.Fatalf("%d lines overflow the terminal", len(lines))
@@ -899,19 +910,14 @@ func TestPackCentersSelectedCard(t *testing.T) {
 	if cx := l.xs[f0] + l.widths[f0]/2; abs(cx-l.avail/2) > 2 {
 		t.Errorf("focused column centre %d, graph area centre %d", cx, l.avail/2)
 	}
-	// Its selected card is drawn around the vertical middle of the body.
+	// Its selected card ("fix the login bug", the web app's newest thread) is drawn around the
+	// vertical middle of the body. Every project's threads share the column, so find it by name.
 	var top, bot = -1, -1
 	for y := bodyTop; y < bodyTop+bodyH; y++ {
-		r := []rune(lines[y])
-		if x := l.xs[f0] + l.widths[f0]/2; x < len(r) && (r[l.xs[f0]] == '╭' || r[l.xs[f0]] == '╰') {
-			if r[l.xs[f0]] == '╭' && top < 0 {
-				top = y - bodyTop
-			}
-			if r[l.xs[f0]] == '╰' && y-bodyTop >= bodyH/2 {
-				if bot < 0 {
-					bot = y - bodyTop
-				}
-			}
+		if r := []rune(lines[y]); len(r) >= l.xs[f0]+cardW && strings.Contains(string(r[l.xs[f0]:l.xs[f0]+cardW]), "fix the login bug") {
+			top = y - bodyTop - 1
+			bot = top + cardH - 1
+			break
 		}
 	}
 	if top < 0 || bot < 0 {
@@ -928,20 +934,13 @@ func TestPackCentersSelectedCard(t *testing.T) {
 	}
 }
 
-func abs(a int) int {
-	if a < 0 {
-		return -a
-	}
-	return a
-}
-
 func TestPackRenderSizes(t *testing.T) {
 	if testing.Short() || os.Getenv("DUMP") == "" {
 		t.Skip("set DUMP=1 to print renderings")
 	}
 	for _, sz := range [][2]int{{80, 24}, {120, 40}, {160, 50}, {200, 60}} {
 		m := boot(t, newFake(t), sz[0], sz[1])
-		press(m, "right", "down", "right")
+		press(m, "right", "right", "up")
 		fmt.Printf("=== %dx%d\n%s\n", sz[0], sz[1], plain(m.View()))
 	}
 }
@@ -951,7 +950,7 @@ func TestPackRenderSizes(t *testing.T) {
 func TestMonitorCentersSelectedCard(t *testing.T) {
 	for _, w := range []int{160, 100, 60} {
 		m := boot(t, newFake(t), w, 50)
-		press(m, "2", "right", "down") // monitor, hosts column, second row if any
+		press(m, "m", "g", "right", "down") // monitor, hosts column, second row if any
 		if m.tab != tabMonitor {
 			t.Fatalf("tab %v", m.tab)
 		}
@@ -987,7 +986,7 @@ func TestMonitorCentersSelectedCard(t *testing.T) {
 			cw = max(min(w, 46), 12)
 		}
 		widths := map[int]int{0: cw, 1: cw, 2: cw}
-		xs, _ := centreXs(widths, numMCols, m.mfocus, w)
+		xs, _ := centreXs(widths, numMCols, m.mfocus, w, gutterW)
 		if abs(xs[m.mfocus]+cw/2-w/2) > 2 {
 			t.Errorf("w=%d focused column centre %d", w, xs[m.mfocus]+cw/2)
 		}
@@ -999,7 +998,7 @@ func TestMonitorRenderDump(t *testing.T) {
 		t.Skip("set DUMP=1 to print a rendering")
 	}
 	m := boot(t, newFake(t), 160, 50)
-	press(m, "2", "right")
+	press(m, "m", "g", "right")
 	fmt.Printf("=== monitor 160x50\n%s\n", plain(m.View()))
 }
 
@@ -1007,44 +1006,45 @@ func TestHeaderBreadcrumb(t *testing.T) {
 	f := newFake(t)
 	m := boot(t, f, 160, 45)
 	head := func() string { return strings.Split(plain(m.View()), "\n")[0] }
-	if h := head(); strings.Contains(h, "THREAD") || !strings.Contains(h, "PACK") || !strings.Contains(h, "MONITOR") {
+	if h := head(); strings.Contains(h, "THREAD") || strings.Contains(h, "WORK") || strings.Contains(h, "MONITOR") || strings.Contains(h, "›") || strings.HasPrefix(strings.TrimSpace(h), "rux") {
 		t.Errorf("pack header %q", h)
 	}
-	press(m, "right", "down", "right", "enter") // fix the login bug
+	press(m, "right", "right", "up", "enter") // fix the login bug
 	if m.tab != tabThread {
 		t.Fatalf("tab %v", m.tab)
 	}
 	h := head()
-	if !strings.Contains(h, "PACK › web app › fix the login bug") || strings.Contains(h, "THREAD") || strings.Contains(h, "MONITOR") {
+	if !strings.Contains(h, "‹ web app › fix the login bug") || strings.Contains(h, "THREAD") || strings.Contains(h, "MONITOR") {
 		t.Errorf("thread header %q", h)
 	}
 	if strings.Contains(plain(m.View()), "pack › ") {
 		t.Error("the footer still has a breadcrumb on the thread view")
 	}
 	// A narrow header drops the middle crumb, then truncates the title.
-	m.w = 70
-	if h := head(); !strings.Contains(h, "PACK › ") || strings.Contains(h, "web app") {
+	m.w = 34
+	if h := head(); !strings.HasPrefix(h, "‹ ") || strings.Contains(h, "web app") {
 		t.Errorf("narrow header %q", h)
 	}
 	m.w = 160
-	// tab goes to MONITOR; 1 goes to PACK; 2 to MONITOR; 3 to SETTINGS, where tab wraps to PACK.
+	// MONITOR (m) and SETTINGS (,) open over the nav view, and esc goes back to it. A working
+	// thread takes esc as an interrupt; tab leaves it.
 	press(m, "tab")
-	if m.tab != tabMonitor {
+	if m.tab != tabPack {
 		t.Fatalf("tab from thread: %v", m.tab)
 	}
-	press(m, "1")
+	press(m, "m")
+	if h := head(); m.tab != tabMonitor || !strings.Contains(h, "‹ MONITOR") {
+		t.Fatalf("m: %v %q", m.tab, h)
+	}
+	press(m, "esc", ",")
+	if h := head(); m.tab != tabSettings || !strings.Contains(h, "‹ SETTINGS") {
+		t.Fatalf(",: %v %q", m.tab, h)
+	}
+	press(m, "esc")
 	if m.tab != tabPack {
-		t.Fatalf("1: %v", m.tab)
+		t.Fatalf("esc from settings: %v", m.tab)
 	}
-	press(m, "2")
-	if m.tab != tabMonitor {
-		t.Fatalf("2: %v", m.tab)
-	}
-	press(m, "3")
-	if m.tab != tabSettings {
-		t.Fatalf("3: %v", m.tab)
-	}
-	press(m, "tab", "right", "down", "right", "right", "enter") // a sub-agent
+	runCmd(m, m.openConv("t1", "s1")) // a sub-agent
 	if h := head(); !strings.Contains(h, "› sub-agent ") {
 		t.Errorf("sub-agent header %q", h)
 	}
@@ -1056,7 +1056,7 @@ func TestHeaderBreadcrumb(t *testing.T) {
 
 func TestHeaderPackCrumbReturnsToPack(t *testing.T) {
 	m := boot(t, newFake(t), 140, 40)
-	press(m, "right", "down", "right", "enter")
+	press(m, "right", "right", "up", "enter")
 	m.View()
 	m.zones["crumb:pack"]()
 	if m.tab != tabPack {
@@ -1074,17 +1074,17 @@ func TestHeaderDump(t *testing.T) {
 		fmt.Printf("%-8s|%s\n", tag, l[0])
 	}
 	first("pack")
-	press(m, "2")
+	press(m, "m")
 	first("monitor")
-	press(m, "1", "right", "down", "right", "enter")
-	first("thread")
+	press(m, "esc", "right", "right", "up", "enter")
+	first("thread") // the nav view
 	fmt.Println(strings.Join(strings.Split(plain(m.View()), "\n")[:4], "\n"))
 	press(m, "esc", "right", "right", "enter")
 	first("sub")
 }
 
 func monitorGuest(m *Model, host, guest int) {
-	m.tab = tabMonitor
+	m.tab, m.monCols = tabMonitor, true
 	m.mfocus, m.msel[mcHost], m.msel[mcGuest] = mcGuest, host, guest
 }
 
@@ -1172,7 +1172,7 @@ func TestMonitorShell(t *testing.T) {
 		execd = append(execd, strings.Join(c.Args, " "))
 		return func() tea.Msg { return done(nil) }
 	}
-	m.tab = tabMonitor
+	m.tab, m.monCols = tabMonitor, true
 
 	// A guest on this machine; a guest on another host; this machine; another host.
 	m.mfocus, m.msel[mcHost], m.msel[mcGuest] = mcGuest, 0, 0
@@ -1225,10 +1225,193 @@ func TestMonitorShellRemoteHostWithoutAddress(t *testing.T) {
 	m := boot(t, newFake(t), 160, 50)
 	m.c.Base = "http://127.0.0.1:7700"
 	m.pack.Authorities[1].URL = "http://127.0.0.1:9"
-	m.tab = tabMonitor
+	m.tab, m.monCols = tabMonitor, true
 	m.mfocus, m.msel[mcHost] = mcHost, 1
 	press(m, "enter")
 	if !strings.Contains(m.flash, "no address for nuc") {
 		t.Errorf("flash %q", m.flash)
+	}
+}
+
+// v switches WORK to the list: ↑↓ walk every row, ← folds a project, → unfolds it.
+func TestWorkList(t *testing.T) {
+	m := boot(t, newFake(t), 160, 45)
+	press(m, "v")
+	if !m.listMode() || strings.Contains(plain(m.View()), "PROJECTS") {
+		t.Fatal("v did not switch to the list")
+	}
+	press(m, "down", "down", "down") // mac → api → rate limiter → web app
+	if m.focus != colProject || m.selected(colProject).name != "web app" {
+		t.Fatalf("focus %d %v", m.focus, m.selected(colProject).name)
+	}
+	press(m, "left") // fold web app
+	if !m.folded[m.selected(colProject).project] {
+		t.Fatal("left did not fold")
+	}
+	press(m, "down") // past web app's threads, straight to scratch
+	if m.selected(colProject).name != "scratch" {
+		t.Fatalf("down over a folded project: %v", m.selected(colProject).name)
+	}
+	press(m, "up", "right", "right")
+	if m.focus != colThread || m.selected(colThread).name != "fix the login bug" {
+		t.Fatalf("unfold and step in: focus %d %v", m.focus, m.selected(colThread))
+	}
+	press(m, "v")
+	if m.listMode() || !strings.Contains(plain(m.View()), "PROJECTS") {
+		t.Fatal("v did not switch back to the tree")
+	}
+}
+
+// The mouse drives the tree: a click selects a card, a click on the selected card opens it, and a
+// drag pans the view without selecting anything.
+func TestTreeMouse(t *testing.T) {
+	m := boot(t, newFake(t), 160, 45)
+	m.View()
+	var th *packHit
+	for i, h := range m.hits {
+		if h.level == colThread && h.pi == 1 && h.ti == 3 { // web app's "docs pass"
+			th = &m.hits[i]
+		}
+	}
+	if th == nil {
+		t.Fatalf("no hit for the thread: %+v", m.hits)
+	}
+	click := func(x, y int) {
+		m.Update(tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+		m.Update(tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionRelease})
+	}
+	click(th.x+2, th.y+1)
+	if m.focus != colThread || m.selected(colThread).name != "docs pass" || m.tab != tabPack {
+		t.Fatalf("click: focus %d %v tab %v", m.focus, m.selected(colThread), m.tab)
+	}
+	m.View() // the tree recentres on it
+	for _, h := range m.hits {
+		if h.level == colThread && h.pi == 1 && h.ti == 3 {
+			click(h.x+2, h.y+1)
+		}
+	}
+	if m.tab != tabThread || m.convID != "t5" {
+		t.Fatalf("second click: tab %v conv %q", m.tab, m.convID)
+	}
+	press(m, "tab")
+	m.Update(tea.MouseMsg{X: 40, Y: 20, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	m.Update(tea.MouseMsg{X: 46, Y: 23, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft})
+	m.Update(tea.MouseMsg{X: 46, Y: 23, Action: tea.MouseActionRelease})
+	if m.panX != 6 || m.panY != 3 || m.selected(colThread).name != "docs pass" {
+		t.Fatalf("drag: pan %d,%d sel %v", m.panX, m.panY, m.selected(colThread).name)
+	}
+	press(m, "up") // keys bring the selection back to the middle
+	if m.panX != 0 || m.panY != 0 {
+		t.Fatalf("pan after a key: %d,%d", m.panX, m.panY)
+	}
+}
+
+// One enter does something on every card: the leader opens the lead agent's conversation (its
+// empty one, where enter starts it, before there is a lead), scratch (which has no conversation)
+// steps into its threads, a thread opens.
+func TestEnterOnce(t *testing.T) {
+	m := boot(t, newFake(t), 160, 45)
+	press(m, "enter")
+	if m.tab != tabThread || m.mgr == nil || !m.mgr.lead || !strings.Contains(plain(m.View()), "Your lead agent works across every project") {
+		t.Fatalf("enter on the leader: tab %v mgr %+v", m.tab, m.mgr)
+	}
+	press(m, "esc", "right", "down", "enter") // scratch
+	if m.focus != colThread || m.selected(colThread).name != "quick question" {
+		t.Fatalf("enter on scratch: focus %d %v", m.focus, m.selected(colThread))
+	}
+	press(m, "enter")
+	if m.tab != tabThread || m.convID != "t7" {
+		t.Fatalf("enter on a thread: tab %v conv %q", m.tab, m.convID)
+	}
+}
+
+// A thread's rux ui blocks show in the conversation, and an answer marks its question answered.
+func TestConversationShowsUI(t *testing.T) {
+	boot(t, newFake(t), 80, 24) // sets up the click zones the renderer marks
+	spec := `{"root":"c","elements":{"c":{"type":"Card","props":{"title":"Pick a plan"},"children":["s"]},"s":{"type":"Stat","props":{"label":"tests","value":412}}}}`
+	evs := []StoredEvent{
+		{ID: 1, Ev: json.RawMessage(`{"type":"rux_ui","ui":"ui-1","title":"plan","ask":true,"spec":` + spec + `}`)},
+	}
+	d := decodeThread(evs)
+	if len(d.entries) != 1 || d.entries[0].Kind != "ui" || !d.entries[0].Ask || d.entries[0].Result != "" {
+		t.Fatalf("entries %+v", d.entries)
+	}
+	r := transcript.New()
+	out := plain(r.Render(d.snapshot("idle"), 80, false, nil, "c"))
+	for _, want := range []string{"◆ plan", "waiting for your answer", "Pick a plan", "412"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lacks %q:\n%s", want, out)
+		}
+	}
+	evs = append(evs, StoredEvent{ID: 2, Ev: json.RawMessage(`{"type":"rux_ui_answer","ui":"ui-1","action":"approve"}`)})
+	d = decodeThread(evs)
+	if d.entries[0].Result != "approve" || !strings.Contains(plain(r.Render(d.snapshot("idle"), 80, false, nil, "c")), "✓ answered: approve") {
+		t.Fatalf("answer not shown: %+v", d.entries[0])
+	}
+}
+
+// On a wide terminal the list docks the selection's conversation beside it: enter talks in it,
+// esc hands the keys back to the list, f opens it full screen.
+func TestListDocksTheConversation(t *testing.T) {
+	m := boot(t, newFake(t), 170, 45)
+	press(m, "v", "down", "down", "down", "down") // mac, api, rate limiter, web app, fix the login bug
+	if !m.docked() || m.dockTarget() != "t1" {
+		t.Fatalf("docked %v target %q", m.docked(), m.dockTarget())
+	}
+	v := plain(m.View())
+	if !strings.Contains(v, "Message this thread") || !strings.Contains(v, "Read auth.go") || m.tab != tabPack {
+		t.Fatalf("the panel doesn't show the conversation:\n%s", v)
+	}
+	press(m, "enter")
+	if !m.dockFocus || !m.input.Focused() {
+		t.Fatal("enter didn't give the panel the keys")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("hi")})
+	if m.input.Value() != "hi" || m.tab != tabPack {
+		t.Fatalf("typing: %q tab %v", m.input.Value(), m.tab)
+	}
+	press(m, "tab") // t1 is working, so esc would interrupt: tab goes back
+	if m.dockFocus {
+		t.Fatal("tab didn't hand the keys back")
+	}
+	press(m, "down") // the list moves; the panel follows
+	if m.dockTarget() != "t6" || m.convID != "t6" {
+		t.Fatalf("panel on %q, selection %q", m.convID, m.dockTarget())
+	}
+	press(m, "f")
+	if m.tab != tabThread || m.convID != "t6" {
+		t.Fatalf("f: tab %v conv %q", m.tab, m.convID)
+	}
+	// Narrow terminals keep opening over the list.
+	m = boot(t, newFake(t), 120, 40)
+	press(m, "v")
+	if m.docked() {
+		t.Fatal("docked at 120 columns")
+	}
+}
+
+// MONITOR draws the authority's dashboard; g switches to the hosts and guests columns and back.
+func TestMonitorDashboard(t *testing.T) {
+	m := boot(t, newFake(t), 140, 40)
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("m")})
+	runCmd(m, cmd)
+	v := plain(m.View())
+	if m.tab != tabMonitor || !strings.Contains(v, "hosts up") || !strings.Contains(v, "2/2") || !strings.Contains(v, "5-hour") || !strings.Contains(v, "23%") {
+		t.Fatalf("dashboard:\n%s", v)
+	}
+	press(m, "g")
+	if v := plain(m.View()); !strings.Contains(v, "HOSTS") || !strings.Contains(v, "GUESTS") {
+		t.Fatalf("g: no columns:\n%s", v)
+	}
+	press(m, "g")
+	if m.monCols {
+		t.Fatal("g didn't go back to the dashboard")
+	}
+}
+
+// The nav view starts as the list.
+func TestListIsTheDefault(t *testing.T) {
+	if m := New(NewClient("http://127.0.0.1:1"), Options{}); !m.packList {
+		t.Fatal("the nav view should start as the list")
 	}
 }

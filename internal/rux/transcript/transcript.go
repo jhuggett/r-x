@@ -171,6 +171,15 @@ func (t *Renderer) Render(snap harness.Snapshot, w int, expandAll bool, expanded
 				}
 			}
 			out = append(out, line)
+		case "ui":
+			head := StAccent.Render("◆ ") + StDim.Render(cmp.Or(e.Label, "ui"))
+			switch {
+			case e.Result != "":
+				head += "  " + lipgloss.NewStyle().Foreground(Green).Render("✓ answered: "+e.Result)
+			case e.Ask:
+				head += "  " + lipgloss.NewStyle().Foreground(Yellow).Render("? waiting for your answer") + StFaint.Render(" · answer in the web app, or reply here")
+			}
+			out = append(out, zone.Mark(fmt.Sprintf("%s%d", prefix, i), head)+"\n"+HangIndent(t.UI(e.Text, w-2, open), "  ", "  "))
 		case "note":
 			out = append(out, StFaint.Render(HangIndent(WrapText(e.Text, w-4), "  · ", "    ")))
 		case "error":
@@ -224,7 +233,7 @@ func Truncate(s string, w int) string {
 // Opens reports whether a click on the entry opens it: tool calls, thinking and messages
 // from other agents. Render marks these as zones.
 func Opens(e harness.Entry) bool {
-	return e.Kind == "tool" || e.Kind == "thinking" || (e.Kind == "user" && e.From != "you" && e.From != "")
+	return e.Kind == "tool" || e.Kind == "thinking" || e.Kind == "ui" || (e.Kind == "user" && e.From != "you" && e.From != "")
 }
 
 // PromptBox draws the input (the rendered lines of a text field) in a rounded box, with

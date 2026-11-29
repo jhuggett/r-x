@@ -12,7 +12,7 @@ For the single-window lead-and-sub-agents harness, use [`rux agent`](lead-and-su
 ## The window
 
 ```
-rux  PACK  MONITOR                                         ● live  leader mac  term 3  ● vault ok  up 2h00m  http://127.0.0.1:7700
+                                                                                  ● live
 LEADER                                       PROJECT AGENTS              THREADS                   ╭ preview ───────────────╮
 ╭────────────────────────────────────────╮   ╭───────────────────────╮   ╭───────────────────────╮ │ ● fix the login bug    │
 │ ● mac                                  │   │ ● api                 │   │ ● fix the login bug   │ │ status running         │
@@ -37,18 +37,21 @@ The columns:
 - **Cards** show a status dot, the name, three short lines and, on most, a small activity sparkline (events in the last ~40 seconds). The selected card has a bright border, and a line connects the selected path from the leader to its threads.
 - **Preview** (far right) describes the selected node: for the leader the term, vault host and each authority's status; for a project its repo, cost, workers and its manager's conversation; for a thread its placement, guest, `duration · turns · cost`, shared files and the last few events; for a sub-agent its status and guest. `enter` on a sub-agent opens its conversation, read-only.
 - **Header**: the tabs, then a live/degraded/offline dot, the pack leader, its term, whether the vault is reachable, how long the authority has been up and the URL. A yellow banner says *degraded* when the authority can't reach a leader and is showing only its own view; a red one says *vault unreachable* when the vault host is down (cached keys still work until their TTL; new credentialed work fails).
-- **Small terminals** collapse columns: the columns shown always include the focused one, the preview drops below 90 columns, and below ~60 columns one column is shown at a time. The T-rex appears when there's room.
+- **Tree or list.** WORK draws the whole pack. The **tree** has the leader, every project beside it and every project's threads beside that, joined by lines, with the selected card held in the middle of the screen; drag it with the mouse or scroll to look around, click a card to select it and click it again to open it, and any key brings the selection back to the middle. The **list** is a file explorer from the top: each node is two lines (its name, then its status and where it runs), projects fold, and it scrolls to keep the selected row in view. There's no preview panel. `v` switches; it starts as the list, and terminals under 100 columns always get the list.
+- **Agent panel.** In the list on a terminal 140 columns or wider, the selected thread's (or project manager's) conversation is docked to the right of the list instead of opening over it, and follows the selection. `enter` talks in it, `esc` (or `tab`, while the agent works) hands the keys back to the list, and `f` opens it full screen. Sub-agents aren't in either: they're how a thread's agent delegates, not places you work.
+- **Small terminals**: the preview drops below 90 columns.
 
 ## Keys
 
 | Key | Does |
 | --- | --- |
-| `←` `→` `h` `l` | move between columns |
-| `↑` `↓` `j` `k` | move within a column (the columns to the right follow) |
+| `←` `→` `h` `l` | up and down a level (leader, project, thread); in the tree, `→` picks the child nearest the card, not the first; in the list, `←` folds an open project and `→` unfolds it |
+| `↑` `↓` `j` `k` | in the tree, move within a level (threads run on from one project into the next); in the list, move a row |
+| `v` | tree or list |
 | `enter` | on a thread or a project's manager: open its conversation; on a project with no manager: open its empty conversation, where `enter` starts one; elsewhere: step into the next column |
 | `n` | new thread in the selected project |
 | `p` | new project, from GitHub or a local directory |
-| `tab` | PACK → MONITOR → SETTINGS (`1` `2` `3` jump to each) |
+| `m` / `,` | open MONITOR / SETTINGS over the nav view; `esc` goes back |
 | `a` | show or hide archived threads |
 | `?` | help |
 | `esc` | leave the conversation or a dialog |
@@ -56,7 +59,7 @@ The columns:
 
 ### Conversation
 
-`enter` on a thread opens it. It looks and works like a thread in `rux agent`, with the same renderer: markdown text, tool calls with their results under `└`, a spinner and a "working… esc to interrupt" line, messages from other agents as `◂ name`, and errors in red. Type in the box at the bottom and press `enter` to send a message (`POST /api/threads/{id}/messages`). Click a tool call (or press `ctrl+e` for all of them) to open it. `↑`/`↓`/`pgup`/`pgdown`/`home`/`end` and the mouse wheel scroll. The header shows the path as `PACK › project › thread` (click `PACK` to go back). `esc` interrupts a working thread (`POST /api/threads/{id}/interrupt`) and, otherwise, returns to the graph; `tab` goes to the monitor. A sub-agent's conversation is read-only.
+`enter` on a thread opens it. It looks and works like a thread in `rux agent`, with the same renderer: markdown text, tool calls with their results under `└`, a spinner and a "working… esc to interrupt" line, messages from other agents as `◂ name`, and errors in red. Type in the box at the bottom and press `enter` to send a message (`POST /api/threads/{id}/messages`). Click a tool call (or press `ctrl+e` for all of them) to open it. `↑`/`↓`/`pgup`/`pgdown`/`home`/`end` and the mouse wheel scroll. The header shows the path as `‹ project › thread` (click `‹` to go back). `esc` interrupts a working thread (`POST /api/threads/{id}/interrupt`) and, otherwise, returns to the nav view; `tab` returns without interrupting. A sub-agent's conversation is read-only.
 
 A project with no manager opens the same view, titled *manager · project · not started*, with a hint and the box "Tell the manager what to do". `enter` sends the first message: it shows as your message with the starting spinner, and when the API returns the manager's thread the view switches to it and its events stream in. If starting fails, the text goes back into the box and the error shows in the transcript. `esc` returns to the graph.
 
@@ -106,7 +109,7 @@ The TUI identifies itself to the authority with `X-Rux-Client: tui` and `X-Rux-D
 
 ### Settings
 
-The **SETTINGS** tab renames the authority, draws a new mascot (or goes back to the T-rex) and picks
+**SETTINGS** (`,`) renames the authority, draws a new mascot (or goes back to the T-rex) and picks
 the theme: `↑` `↓` to move, `enter` to change. See [settings and themes](theming.md).
 
 ## One API, two clients
@@ -124,10 +127,33 @@ The TUI keeps no state of its own and reads nothing from `~/.rux`: it is only a 
 | Start a project's manager | `POST /api/projects/{id}/manager` |
 | New project | `POST /api/projects` (`{"repo"}` or `{"dir"}`), picked with `GET /api/repos` and `GET /api/fs/dirs?path=&hidden=1` |
 
-The web app's **pack** tab (`#/pack`) has three columns (stacked on a phone), from the same feed: **LEADER** (name, term, vault, authorities up/total, threads working/total), **PROJECT AGENTS** (one card per project with its manager thread, `kind: "manager"`: status, workers working/total, cost; tapping it opens the manager's conversation; a project with threads but no manager says so and opens the manager composer; threads with no project are "scratch"), and **THREADS** (the selected project's workers and hand-started threads, newest first, each with status, authority, guest and a sub-agent count that opens the sub-agent's conversation; archived ones behind the *archived* toggle). The **monitor** tab (`#/monitor`) has **CLIENTS** (`pack.clients`: kind, device, authority, last seen), **HOSTS** (status, leader mark, OS, CPUs, load, guest slots, uptime; tap one to filter the guests) and **GUESTS** (`authority.guests`: phase, backend, CPU %, memory, and the thread using it, which opens when tapped). It no longer reads `/api/overview`. `kind`, `guests` and `clients` are optional (an older authority omits them), and `pack.clients` carries the full client list. Open `/?fixture` to render `web/fixture.json` with no authority. Anything the TUI can do is a call the web app can make, and the wire types live in `internal/rux/authapi`.
+The web app has one home, the nav view (`#/`; the old `#/pack` redirects there): its bar has the name, the live status, the layout toggle, **monitor** (`m`) and **settings** (`,`). Everything else (a thread, a manager, the monitor, settings, the new thread and new project forms) opens over it with only a `‹ esc` back row, and `esc` goes back. The nav view shows the pack as a **tree** (the selected card held in the middle, the whole width to itself; drag or scroll to look around, pinch or ctrl+scroll to zoom, `+` `-` `0` or the zoom buttons too; `→` picks the child nearest the card) or a **list** (a file explorer; projects fold), switched with the toggle or `v` (the list unless you pick the tree; phones get both, the tree by touch: drag to pan, pinch to zoom, tap a card to select it and tap it again to open it); on a wide screen (1100px and up) the list docks the selection's conversation (or the monitor, for the leader) in an **agent panel** on its right: `enter` talks in it, `esc` comes back to the list, `f` or **⤢ full screen** opens it over everything. Narrow screens always get the list, where tapping a thread opens it, tapping a project folds it, and its **manager** button opens the manager. Both come from the same feed: **LEADER** (name, term, vault, authorities up/total, threads working/total), **PROJECT AGENTS** (one card per project with its manager thread, `kind: "manager"`: status, workers working/total, cost; tapping it opens the manager's conversation; a project with threads but no manager says so and opens the manager composer; threads with no project are "scratch"), and **THREADS** (the selected project's workers and hand-started threads, newest first, each with status, authority, guest and a sub-agent count that opens the sub-agent's conversation; archived ones behind the *archived* toggle). `enter` (or a double click) on a card opens it full screen: a thread, a project's manager, or the monitor for the leader. `esc` (a second one, if the composer has focus) or the `‹` in the bar goes back to the tree with the same card selected; so do settings, new thread and new project. On a phone the tree goes a level at a time: the leader and projects, then a tapped project's threads with its manager on top (`‹ projects` goes back up); tapping a thread opens it. The **monitor** (`#/monitor`, `m`) is the dashboard described under [Monitor](#monitor). It no longer reads `/api/overview`. `kind`, `guests` and `clients` are optional (an older authority omits them), and `pack.clients` carries the full client list. Open `/?fixture` to render `web/fixture.json` with no authority. Anything the TUI can do is a call the web app can make, and the wire types live in `internal/rux/authapi`.
 
 ## Environment
 
 | Variable | Does |
 | --- | --- |
 | `RUX_AUTHORITY_URL` | attach to an already running authority at this URL instead of starting the local one |
+
+## Monitor
+
+MONITOR (`m` from the nav view, or the pulse icon in the web app) is a dashboard the authority
+builds (`GET /api/monitor`) as one [rux ui](rich-ui.md) spec, which the web app and the TUI each
+render, so both show the same thing:
+
+- **Summary**: hosts up, devices connected, guests running, threads working, agent turns today and this
+  week, and the Claude subscription's 5-hour use when it's known.
+- **Claude subscription**: a meter per limit (5-hour, weekly, weekly per model) with when it resets,
+  from Anthropic's usage endpoint (what Claude Code's `/usage` shows). That needs the credential in
+  rix to be a subscription token with the `user:profile` scope; otherwise the card says why.
+- **Activity**: agent turns per day for two weeks and per project. (No spend: on a subscription the per-turn price is an API estimate, which misleads.)
+- **Connections**: your devices (the web app and TUIs holding the pack feed), the hosts they reach,
+  and each host's guests, live links animated.
+- **Hosts**: a card each, with CPU and memory for the last six hours and the guest slots in use,
+  and what it can run (the guest types placement matches against a project's zone; `host` is marked).
+  The authority samples the pack every 30 seconds and keeps a day.
+- **Guests**: a table (host, phase, backend, CPU, memory, thread) and the running guests' CPU over
+  the last two hours.
+
+It refreshes every ten seconds. In the TUI, `↑↓` scroll it and `g` switches to the hosts and guests
+columns, where `s`/`d` start, stop and remove a guest and `enter` opens a shell.

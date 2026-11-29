@@ -123,13 +123,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.setup != nil {
 			c = tea.Batch(c, m.setup.update(msg))
 		}
-		if m.tab == tabThread && m.busy() {
+		if (m.tab == tabThread || m.docked()) && m.busy() {
 			m.repaint()
 		}
 		return m, c
 	case reposMsg, dirsMsg, projectMsg:
 		cmd, _ := m.projUpdate(msg)
 		return m, cmd
+	case monitorMsg, monitorTickMsg:
+		return m, m.monitorUpdate(msg)
 	case tea.MouseMsg:
 		return m, m.mouse(msg)
 	case tea.KeyMsg:
@@ -173,6 +175,8 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.downKey(s)
 	case m.tab == tabThread:
 		return m.convKey(k)
+	case m.dockFocus && m.docked():
+		return m.dockKey(k)
 	case m.tab == tabSettings && m.settingsEditing():
 		return m.settingsKey(k)
 	}
@@ -182,16 +186,16 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case "?":
 		m.help = true
-	case "tab":
-		m.tab = (m.tab + 1) % tabThread // PACK, MONITOR, SETTINGS
-		return m, nil
-	case "1":
-		m.tab = tabPack
-	case "2":
-		m.tab = tabMonitor
-	case "3":
-		m.tab = tabSettings
-		return m, nil
+	// MONITOR and SETTINGS open over the nav view like a thread does; esc goes back.
+	case "m":
+		if m.tab == tabPack {
+			return m, m.openMonitor()
+		}
+	case ",":
+		if m.tab == tabPack {
+			m.tab = tabSettings
+			return m, nil
+		}
 	case "a":
 		m.archived = !m.archived
 		m.clamp()
@@ -205,7 +209,14 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.tab = tabPack
 	}
+	if m.tab == tabMonitor && !m.monCols {
+		return m, m.dashboardKey(s)
+	}
 	if m.tab == tabMonitor {
+		if s == "g" {
+			m.monCols = false
+			return m, nil
+		}
 		cmd := m.monitorKey(s)
 		return m, cmd
 	}
@@ -216,17 +227,29 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch s {
+	case "up", "k", "down", "j", "left", "h", "right", "l":
+		m.panX, m.panY = 0, 0
+	}
+	switch s {
 	case "up", "k":
-		m.move(-1)
+		m.packUpDown(-1)
 	case "down", "j":
-		m.move(1)
+		m.packUpDown(1)
 	case "left", "h":
-		m.focus = max(m.focus-1, 0)
+		m.packLeft()
 	case "right", "l":
-		if m.focus+1 < numCols && m.selected(m.focus+1) != nil {
-			m.focus++
+		m.packRight()
+	case "v":
+		m.packList = !m.packList
+		m.dockFocus = false
+	case "f":
+		if id := m.dockTarget(); m.docked() && id != "" {
+			return m, m.openConv(id, "")
 		}
 	case "enter":
+		if m.docked() && m.dockTarget() != "" {
+			return m, m.dockTalk()
+		}
 		n := m.current()
 		switch {
 		case n == nil:
@@ -235,21 +258,29 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case n.kind == colProject && n.noMgr && !n.scratch:
 			m.openManagerConv(n, "")
 			return m, textinput.Blink
+		case n.kind == colLeader: // no lead agent yet: its empty conversation, where enter starts it
+			m.mgr = &mgrConv{name: "lead", lead: true}
+			m.convID, m.convSub, m.tab, m.follow = "", "", tabThread, true
+			m.input.SetValue("")
+			m.input.Focus()
+			m.layoutConversation()
+			m.repaint()
+			return m, textinput.Blink
 		case n.sub != nil:
 			if t := m.selected(colThread); t != nil {
 				return m, m.openConv(t.th.ID, n.sub.ID)
 			}
-		case m.focus+1 < numCols && m.selected(m.focus+1) != nil:
-			m.focus++
+		default: // scratch has no conversation of its own: step into its threads
+			m.packRight()
 		}
 	default:
 		// Typing on a project that has no manager starts one with what's typed.
-		if n := m.current(); len(k.Runes) > 0 && m.focus == colProject && n != nil && n.noMgr && !n.scratch && !strings.ContainsRune("q?123an", k.Runes[0]) {
+		if n := m.current(); len(k.Runes) > 0 && m.focus == colProject && n != nil && n.noMgr && !n.scratch && !strings.ContainsRune("q?anvm,f", k.Runes[0]) {
 			m.openManagerConv(n, string(k.Runes))
 			return m, textinput.Blink
 		}
 	}
-	return m, m.wantPreview()
+	return m, tea.Batch(m.wantPreview(), m.syncDock())
 }
 
 // monitorKey moves the MONITOR tab's cursor; enter on a guest opens its thread.
@@ -346,8 +377,8 @@ func (m *Model) convKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.tab = tabPack
 		m.input.Blur()
 		return m, nil
-	case "tab":
-		m.tab = tabMonitor
+	case "tab": // back to the nav view without interrupting a working agent
+		m.closeConv()
 		return m, nil
 	case "ctrl+e":
 		m.expandAll = !m.expandAll
@@ -380,7 +411,11 @@ func (m *Model) convKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.follow = true
 			m.repaint()
 			return m, func() tea.Msg {
-				id, err := m.c.StartManager(g.project, text)
+				start := func() (string, error) { return m.c.StartManager(g.project, text) }
+				if g.lead {
+					start = func() (string, error) { return m.c.StartLead(text) }
+				}
+				id, err := start()
 				return mgrStartedMsg{g, id, err}
 			}
 		}
@@ -402,9 +437,29 @@ func (m *Model) convKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 // mouse opens a tool call that's clicked, and scrolls the open conversation with the wheel.
 func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
-	if m.tab != tabThread || m.form != nil || m.pform != nil || m.help {
+	if m.form != nil || m.pform != nil || m.help || m.setup != nil {
 		return nil
 	}
+	if m.tab == tabPack {
+		return m.packMouse(msg)
+	}
+	if m.tab == tabMonitor && !m.monCols {
+		switch msg.Button {
+		case tea.MouseButtonWheelUp:
+			m.monScroll -= 3
+		case tea.MouseButtonWheelDown:
+			m.monScroll += 3
+		}
+		return nil
+	}
+	if m.tab != tabThread {
+		return nil
+	}
+	return m.convMouse(msg)
+}
+
+// convMouse is the conversation's mouse: clicks open tool calls, the wheel scrolls.
+func (m *Model) convMouse(msg tea.MouseMsg) tea.Cmd {
 	if msg.Action == tea.MouseActionRelease && msg.Button == tea.MouseButtonLeft {
 		for id, f := range m.zones {
 			if zone.Get(id).InBounds(msg) {

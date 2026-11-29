@@ -38,7 +38,7 @@ const (
 	tabThread
 )
 
-var tabNames = []string{"PACK", "MONITOR", "SETTINGS"}
+var tabNames = []string{"WORK", "MONITOR", "SETTINGS"}
 
 // Messages.
 type (
@@ -89,6 +89,18 @@ type Model struct {
 	mfocus   int // the MONITOR tab's focused column
 	msel     [numMCols]int
 	archived bool
+	packList bool            // WORK shows the list rather than the tree (v)
+	folded   map[string]bool // projects folded in the list
+	// The tree's view: panned by dragging or the wheel, back to the selection when it moves.
+	panX, panY int
+	drag       *packDrag
+	hits       []packHit // where the cards (or list rows) were drawn, for clicks
+	bodyTop    int       // the screen row the body starts on
+	dockFocus  bool      // the docked agent panel has the keys (dock.go)
+	// MONITOR's dashboard (dashboard.go), or its hosts and guests columns (monCols).
+	monSpec, monErr string
+	monScroll       int
+	monCols         bool
 
 	act    map[string][]int // thread id → activity buckets
 	events map[string][]StoredEvent
@@ -126,6 +138,7 @@ type Model struct {
 // until the first message is sent, then starting until the API returns the thread.
 type mgrConv struct {
 	project, name string
+	lead          bool   // the authority's lead agent rather than a project's manager
 	text          string // the first message, once sent
 	starting      bool
 	err           string
@@ -158,7 +171,8 @@ func New(c *Client, o Options) *Model {
 		events:   map[string][]StoredEvent{},
 		input:    in, vp: viewport.New(80, 20), follow: true,
 		tr: transcript.New(), expanded: map[string]map[int]bool{}, zones: map[string]func(){},
-		feed: make(chan tea.Msg, 256), set: newSettings(),
+		feed: make(chan tea.Msg, 256), set: newSettings(), folded: map[string]bool{},
+		packList: true, // the list unless v picks the tree
 	}
 }
 

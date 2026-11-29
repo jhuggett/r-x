@@ -440,11 +440,15 @@ func (s *server) depth(t *thread) int {
 	return max(n, t.meta.Depth)
 }
 
-// inScope reports whether owner's MCP tools may act on t. A project's manager manages every
-// worker in the project; any other thread manages the sub-agents it started.
+// inScope reports whether owner's MCP tools may act on t. The lead reaches every thread
+// (managers included); a project's manager manages every worker in the project; any other
+// thread manages the sub-agents it started.
 func (s *server) inScope(owner, t *thread) bool {
 	if t == owner {
 		return false
+	}
+	if owner.meta.Kind == "lead" {
+		return t.meta.Kind != "lead"
 	}
 	if owner.meta.Kind == "manager" {
 		return t.meta.Project == owner.meta.Project && t.meta.Kind == ""

@@ -282,7 +282,7 @@ func (m *Model) settingsChips() []string {
 	if m.settingsEditing() {
 		return []string{chip("enter", "save"), chip("esc", "cancel")}
 	}
-	return []string{chip("↑↓", "move"), chip("enter", "change"), chip("tab", "pack"), chip("?", "help"), chip("q", "quit")}
+	return []string{chip("↑↓", "move"), chip("enter", "change"), chip("tab", "work"), chip("?", "help"), chip("q", "quit")}
 }
 
 func paletteSwatch(cs map[string]string) string {

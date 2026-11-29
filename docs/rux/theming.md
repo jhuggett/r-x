@@ -6,8 +6,7 @@ sidebar:
 # Settings and themes
 
 Your authority has a name, a mascot and a theme. You change all three from **settings**: the
-`⚙ settings` link in the web app's sidebar (`#/settings`) or the **SETTINGS** tab of the `rux` TUI
-(`3`, or `tab` from MONITOR). Every change goes through the authority, so every open screen updates
+gear in the web app's nav bar (`#/settings`, or `,`) or `,` in the `rux` TUI; `esc` goes back. Every change goes through the authority, so every open screen updates
 at once: the web app on your phone, the TUI on your Mac, and anything else attached.
 
 ## The theme
@@ -27,7 +26,7 @@ The colors a theme sets are its **tokens**:
 | Token | Colors |
 | --- | --- |
 | `bg` | the page background |
-| `panel` | cards, the sidebar and the composer |
+| `panel` | cards, side panels and the composer |
 | `raise` | menus and raised controls (and the TUI's key chips) |
 | `line` | borders and rules |
 | `text` | body text |
@@ -88,7 +87,7 @@ The same from the command line: `rux authority rename NAME`, `rux authority masc
 The theme is saved in `~/.rux/theme.json` (no file means the default). Each change is published on the
 pack feed (`GET /api/pack/stream`) as a `theme` event with the new `ThemeInfo`, and each rename or
 mascot change as a `persona` event with the new `Persona`. Clients that don't hold the feed open (the
-web app outside PACK and MONITOR) pick a change up on their next poll, within ten seconds.
+web app with a thread or a form open) pick a change up on their next poll, within ten seconds.
 
 Agents in threads reach `GET|PUT|DELETE /settings/theme`, `GET /settings/persona`,
 `PUT /settings/persona/name` and `POST|PUT|DELETE /settings/persona/mascot` on the runner listener,

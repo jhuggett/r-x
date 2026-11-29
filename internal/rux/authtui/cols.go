@@ -27,7 +27,7 @@ const (
 	numMCols
 )
 
-var colTitles = [numCols]string{"LEADER", "PROJECT AGENTS", "THREADS", "SUB-AGENTS"}
+var colTitles = [numCols]string{"LEAD", "PROJECTS", "THREADS", "SUB-AGENTS"}
 var monitorTitles = [numMCols]string{"CLIENTS", "HOSTS", "GUESTS"}
 
 const scratchName = "scratch"
@@ -58,12 +58,7 @@ func isWorking(s string) bool { return s == "running" || s == "working" }
 
 // numCols is how many PACK columns can be focused: the sub-agents column only exists while
 // it is stepped into.
-func (m *Model) packCols() int {
-	if m.focus >= colSub {
-		return numCols
-	}
-	return numCols - 1
-}
+func (m *Model) packCols() int { return numCols - 1 }
 
 func (m *Model) visible(t authapi.ThreadSummary) bool {
 	return m.archived || (t.Status != "archived" && !t.Archived)
@@ -110,7 +105,7 @@ func (m *Model) groups() []*projectGroup {
 	for i := range m.pack.Authorities {
 		for j := range m.pack.Authorities[i].Threads {
 			t := &m.pack.Authorities[i].Threads[j]
-			if !m.visible(*t) {
+			if !m.visible(*t) || t.Kind == "lead" { // the lead is the leader node's, not a project's
 				continue
 			}
 			g := get(t.Project)
@@ -230,17 +225,36 @@ func (m *Model) leaderNodes() []node {
 	if name == "" {
 		name, st = "no leader", "down"
 	}
+	name = cmpOr(m.persona.Name, name) // the node is the lead agent, which goes by the authority's name
 	vault := "vault ok"
 	if !m.pack.VaultOK {
 		vault = "vault unreachable"
 	}
 	n := node{kind: colLeader, key: name, name: name, status: st,
-		body: [3]string{fmt.Sprintf("term %d · %s", m.pack.Term, vault), fmt.Sprintf("%d/%d authorities up", up, len(m.pack.Authorities)),
+		body: [3]string{fmt.Sprintf("term %d · %s · %d/%d up", m.pack.Term, vault, up, len(m.pack.Authorities)), "",
 			fmt.Sprintf("%d/%d threads working", work, total)}}
 	for _, t := range m.allThreads() {
 		n.spark = append(n.spark, t.ID)
 	}
+	if l := m.leadThread(); l != nil { // the leader node is the lead agent's conversation
+		n.th = l
+		n.body[1] = "lead " + l.Status
+	} else {
+		n.body[1] = "no lead yet · enter starts it"
+	}
 	return []node{n}
+}
+
+// leadThread is the authority's lead agent thread, if it has one.
+func (m *Model) leadThread() *authapi.ThreadSummary {
+	for i := range m.pack.Authorities {
+		for j := range m.pack.Authorities[i].Threads {
+			if t := &m.pack.Authorities[i].Threads[j]; t.Kind == "lead" && t.Status != "destroyed" {
+				return t
+			}
+		}
+	}
+	return nil
 }
 
 func (m *Model) projectNode(g *projectGroup) node {
@@ -260,7 +274,7 @@ func (m *Model) projectNode(g *projectGroup) node {
 		n.cost += g.mgr.Cost
 		n.spark = append(n.spark, g.mgr.ID)
 	}
-	cost := fmt.Sprintf("$%.2f · %s", n.cost, plural(n.threads, "thread"))
+	cost := plural(n.threads, "thread") // (no spend: on a subscription it's an API-price estimate, misleading)
 	switch {
 	case g.mgr != nil:
 		n.status = g.mgr.Status

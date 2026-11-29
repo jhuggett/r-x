@@ -124,22 +124,56 @@ func (s *server) managerFor(projectID string) *thread {
 // handleManagerMessage is how the user talks to a project's manager. The
 // first message starts it (on demand), as a thread of kind "manager".
 func (s *server) handleManagerMessage(w http.ResponseWriter, r *http.Request) {
-	pid := r.PathValue("id")
+	s.messageOrStart(w, r, "manager", r.PathValue("id"))
+}
+
+// leadThread is the authority's live lead thread, if any.
+func (s *server) leadThread() *thread {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var best *thread
+	for _, t := range s.threads {
+		if t.meta.Kind == "lead" && t.meta.Status != "destroyed" && t.meta.Status != "destroying" {
+			if best == nil || t.meta.Created.After(best.meta.Created) {
+				best = t
+			}
+		}
+	}
+	return best
+}
+
+// handleLeadMessage is POST /api/lead {"text"}: a message to the authority's lead agent, the
+// agent above every project. The first message starts it, as a thread of kind "lead".
+func (s *server) handleLeadMessage(w http.ResponseWriter, r *http.Request) {
+	s.messageOrStart(w, r, "lead", "")
+}
+
+// messageOrStart sends the user's message to the project's manager (kind "manager") or the
+// lead (kind "lead"), starting it with the message if there isn't one.
+func (s *server) messageOrStart(w http.ResponseWriter, r *http.Request, kind, pid string) {
+	who := "manager"
+	if kind == "lead" {
+		who = "lead"
+	}
 	var req struct{ Text string }
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Text) == "" {
 		httpErr(w, 400, "text is required")
 		return
 	}
-	if m := s.managerFor(pid); m != nil {
+	m := s.managerFor(pid)
+	if kind == "lead" {
+		m = s.leadThread()
+	}
+	if m != nil {
 		_, err := s.enqueueUser(m, wireMsg{T: "user", Text: req.Text}, false)
 		switch {
 		case errors.Is(err, errGuestGone):
-			httpErr(w, 409, "the manager's guest is gone: "+err.Error())
+			httpErr(w, 409, "the "+who+"'s guest is gone: "+err.Error())
 		case errors.Is(err, errNoRunner):
 			if m.view().Status == "failed" {
-				httpErr(w, 409, "the manager failed to start; remove it from the menu and try again")
+				httpErr(w, 409, "the "+who+" failed to start; remove it from the menu and try again")
 			} else {
-				httpErr(w, 409, "the manager is still starting")
+				httpErr(w, 409, "the "+who+" is still starting")
 			}
 		case err != nil:
 			httpErr(w, 500, "saving the message: "+err.Error())
@@ -148,7 +182,7 @@ func (s *server) handleManagerMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	t, err := s.createThread(createReq{Project: pid, Prompt: req.Text, Kind: "manager"})
+	t, err := s.createThread(createReq{Project: pid, Prompt: req.Text, Kind: kind})
 	if err != nil {
 		httpErr(w, errorCode(err), err.Error())
 		return
@@ -190,7 +224,8 @@ var managerTools = []mcpTool{
 			"cpus":      map[string]any{"type": "integer", "minimum": 1, "description": "CPUs for the worker's guest (default: the project's, else rox's; railway guests take none)"},
 			"memory":    map[string]any{"type": "string", "pattern": "^[0-9]+[KMGTkmgt]$", "description": "memory for the worker's guest, such as 8G or 512M (default: the project's, else 4G for a container; railway guests take none)"},
 			"authority": str("run it on this authority (host) of the pack; by default the pack picks the one with the most free capacity"),
-			"runtime":   str("guest type: container, container:apple, container:docker, container:podman, linux, macos, fly or railway (default: a container, or the first type the project's zone allows; get_project shows the zone)")}, "prompt")},
+			"runtime":   str("guest type: container, container:apple, container:docker, container:podman, linux, macos, fly or railway (default: a container, or the first type the project's zone allows; get_project shows the zone)"),
+			"project":   str("the lead only: the project to start it in (its id, such as owner/repo; list_threads shows them)")}, "prompt")},
 	{"send_message", "Send a message to a worker thread, like a reply from the user. It's queued if the worker is mid-turn.",
 		obj(map[string]any{"thread_id": str("worker thread id"), "text": str("the message")}, "thread_id", "text")},
 	{"read_thread", "Read a worker thread's transcript, condensed: messages, tool calls, errors and shared files.",
@@ -200,7 +235,7 @@ var managerTools = []mcpTool{
 	{"interrupt_thread", "Stop a worker's current turn.", obj(map[string]any{"thread_id": str("worker thread id")}, "thread_id")},
 	{"remove_thread", "Archive a worker thread and remove its guest (its files are deleted; the transcript stays, and the user can unarchive it in the app). Do this once its work is pushed or no longer needed, since each guest uses memory. Archived workers are left out of list_threads and thread_stats unless include_removed is set.",
 		obj(map[string]any{"thread_id": str("worker thread id")}, "thread_id")},
-	{"thread_stats", "Activity data for this project's worker threads, for answering \"how's it going\" and for charts (render them with rux ui: Timeline, Chart, Table, Stat): per thread its status, turns, cost, busy time, tool calls, when it was working (intervals), and tool calls per hour over the last 24 hours; plus project totals.",
+	{"thread_stats", "Activity data for this project's worker threads, for answering \"how's it going\" and for charts (render them with rux ui: Timeline, Chart, Table, Stat): per thread its status, turns, busy time, tool calls, when it was working (intervals), and tool calls per hour over the last 24 hours; plus project totals.",
 		obj(map[string]any{"include_removed": map[string]any{"type": "boolean", "description": "also include archived threads and threads whose guests were removed"}, "hours": map[string]any{"type": "integer", "description": "how far back the hourly series goes (default 24, max 168)"}})},
 	{"get_project", "The project's name, repo, defaults for new threads, and notes.", obj(map[string]any{})},
 	{"update_notes", "Replace the project's notes, which every new worker (and you) get in the system prompt. Use them as the project's memory: conventions, how to build and test, decisions. Keep them concise.",
@@ -303,6 +338,7 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 		Runtime        string
 		CPUs           int `json:"cpus"`
 		Memory         string
+		Project        string
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &a); err != nil {
@@ -310,6 +346,10 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 		}
 	}
 	pid := mgr.meta.Project
+	lead := mgr.meta.Kind == "lead"
+	if lead { // the lead works across projects: the project comes with the call
+		pid = strings.TrimSpace(a.Project)
+	}
 	if remoteTools[name] && a.ThreadID != "" && s.get(a.ThreadID) == nil {
 		if owner := s.remoteChild(context.Background(), mgr, a.ThreadID); owner != "" {
 			return s.callRemoteTool(owner, mgr, name, raw, a.ThreadID) // a sub-agent on another authority
@@ -347,6 +387,12 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			who := "started by the user"
 			if m.Parent == mgr.meta.ID {
 				who = "started by you"
+			}
+			if lead {
+				who = "project " + cmpOr(m.Project, "(none)") + " · " + who
+				if m.Kind == "manager" {
+					who = "project " + m.Project + " · the project's manager"
+				}
 			}
 			size := ""
 			if r := resourcesText(m.CPUs, m.Memory); r != "" {
@@ -386,7 +432,10 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			req.Zone = mgr.meta.Zone
 		}
 		s.mu.Unlock()
-		if mgr.meta.Kind != "manager" {
+		if lead && pid == "" {
+			return nil, fmt.Errorf("say which project to start it in (project: its id; list_threads shows them)")
+		}
+		if mgr.meta.Kind != "manager" && !lead {
 			// A project agent's sub-agents run the same engine, and can start sub-agents of their own.
 			if s.depth(mgr) >= maxAgentDepth {
 				return nil, fmt.Errorf("sub-agents can be nested %d deep, and this is the deepest", maxAgentDepth)
@@ -531,7 +580,7 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			Created    time.Time  `json:"created"`
 			Updated    time.Time  `json:"updated"`
 			Turns      int        `json:"turns"`
-			CostUSD    float64    `json:"cost_usd"`
+			CostUSD    float64    `json:"-"` // not reported: on a subscription it's a misleading API-price estimate
 			BusySec    int64      `json:"busy_seconds"`
 			ToolCalls  int        `json:"tool_calls"`
 			Errors     int        `json:"errors"`
@@ -542,7 +591,7 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 		var out []stat
 		tot := struct {
 			Threads, Active, Turns, ToolCalls int
-			CostUSD                           float64
+			CostUSD                           float64 `json:"-"`
 			HourlyTool                        []int
 		}{HourlyTool: make([]int, hours)}
 		for _, t := range ts {
@@ -713,7 +762,7 @@ func (t *thread) condensed(max int) string {
 		case "rux_asset":
 			fmt.Fprintf(&b, "[shared file %s: %s]\n", e.File, e.Caption)
 		case "result":
-			fmt.Fprintf(&b, "(turn done: %d turns, $%.2f)\n\n", e.NumTurns, e.Cost)
+			fmt.Fprintf(&b, "(turn done: %d turns)\n\n", e.NumTurns)
 		case "assistant":
 			var parts []struct {
 				Type, Text, Name, ID string

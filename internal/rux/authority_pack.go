@@ -8,6 +8,8 @@ import (
 	"github.com/rex-agents/r-x/internal/rux/quorum"
 	"net/http"
 	"os"
+	"os/exec"
+	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -197,6 +199,16 @@ func (s *server) localHost() authapi.HostInfo {
 				}
 			}
 		}
+		if b, err := os.ReadFile("/proc/meminfo"); err == nil {
+			for _, line := range strings.Split(string(b), "\n") {
+				if f := strings.Fields(line); len(f) >= 2 && f[0] == "MemAvailable:" {
+					kb, _ := strconv.ParseUint(f[1], 10, 64)
+					if h.Mem > kb<<10 {
+						h.MemUsed = h.Mem - kb<<10
+					}
+				}
+			}
+		}
 		if b, err := os.ReadFile("/proc/loadavg"); err == nil {
 			if f := strings.Fields(string(b)); len(f) > 0 {
 				h.Load, _ = strconv.ParseFloat(f[0], 64)
@@ -208,6 +220,7 @@ func (s *server) localHost() authapi.HostInfo {
 			h.CPUs = oh.CPUs
 		}
 		h.Mem = uint64(max(oh.MemBytes, 0))
+		h.MemUsed = darwinMemUsed()
 		if len(oh.Load) > 0 {
 			h.Load = oh.Load[0]
 		}
@@ -461,4 +474,30 @@ func (s *server) clientsChanged() {
 	if s.node != nil && s.node.InPack() {
 		s.node.NotifyChange()
 	}
+}
+
+// darwinMemUsed is the memory macOS counts as used (what Activity Monitor calls "memory used":
+// app, wired and compressed pages), from vm_stat. 0 if it can't tell.
+func darwinMemUsed() uint64 {
+	out, err := exec.Command("vm_stat").Output()
+	if err != nil {
+		return 0
+	}
+	page := uint64(4096)
+	if m := regexp.MustCompile(`page size of (\d+) bytes`).FindSubmatch(out); m != nil {
+		page, _ = strconv.ParseUint(string(m[1]), 10, 64)
+	}
+	pages := map[string]uint64{}
+	for _, line := range strings.Split(string(out), "\n") {
+		k, v, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		n, err := strconv.ParseUint(strings.TrimSuffix(strings.TrimSpace(v), "."), 10, 64)
+		if err == nil {
+			pages[strings.TrimSpace(k)] = n
+		}
+	}
+	app := pages["Anonymous pages"] - min(pages["Pages purgeable"], pages["Anonymous pages"])
+	return (app + pages["Pages wired down"] + pages["Pages occupied by compressor"]) * page
 }

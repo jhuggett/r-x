@@ -1,7 +1,8 @@
 // rux UI renderer: renders json-render style specs (https://json-render.dev)
 // with the app's own design system. Specs come from agents (`rux ui`), so
 // everything is built with DOM APIs (no innerHTML) and links are restricted.
-// The catalog here must match uiCatalog (ui.go) and catalogDoc (uicli.go).
+// The components here are the catalog in internal/rux/uispec (the one spec); the terminal's
+// translation is transcript/ui.go. uispec's tests fail if either drifts from the catalog.
 "use strict";
 (function () {
   const css = `
@@ -15,7 +16,7 @@
 .ui-mini { color: var(--muted); font-size: 12px; cursor: pointer; }
 .ui-mini:hover { color: var(--accent); }
 .ui-err { color: var(--err); font-size: 12px; border: 1px dashed var(--err); border-radius: 4px; padding: 4px 8px; }
-.ui-card { border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: grid; gap: 10px; min-width: 0; background: var(--bg); }
+.ui-card { border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: grid; gap: 10px; align-content: start; min-width: 0; background: var(--bg); }
 .ui-card.green { border-color: var(--green-dim); } .ui-card.warn { border-color: var(--warn); } .ui-card.error { border-color: var(--err); }
 .ui-card-h { display: grid; gap: 2px; }
 .ui-card-t { color: var(--text); } .ui-card-t::before { content: "▸ "; color: var(--accent); }
@@ -79,6 +80,11 @@ a.ui-li:hover .t div:first-child { color: var(--accent); }
 .ui-gnode .s { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-gnode.running { border-color: var(--green-dim); }
 .ui-glabel { fill: var(--faint); font: 10px var(--mono); }
+.ui-graph path.ln { fill: none; stroke: var(--line3, var(--line)); stroke-width: 1.4; }
+.ui-graph path.ln.dash { stroke-dasharray: 3 4; }
+.ui-graph path.ln.live { stroke: var(--accent); stroke-dasharray: 5 5; animation: ui-flow 1.2s linear infinite; }
+@keyframes ui-flow { to { stroke-dashoffset: -20; } }
+@media (prefers-reduced-motion: reduce) { .ui-graph path.ln.live { animation: none; } }
 .ui-field { display: grid; gap: 6px; min-width: 0; }
 .ui-field > label { font-size: 12px; color: var(--muted); }
 .ui-choice { display: grid; gap: 2px; }
@@ -308,9 +314,11 @@ select.ui-input { appearance: none; -webkit-appearance: none; color: var(--text)
         p.title || p.subtitle ? h("div", { class: "ui-card-h" }, p.title ? h("div", { class: "ui-card-t" }, str(p.title)) : null, p.subtitle ? h("div", { class: "ui-card-s" }, str(p.subtitle)) : null) : null, kids()),
       Stack: (p, kids) => h("div", { class: "ui-stack" + (p.direction === "horizontal" ? " row" : "") + (p.wrap ? " wrap" : ""),
         style: `gap:${Math.min(6, num(p.gap, 2)) * 4 + 2}px;${p.align ? "align-items:" + ({ start: "flex-start", end: "flex-end", center: "center", stretch: "stretch" }[p.align] || "normal") : ""}` }, kids()),
-      Grid: (p, kids) => {
+      Grid: (p, kids, _id, el) => {
         const cols = Math.max(1, Math.min(6, num(p.columns, 2))), mw = num(p.minWidth, 150);
-        return h("div", { class: "ui-grid", style: `gap:12px;grid-template-columns:repeat(auto-fit,minmax(max(${mw}px,calc((100% - ${(cols - 1) * 12}px)/${cols})),1fr))` }, kids());
+        // Fewer children than columns keep the column width (auto-fill) instead of stretching.
+        const fit = (el?.children || []).length < cols ? "auto-fill" : "auto-fit";
+        return h("div", { class: "ui-grid", style: `gap:12px;grid-template-columns:repeat(${fit},minmax(max(${mw}px,calc((100% - ${(cols - 1) * 12}px)/${cols})),1fr))` }, kids());
       },
       Tabs: (p, kids, id) => {
         const tabs = (p.tabs || []).map(str), sel = local.get(id) || 0, all = kids();

@@ -54,6 +54,17 @@ func decodeThread(evs []StoredEvent) threadData {
 				d.files = append(d.files, str("name"))
 				r.Add(harness.Entry{Kind: "note", Text: "▤ " + cmpOr(str("caption"), str("name"))})
 			}
+		case "rux_ui":
+			spec, _ := json.Marshal(ev["spec"])
+			ask, _ := ev["ask"].(bool)
+			r.Add(harness.Entry{Kind: "ui", UI: str("ui"), Label: str("title"), Text: string(spec), Ask: ask})
+		case "rux_ui_answer":
+			for i := len(r.Entries) - 1; i >= 0; i-- {
+				if r.Entries[i].Kind == "ui" && r.Entries[i].UI == str("ui") {
+					r.Entries[i].Result = cmpOr(str("action"), "submit")
+					break
+				}
+			}
 		case "rux_interrupt":
 			r.Add(harness.Entry{Kind: "note", Text: "Interrupted"})
 		case "rux_guest_lost":
@@ -102,9 +113,13 @@ func (d *threadData) snapshot(status string) harness.Snapshot {
 }
 
 func (m *Model) layoutConversation() {
-	m.vp.Width = max(m.w-4, 10)
+	w := m.convW()
+	if m.vp.Width != max(w-4, 10) {
+		defer m.repaint() // wrapped for another width
+	}
+	m.vp.Width = max(w-4, 10)
 	m.vp.Height = max(m.h-8, 3)
-	m.input.Width = max(m.w-6, 10)
+	m.input.Width = max(w-6, 10)
 }
 
 // convStatus is the status of the open thread, or of the open sub-agent.
@@ -164,6 +179,9 @@ func (m *Model) repaint() {
 		content := m.tr.Render(snap, m.vp.Width, false, nil, "tool:mgr:")
 		if len(snap.Entries) == 0 {
 			content = stDim.Render("This project has no manager yet. Tell it what to work on; it starts sub-agents for the work.")
+			if g.lead {
+				content = stDim.Render("Your lead agent works across every project: it talks to their managers and starts work where it's needed. Say hello to start it.")
+			}
 		}
 		m.vp.SetContent(content)
 		if m.follow {
@@ -217,7 +235,7 @@ func oneLine(e harness.Entry, w int) string {
 	return ""
 }
 
-// statsLine is the totals shown next to the title: "3 turns · 12s · ~$0.42".
+// statsLine is the totals shown next to the title: "3 turns · 12s".
 func (d *threadData) statsLine() string {
 	var bits []string
 	if d.turns > 0 {
@@ -225,9 +243,6 @@ func (d *threadData) statsLine() string {
 	}
 	if d.ms > 0 {
 		bits = append(bits, fmt.Sprintf("%ds", d.ms/1000))
-	}
-	if d.cost > 0 {
-		bits = append(bits, fmt.Sprintf("~$%.2f", d.cost))
 	}
 	return strings.Join(bits, " · ")
 }
