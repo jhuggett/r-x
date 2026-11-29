@@ -424,6 +424,9 @@ pre { font: 12.5px/1.55 var(--mono); background: var(--panel); border: 1px solid
 .pnode > * { flex: none; }
 .pghost { position: absolute; height: 30px; display: flex; align-items: center; padding: 0 14px; border: 1px dashed var(--line3); border-radius: 10px; font-size: 12px; color: var(--faint); }
 .pghost:hover { color: var(--accent); border-color: var(--accent); }
+/* focused tree: a shut branch's count of hidden threads */
+.pbadge { position: absolute; height: 30px; display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--line3); border-radius: 15px; background: var(--panel); font-size: 12px; font-weight: 600; color: var(--muted); }
+.pbadge:hover { color: var(--accent); border-color: var(--accent); }
 /* list: a file explorer */
 .plist { position: absolute; inset: 0; overflow-y: auto; padding: 16px 20px 40px; display: flex; flex-direction: column; gap: 2px; }
 .lrow-w { position: relative; display: flex; align-items: center; flex: none; }
@@ -625,7 +628,7 @@ function drawStrip() {
 }
 // Slow poll of /api/pack for the header while no view holds the SSE feed.
 async function pollPack() {
-  if (!FIXTURE) loadTheme();
+  if (!FIXTURE) { loadTheme(); loadPrefs(); }
   if (packFeedOn) return;
   try { packState = await api("GET", "/api/pack"); packLive = true; } catch { packLive = false; }
   drawStrip();
@@ -823,6 +826,31 @@ async function loadTheme() {
   if (JSON.stringify([t.preset, t.colors || {}]) !== themeKey) { applyTheme(t); if (location.hash === "#/settings") showSettings(true); }
 }
 
+// ---------- display preferences ----------
+// GET/PUT /api/prefs (wire types: internal/rux/authapi/prefs.go), shared with the TUI like the theme.
+// tree: "all" draws every branch of the WORK tree open; "focused" only the selected branch's children
+// (the other branches show a count of what they hide). A change made anywhere arrives as a "prefs"
+// event on the pack feed. The last value is kept locally so the first paint is already right.
+let prefs = { tree: store.get("rux.tree") === "focused" ? "focused" : "all" };
+let onPrefs = () => {}; // the open pack view redraws
+const treeFocused = () => prefs.tree === "focused";
+function applyPrefs(p) {
+  const tree = p?.tree === "focused" ? "focused" : "all";
+  if (tree === prefs.tree) return;
+  prefs = { ...prefs, tree }; store.set("rux.tree", tree);
+  onPrefs();
+  if (location.hash === "#/settings") showSettings(true);
+}
+async function loadPrefs() {
+  try { applyPrefs(await api("GET", "/api/prefs")); } catch {} // an older authority has no prefs
+}
+async function setTree(tree) {
+  const was = prefs.tree;
+  applyPrefs({ tree }); // at once here; the feed brings it to the other screens
+  if (FIXTURE) return;
+  try { applyPrefs(await api("PUT", "/api/prefs", { tree })); } catch (e) { applyPrefs({ tree: was }); throw e; }
+}
+
 // ---------- settings: the authority's name, mascot and theme ----------
 function showSettings(keep) {
   setFoot(["settings"]);
@@ -906,12 +934,22 @@ function showSettings(keep) {
       h("div", { class: "actions" }, h("button", { class: "plain", onclick: async () => { try { applyTheme(await api("DELETE", "/api/theme")); drawTheme(); tMsg.className = "saved"; tMsg.textContent = "back to the default"; } catch (e) { tMsg.className = "err"; tMsg.textContent = e.message; } } }, "reset to the default theme"), tMsg));
   }
   drawTheme();
+  // Work: how the tree is drawn
+  const trMsg = h("span", { class: "saved" });
+  const trSeg = (v) => h("button", { type: "button", "aria-pressed": prefs.tree === v ? "true" : "false", onclick: async () => {
+    try { await setTree(v); trMsg.className = "saved"; trMsg.textContent = "saved"; } catch (e) { trMsg.className = "err"; trMsg.textContent = e.message; }
+  } }, v);
   col.append(
     h("section", { class: "psec" }, h("h2", {}, "Authority"),
       h("div", { class: "field" }, h("label", {}, "name"), name, h("button", { class: "plain", onclick: saveName }, "rename")), nameMsg,
       h("div", { class: "hint", style: "margin-top:6px" }, "your agents call themselves this. An authority in a pack keeps its name.")),
     h("section", { class: "psec" }, h("h2", {}, "Mascot"),
       h("div", { class: "mbox" }, logo, h("div", { class: "mside" }, h("div", { class: "field" }, h("label", {}, "describe it"), desc), mActs, mMsg))),
+    h("section", { class: "psec" }, h("h2", {}, "Work"),
+      h("div", { class: "field" }, h("label", {}, "tree"),
+        h("div", { class: "seg2", role: "group", "aria-label": "Tree rendering" }, trSeg("focused"), trSeg("all")), trMsg),
+      h("div", { class: "hint", style: "margin-top:6px" }, "all: every project's threads are shown. focused: only the selected project's; the others show how many they hide. z switches it on the WORK view; ",
+        h("code", {}, "rux authority tree focused"), " from a terminal. This app and the terminal UI share it.")),
     h("section", { class: "psec" }, h("h2", {}, "Theme"), tBox,
       h("div", { class: "agent-tip" }, "The theme colors this app and the terminal UI everywhere at once. Agents can change it too: ",
         h("code", {}, "rux theme use matrix"), ", ", h("code", {}, "rux theme set accent=#ff8a3d"), ", ", h("code", {}, "rux theme reset"), ".")));
@@ -1009,6 +1047,7 @@ function packFeed(onChange, onLive) {
   packFeedOn = true;
   const es = new EventSource("/api/pack/stream");
   es.addEventListener("theme", (e) => { try { applyTheme(JSON.parse(e.data).data); } catch {} });
+  es.addEventListener("prefs", (e) => { try { applyPrefs(JSON.parse(e.data).data); } catch {} });
   es.addEventListener("persona", (e) => { try { const p = JSON.parse(e.data).data; if (p?.setup) { persona = p; applyPersona(); } } catch {} });
   for (const n of ["pack", "pack.delta", "thread.status", "pack.clients"]) es.addEventListener(n, (e) => { try { const ev = JSON.parse(e.data); packApply(ev.type, ev.data); ping(null); } catch {} });
   es.onopen = () => ping(true);
@@ -1105,6 +1144,7 @@ function showPack() {
     else if (packSel.thread) open("thread", packSel.thread);
   };
   const setView = (v) => { packView = v; store.set("rux.packview", v); draw(); };
+  onPrefs = () => { pan = { x: 0, y: 0 }; draw(); };
   const toggle = (id) => { if (packCollapsed.has(id)) packCollapsed.delete(id); else packCollapsed.add(id); store.set("rux.collapsed", JSON.stringify([...packCollapsed])); draw(); };
 
   // ←↑↓→ walk the tree; enter opens. In the tree ↑↓ stay on one level; in the list they walk the rows,
@@ -1119,6 +1159,7 @@ function showPack() {
     if (e.key === "Enter") { if (split()) talk(); else openCur(); }
     else if (e.key === "f" && split()) openCur();
     else if (e.key === "v") setView(packView === "tree" ? "list" : "tree");
+    else if (e.key === "z") setTree(treeFocused() ? "all" : "focused").catch(() => {});
     else if (!list && (e.key === "+" || e.key === "=")) zoomBy(1.2);
     else if (!list && e.key === "-") zoomBy(1 / 1.2);
     else if (!list && e.key === "0") { packZoom = 1; store.set("rux.zoom", "1"); pan = { x: 0, y: 0 }; place(true); }
@@ -1221,7 +1262,7 @@ function showPack() {
     tw.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
     zoomLbl.textContent = Math.round(s * 100) + "%";
   }
-  cleanup = () => { stop(); clearInterval(tick); removeEventListener("keydown", onKey); removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp); removeEventListener("resize", onResize); removeEventListener("click", onClickCtl); removeEventListener("message", onPanelMsg); };
+  cleanup = () => { onPrefs = () => {}; stop(); clearInterval(tick); removeEventListener("keydown", onKey); removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp); removeEventListener("resize", onResize); removeEventListener("click", onClickCtl); removeEventListener("message", onPanelMsg); };
   setFoot(["…"], []);
 
   function draw() {
@@ -1273,6 +1314,11 @@ function showPack() {
     const leaderDot = p.degraded ? "provisioning" : packDot(leader ? leader.status : "down");
     const projDot = (g) => g.manager ? packDot(g.manager.status) : "idle";
 
+    // Focused: only the selected branch is open. With the leader selected that's its children, the projects,
+    // each shut; with a project or one of its threads selected, that project's threads. A shut branch shows
+    // a count of what it hides, and selecting it opens it (and shuts the last one).
+    const shut = (g) => treeFocused() && (k === "leader" || g.id !== packSel.project);
+    const openBranch = (g) => { if (packCollapsed.delete(g.id)) store.set("rux.collapsed", JSON.stringify([...packCollapsed])); select("project", g.id); };
     model = { groups, sel, flat: [], ly: 0 };
     root.classList.toggle("treeview", mode === "tree");
     root.classList.toggle("split", split());
@@ -1280,7 +1326,7 @@ function showPack() {
 
     const cur = k === "thread" ? sel?.threads.find(t => t.id === packSel.thread) : null;
     setFoot([k === "leader" ? p.leader || "leader" : k === "project" ? projName(packSel.project) : cur?.title || cur?.id || "thread"],
-      [["←↑↓→", "move"], ...(split() ? [["enter", "talk"], ["f", "full screen"]] : [["enter", "open"]]), ["esc", "back here"], ["v", mode === "tree" ? "list" : "tree"], ...(mode === "tree" ? [["+ −", "zoom"]] : []), ["n", "new thread"], ["p", "new project"], ["m", "monitor"], [",", "settings"]]);
+      [["←↑↓→", "move"], ...(split() ? [["enter", "talk"], ["f", "full screen"]] : [["enter", "open"]]), ["esc", "back here"], ["v", mode === "tree" ? "list" : "tree"], ["z", treeFocused() ? "show all" : "focus"], ...(mode === "tree" ? [["+ −", "zoom"]] : []), ["n", "new thread"], ["p", "new project"], ["m", "monitor"], [",", "settings"]]);
     if (split()) updatePanel();
     lastSel = key; lastMode = mode;
 
@@ -1289,9 +1335,9 @@ function showPack() {
       const nodes = [], links = [];
       let y = 0;
       for (const g of groups) {
-        const n = Math.max(g.threads.length, 1), blockH = n * ch + (n - 1) * gy;
+        const n = shut(g) ? 1 : Math.max(g.threads.length, 1), blockH = n * ch + (n - 1) * gy;
         g.y = y + (blockH - ch) / 2;
-        g.threads.forEach((t, i) => { t.y = y + i * (ch + gy); });
+        if (!shut(g)) g.threads.forEach((t, i) => { t.y = y + i * (ch + gy); });
         y += blockH + gg;
       }
       const ly = groups.length ? (groups[0].y + groups[groups.length - 1].y) / 2 : 0;
@@ -1305,6 +1351,11 @@ function showPack() {
         const gOn = g.id === packSel.project && k !== "leader";
         links.push([col(0) + cw, ly + ch / 2, col(1), g.y + ch / 2, gOn]);
         node("p:" + g.id, k === "project" && g.id === packSel.project, col(1), g.y, projDot(g), projName(g.id), projLines(g), () => select("project", g.id));
+        if (shut(g) && g.threads.length) {
+          links.push([col(1) + cw, g.y + ch / 2, col(2), g.y + ch / 2, false]);
+          nodes.push(h("button", { type: "button", class: "pbadge", title: "show its threads", style: `left:${col(2)}px;top:${g.y + ch / 2 - 15}px`, onclick: () => select("project", g.id) }, "+" + plural(g.threads.length, "thread")));
+          continue;
+        }
         for (const t of g.threads) {
           links.push([col(1) + cw, g.y + ch / 2, col(2), t.y + ch / 2, k === "thread" && t.id === packSel.thread]);
           node("t:" + t.id, k === "thread" && t.id === packSel.thread, col(2), t.y, packDot(t.status), t.title || t.id, threadNodeLines(t), () => select("thread", g.id, t.id));
@@ -1341,11 +1392,11 @@ function showPack() {
       };
       row("leader", { kind: "leader" }, 0, k === "leader", leaderDot, leadName, leaderLines.join(" · "), () => phone ? open("leader") : select("leader"));
       for (const g of groups) {
-        const folded = packCollapsed.has(g.id), [[, st]] = projLines(g);
-        const caret = g.threads.length ? h("button", { type: "button", class: "caret", "aria-label": folded ? "Unfold" : "Fold", "aria-expanded": folded ? "false" : "true", onclick: () => toggle(g.id) }, folded ? "▸" : "▾") : h("span", { class: "caret" });
+        const folded = packCollapsed.has(g.id) || shut(g), [[, st]] = projLines(g);
+        const caret = g.threads.length ? h("button", { type: "button", class: "caret", "aria-label": folded ? "Unfold" : "Fold", "aria-expanded": folded ? "false" : "true", onclick: () => shut(g) ? openBranch(g) : toggle(g.id) }, folded ? "▸" : "▾") : h("span", { class: "caret" });
         const mgr = phone && canOpenProject(g) ? h("a", { class: "lmgr", href: "#/p/" + encodeURIComponent(g.id) }, g.manager ? "manager" : "start manager") : null;
-        row("p:" + g.id, { kind: "project", project: g.id }, 1, k === "project" && g.id === packSel.project, projDot(g), projName(g.id), `${st} · ${plural(g.threads.length, "thread")}`,
-          () => { if (phone && g.threads.length) toggle(g.id); select("project", g.id); }, [caret, mgr]);
+        row("p:" + g.id, { kind: "project", project: g.id }, 1, k === "project" && g.id === packSel.project, projDot(g), projName(g.id), `${st} · ${folded && g.threads.length ? "+" : ""}${plural(g.threads.length, "thread")}`,
+          () => { if (shut(g)) openBranch(g); else { if (phone && g.threads.length) toggle(g.id); select("project", g.id); } }, [caret, mgr]);
         if (folded) continue;
         for (const t of g.threads)
           row("t:" + t.id, { kind: "thread", project: g.id, thread: t.id }, 2, k === "thread" && t.id === packSel.thread, packDot(t.status), t.title || t.id, [t.zone_flag ? h("span", { class: "zflag", title: t.zone_flag }, "⚠ " + t.zone_flag + " · ") : "", threadLines(t)[0] + (t.updated ? " · " + ago(t.updated) : "")],
@@ -2429,7 +2480,7 @@ function md(src) {
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 const lastMode = store.get("rux.mode");
 if (!location.hash && (lastMode === "monitor" || lastMode === "pack")) location.replace("#/" + lastMode);
-if (!FIXTURE) { loadTheme(); loadPersona(); }
+if (!FIXTURE) { loadTheme(); loadPersona(); loadPrefs(); }
 route();
 </script>
 </body>

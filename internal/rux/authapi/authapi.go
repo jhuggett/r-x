@@ -122,6 +122,7 @@ const (
 	EventPackClients  = "pack.clients" // payload: []ClientInfo, sent when the set changes
 	EventTheme        = "theme"        // payload: ThemeInfo, sent when the theme changes
 	EventPersona      = "persona"      // payload: Persona, sent when the name or mascot changes
+	EventPrefs        = "prefs"        // payload: Prefs, sent when a display preference changes
 )
 
 // PackEvent is the envelope of every SSE event on GET /api/pack/stream. There is one form:
