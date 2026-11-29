@@ -1,0 +1,192 @@
+==== 1. a thread's conversation (rux agent THREAD, and the TUI's conversation), 120 columns ====
+
+
+
+
+
+
+
+
+ ⠋ fix the login bug   ⠋ tests   ● lint
+╭─ fix the login bug ───────────────────────────────────────────────────────────────────────────────────── mac · g-t1 ─╮
+│ Message this thread                                                                                                  │
+╰──────────────────────────────────────────────────────────────────── claude code · opus · effort high · enter send ↑ ─╯
+
+==== 2. a sub-agent's conversation: read-only, the composer locked ====
+
+
+ ⠋ fix the login bug   ⠋ tests   ● lint
+╭─ tests on mac ────────────────────────────────────────────────────────────────────────────────────────── mac · g-s1 ─╮
+│ read only · a sub-agent's conversation · esc goes back                                                               │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────── read only ─╯
+
+==== 3. an earlier day's lead session: read-only, the composer locked ====
+
+
+
+╭─ lead · an earlier day ──────────────────────────────────────────────────────────────────────────────────────── mac ─╮
+│ read only · an earlier day's lead session · today's lead takes messages                                              │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────── read only ─╯
+
+==== 4. a project's manager before it starts (rux agent PROJECT) ====
+
+
+
+╭─ api manager ────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Tell the manager what to do                                                                                          │
+╰────────────────────────────────────────────────────────────── claude code · default · effort default · enter send ↑ ─╯
+
+==== 5. the lead before today's session starts (rux agent lead) ====
+
+
+
+╭─ lead ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Talk to your lead agent                                                                                              │
+╰────────────────────────────────────────────────────────────── claude code · default · effort default · enter send ↑ ─╯
+
+==== 6. n: the new thread form, 120 columns ====
+                                                                                                                  ● live
+
+
+
+
+
+
+
+
+
+
+
+                      ╭──────────────────────────────────────────────────────────────────────────╮
+                      │                                                                          │
+                      │  New thread  in scratch                                                  │
+                      │                                                                          │
+                      │  ╭─ new thread · scratch ─────────────────────────────────────────────╮  │
+                      │  │ ❯ what should the thread do?                                       │  │
+                      │  ╰───────────── claude code · default · effort default · enter run ↑ ─╯  │
+                      │                                                                          │
+                      │    placement ● VM   ○ local                                              │
+                      │    authority ‹ auto (the leader places it) ›                             │
+                      │                                                                          │
+                      │  enter creates · tab changes field · ←→ changes the choice · esc         │
+                      │  cancels                                                                 │
+                      │                                                                          │
+                      ╰──────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+daily › jarvis                                                     enter  create  tab  field  ctrl+l  local  esc  cancel
+
+==== 7. the Today pane's composer, focused (140 columns: the pane needs the docked list) ====
+                                                                                                                                      ● live
+
+ TODAY sat, nov 28                              daily ▾ │
+                                                        │
+▌● jarvis  today's lead                                 │
+▌  fresh session · 1/15 threads working                 │
+                                                        │                               SATURDAY, NOVEMBER 28
+ TODAY'S PROJECTS                                       │                                › what's on today?
+                                                        │
+ ● chrisdmacrae/chrisdmacrae.com                        │      Every day starts a fresh session with jarvis, your lead agent. It works
+   manager destroyed · 2 threads                        │   across every project, talks to their managers and reports back here. Earlier
+   │ ● Green accent color                               │                             days stay in the sidebar.
+   │   destroyed · rv-host-8e8e8ef37191 · 5h            │
+   │ ● Red accent color                                 │               ● fresh session    5 threads today    ● 1 working now
+   │   destroyed · rv-host-96213472d45e · 5h            │
+                                                        │   ╭─ jarvis · today's lead ───────────────────────────────────────────────────╮
+ ● rex-agents/r-x                                       │   │ ❯ talk to your lead agent…                                                │
+   manager idle · 3 threads                             │   ╰─────────────────── claude code · default · effort default · enter send ↑ ─╯
+   │ ● Tree rendering setting (focused|all)             │
+   │   running · rv-host-d54b1a3a8e7a · now             │              what's running right now?    clean up destroyed threads
+   │ ● Rebase PR #2 (ux) onto main                      │            summarize today's work    start a thread in rex-agents/r-x
+   │   destroyed · rv-host-8a2b7dafb240 · 6m            │
+   │ ● Archive threads on remove_thread                 │   ╭───────────────────────────────────────────────────────────────────────────╮
+   │   destroyed · rv-host-215429396164 · 1h            │   │ YESTERDAY fri, nov 27 · 3 threads · inreachxr              open the day › │
+                                                        │   │                                                                           │
+ EARLIER ────────────────────────────────────────────── │   │   ● Capture iPhone signing                             up360inc/inreachxr │
+                                                        │   │   ● Dev proxy 502                                      up360inc/inreachxr │
+ yesterday fri, nov 27                                ▸ │   │   ● CSRF origin mismatch                               up360inc/inreachxr │
+ 3 threads · inreachxr                                  │   │                                                                           │
+                                                        │   │ ↳ pick up where yesterday left off                                        │
+ thursday thu, nov 26                                 ▸ │   ╰───────────────────────────────────────────────────────────────────────────╯
+ 3 threads · r-x, inreachxr                             │
+                                                        │   TODAY SO FAR
+ last thursday thu, nov 19                            ▸ │   Tree rendering setting (focused|… rex-agents/r-x            ● running · now
+ 1 thread · chrisdmacrae.com                            │   Rebase PR #2 (ux) onto main       rex-agents/r-x            ● destroyed · 6m
+                                                        │   Archive threads on remove_thread  rex-agents/r-x            ● destroyed · 1h
+                                                        │   Green accent color                chrisdmacrae/chrisdmacra… ● destroyed · 5h
+                                                        │   Red accent color                  chrisdmacrae/chrisdmacra… ● destroyed · 5h
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+
+daily › jarvis                                                                          enter  send / do  tab  next  esc  list  ctrl+c  quit
+
+==== 8. a past day's "ask jarvis" composer (140 columns) ====
+                                                                                                                                      ● live
+
+ TODAY sat, nov 28                              daily ▾ │ yesterday · fri, nov 27   past day · read only                    back to today ›
+                                                        │───────────────────────────────────────────────────────────────────────────────────
+ ● jarvis  today's lead                                 │
+   fresh session · 1/15 threads working                 │   FRIDAY, NOVEMBER 27
+                                                        │   › what you did yesterday
+ TODAY'S PROJECTS                                       │
+                                                        │   ╭──────────────────────╮  ╭──────────────────────╮  ╭───────────────────────╮
+ ● chrisdmacrae/chrisdmacrae.com                        │   │ THREADS              │  │ PROJECTS             │  │ LEAD SESSION          │
+   manager destroyed · 2 threads                        │   │ 3                    │  │ 1                    │  │ saved                 │
+   │ ● Green accent color                               │   ╰──────────────────────╯  ╰──────────────────────╯  ╰───────────────────────╯
+   │   destroyed · rv-host-8e8e8ef37191 · 5h            │
+   │ ● Red accent color                                 │   ╭─ › JARVIS'S RECAP ────────────────────────────────────────────────────────╮
+   │   destroyed · rv-host-96213472d45e · 5h            │   │ Shipped the CSRF fix and iPhone signing capture.                          │
+                                                        │   │                                                                           │
+ ● rex-agents/r-x                                       │   │ • Still open: the dev proxy 502                                           │
+   manager idle · 3 threads                             │   │ • Next: retry the proxy with the new certs                                │
+   │ ● Tree rendering setting (focused|all)             │   ╰───────────────────────────────────────────────────────────────────────────╯
+   │   running · rv-host-d54b1a3a8e7a · now             │
+   │ ● Rebase PR #2 (ux) onto main                      │   ╭─ ▭ up360inc/inreachxr 3 threads ──────────────────────────────────────────╮
+   │   destroyed · rv-host-8a2b7dafb240 · 6m            │   │ ● Capture iPhone signing                                             done │
+   │ ● Archive threads on remove_thread                 │   │ ● Dev proxy 502                                                      idle │
+   │   destroyed · rv-host-215429396164 · 1h            │   │ ● CSRF origin mismatch                                               done │
+                                                        │   ╰───────────────────────────────────────────────────────────────────────────╯
+ EARLIER ────────────────────────────────────────────── │
+                                                        │   ↳ bring this into today
+▌yesterday fri, nov 27                                ▸ │
+▌3 threads · inreachxr                                  │
+                                                        │
+ thursday thu, nov 26                                 ▸ │
+ 3 threads · r-x, inreachxr                             │
+                                                        │
+ last thursday thu, nov 19                            ▸ │
+ 1 thread · chrisdmacrae.com                            │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │   ╭─ jarvis · today's lead ───────────────────────────────────────────────────╮
+                                                        │   │ ❯ ask jarvis about yesterday…                                             │
+                                                        │   ╰──────────────────── claude code · default · effort default · tab to type ─╯
+
+daily › yesterday · fri, nov 27           ↑↓  move  enter  expand  y  daily  v  tree  n  new thread  p  new project  m  monitor  ,  settings
+

@@ -14,9 +14,9 @@
    │   destroyed · rv-host-8e8e8ef37191 · 5h            │
    │ ● Red accent color                                 │                         ● fresh session    5 threads today    ● 1 working now
    │   destroyed · rv-host-96213472d45e · 5h            │
-                                                        │        ╭────────────────────────────────────────────────────────────────────────────────────╮
+                                                        │        ╭─ jarvis · today's lead ────────────────────────────────────────────────────────────╮
  ● rex-agents/r-x                                       │        │ ❯ talk to your lead agent…                                                         │
-   manager idle · 3 threads                             │        ╰──────────────────────────────────────────────────────────────────── tab talk here ─╯
+   manager idle · 3 threads                             │        ╰───────────────────────────── claude code · default · effort default · tab to type ─╯
    │ ● Tree rendering setting (focused|all)             │
    │   running · rv-host-d54b1a3a8e7a · now             │           what's running right now?    clean up destroyed threads    summarize today's work
    │ ● Rebase PR #2 (ux) onto main                      │                                   start a thread in rex-agents/r-x
@@ -96,9 +96,9 @@ daily › jarvis                                         ↑↓  move  enter  ta
                                                         │
                                                         │
                                                         │
-                                                        │      ╭────────────────────────────────────────────────────────────────────────────────────────╮
+                                                        │      ╭─ jarvis · today's lead ────────────────────────────────────────────────────────────────╮
                                                         │      │ ❯ ask jarvis about yesterday…                                                          │
-                                                        │      ╰──────────────────────────────────────────────────────────────────────── tab talk here ─╯
+                                                        │      ╰───────────────────────────────── claude code · default · effort default · tab to type ─╯
 
 daily › yesterday · fri, nov 27                ↑↓  move  enter  ask  ←  fold  y  daily  v  tree  n  new thread  p  new project  m  monitor  ,  settings  q  quit
 
@@ -148,9 +148,9 @@ daily › yesterday · fri, nov 27                ↑↓  move  enter  ask  ← 
                                                         │
                                                         │
                                                         │
-                                                        │╭─────────────────────────────────────────────────────────────────────────────────────────────────────╮
+                                                        │╭─ Green accent color ─────────────────────────────────────────────────── mac · rv-host-8e8e8ef37191 ─╮
                                                         ││ Message this thread                                                                                 │
-                                                        │╰──────────────────────────────────────────────────────────────────────── mac · rv-host-8e8e8ef37191 ─╯
+                                                        │╰───────────────────────────────────────────── claude code · default · effort default · enter send ↑ ─╯
 
 daily › chrisdmacrae/chrisdmacrae.com › Green accent color   ↑↓  move  enter  talk  f  full screen  y  daily  v  tree  n  new thread  p  new project  m  monitor
 
@@ -170,9 +170,9 @@ daily › chrisdmacrae/chrisdmacrae.com › Green accent color   ↑↓  move  e
    │   destroyed · rv-host-8e8e8ef37191 · 5h            │
    │ ● Red accent color                                 │                         ● fresh session    5 threads today    ● 1 working now
    │   destroyed · rv-host-96213472d45e · 5h            │
-                                                        │        ╭────────────────────────────────────────────────────────────────────────────────────╮
+                                                        │        ╭─ jarvis · today's lead ────────────────────────────────────────────────────────────╮
  ● rex-agents/r-x                                       │        │ ❯ talk to your lead agent…                                                         │
-   manager idle · 3 threads                             │        ╰──────────────────────────────────────────────────────────────────── tab talk here ─╯
+   manager idle · 3 threads                             │        ╰───────────────────────────── claude code · default · effort default · tab to type ─╯
    │ ● Tree rendering setting (focused|all)             │
    │   running · rv-host-d54b1a3a8e7a · now             │           what's running right now?    clean up destroyed threads    summarize today's work
    │ ● Rebase PR #2 (ux) onto main                      │                                   start a thread in rex-agents/r-x
