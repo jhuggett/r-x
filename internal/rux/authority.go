@@ -126,6 +126,8 @@ func runAuthority(args []string) {
 		authorityRename(args)
 	case "mascot":
 		authorityMascot(args)
+	case "tree":
+		authorityTree(args)
 	case "logs":
 		follow := len(args) > 0 && (args[0] == "-f" || args[0] == "--follow")
 		if err := showLogs(dir, os.Stdout, follow); err != nil {

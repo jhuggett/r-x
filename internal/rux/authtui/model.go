@@ -128,6 +128,7 @@ type Model struct {
 	help    bool
 	persona authapi.Persona   // the authority's name and mascot, once fetched
 	theme   authapi.ThemeInfo // the authority's theme, once fetched
+	prefs   authapi.Prefs     // the authority's display preferences (the tree's rendering), once fetched
 	set     *settings         // the SETTINGS tab
 	setup   *setup            // the first-run screen, until the authority has a name
 
@@ -191,7 +192,7 @@ func (m *Model) Init() tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
 	go m.follow_(ctx)
-	return tea.Batch(m.fetchPack(), m.fetchPersona(), m.fetchTheme(), m.fetchProjects(), m.waitFeed(), tick(), m.chat.Init())
+	return tea.Batch(m.fetchPack(), m.fetchPersona(), m.fetchTheme(), m.fetchPrefs(), m.fetchProjects(), m.waitFeed(), tick(), m.chat.Init())
 }
 
 func tick() tea.Cmd {
@@ -313,6 +314,11 @@ func (m *Model) applyFeed(e SSE) tea.Cmd {
 		var t authapi.ThemeInfo
 		if json.Unmarshal(data, &t) == nil {
 			m.applyTheme(t)
+		}
+	case authapi.EventPrefs:
+		var p authapi.Prefs
+		if json.Unmarshal(data, &p) == nil {
+			m.applyPrefs(p)
 		}
 	case authapi.EventPersona:
 		var p authapi.Persona

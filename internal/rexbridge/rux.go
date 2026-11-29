@@ -26,6 +26,7 @@ var RuxSpecs = map[string]Spec{
 	"authority logs":   {Title: "Rux: Follow the Authority's Log"},
 	"authority rename": {Args: "name", Mode: "text", Title: "Rux: Rename the Authority"},
 	"authority mascot": {Skip: true}, // draws in the terminal
+	"authority tree":   {Args: "mode?", Choices: map[string][]string{"mode": {"all", "focused"}}, Mode: "text", Title: "Rux: Show or Set the Tree Rendering"},
 
 	"project ls":   {Mode: "text", Title: "Rux: List Projects"},
 	"project zone": {Args: "project?,types*", Mode: "text", Title: "Rux: Show or Set a Project's Zone"},

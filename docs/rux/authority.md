@@ -28,7 +28,7 @@ branch needs to change here must be called out in its report.
 | `rux agent [PROMPT]` | Today's harness TUI (`runHarness`), in the current context: on the host, or inside a VM. Flags unchanged (`--model`, `--agent-model`, `--effort`). |
 | `rux agent spawn\|ls\|read\|send\|wait\|focus\|stop` | Deprecated (hidden from `rux help`, still run for one release with a notice): see [the replacements](threads-cli.md#deprecated-the-rex-pane-commands). |
 | `rux thread ls\|open\|start\|archive` | The authority's threads by id or name: see [`rux thread`](threads-cli.md#rux-thread). |
-| `rux authority [start\|stop\|status\|logs\|rename\|mascot\|caps]` | Manage the daemon, name it (`rename NAME`) and draw its mascot (`mascot "DESCRIPTION"`, `mascot --reset`). `start --foreground` is what `rux serve` used to be. `rux serve` stays as a hidden alias of `rux authority start --foreground`. |
+| `rux authority [start\|stop\|status\|logs\|rename\|mascot\|tree\|caps]` | Manage the daemon, name it (`rename NAME`), draw its mascot (`mascot "DESCRIPTION"`, `mascot --reset`) and set the [tree rendering](theming.md#tree-rendering) (`tree all\|focused`). `start --foreground` is what `rux serve` used to be. `rux serve` stays as a hidden alias of `rux authority start --foreground`. |
 | `rux quorum create\|join HOST\|leave\|status\|promote HOST\|policy` | Pack membership (see below). |
 | `rux PROMPT...` | Gone: an unknown command (exit 2). Use `rux agent` or `rux claude`. |
 
@@ -111,7 +111,7 @@ Node graph, left to right: **leader → project agents → threads**, with a pre
 right (the selected node's last events, files, cost). rux's existing palette (`harness_palette.go`); the
 animated T-rex (`harness_logo.go`) shows in SETTINGS. WORK is **LEAD → PROJECTS → THREADS** (a project's manager and its workers), drawn as a tree or a list (`v`). MONITOR is a dashboard (see [the authority TUI](authority-tui.md#monitor)), with **CLIENTS → HOSTS → GUESTS** columns behind `g` (see [the authority TUI](authority-tui.md)). Header tabs: `PACK` `MONITOR` (an open conversation shows as a `PACK › project › thread` breadcrumb); header
 right: live/degraded dot, leader name, term, vault status, uptime. Footer: breadcrumb and key hints
-(`←↑↓→` move, `enter` open, `n` new thread, `v` tree or list, `m` monitor, `,` settings, `a` archived, `?` help, `q` quit). `enter` on a
+(`←↑↓→` move, `enter` open, `n` new thread, `v` tree or list, `z` focused or all, `m` monitor, `,` settings, `a` archived, `?` help, `q` quit). `enter` on a
 thread opens it (its conversation, the same as the web app's thread page); `n` creates a thread via
 `POST /api/threads`.
 

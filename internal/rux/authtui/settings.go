@@ -21,6 +21,7 @@ const (
 	setRowPreset
 	setRowColor
 	setRowReset
+	setRowTree
 )
 
 type setRow struct {
@@ -39,10 +40,11 @@ type settings struct {
 func newSettings() *settings { return &settings{editing: -1} }
 
 type settingsDoneMsg struct {
-	what string
-	err  error
-	p    *authapi.Persona
-	t    *authapi.ThemeInfo
+	what  string
+	err   error
+	p     *authapi.Persona
+	t     *authapi.ThemeInfo
+	prefs *authapi.Prefs
 }
 
 // ResetTheme is DELETE /api/theme.
@@ -68,7 +70,7 @@ func (m *Model) settingsRows() []setRow {
 	for _, p := range presets {
 		rows = append(rows, setRow{kind: setRowPreset, preset: p.Name})
 	}
-	return append(rows, setRow{kind: setRowColor}, setRow{kind: setRowReset})
+	return append(rows, setRow{kind: setRowColor}, setRow{kind: setRowReset}, setRow{kind: setRowTree})
 }
 
 // settingsEditing says a field is open, so keys go to it rather than to the tab bar.
@@ -133,6 +135,8 @@ func (m *Model) settingsKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			st.input.Focus()
 			st.editing = setRowColor
 			return m, textinput.Blink
+		case setRowTree:
+			return m, m.toggleTree()
 		case setRowReset:
 			c := m.c
 			return m, func() tea.Msg {
@@ -190,6 +194,9 @@ func (m *Model) settingsDone(msg settingsDoneMsg) {
 	m.set.editing, m.set.err = -1, ""
 	if msg.p != nil {
 		m.persona = *msg.p
+	}
+	if msg.prefs != nil {
+		m.applyPrefs(*msg.prefs)
 	}
 	if msg.t != nil {
 		m.applyTheme(*msg.t)
@@ -253,6 +260,14 @@ func (m *Model) settingsView(h int) []string {
 			out = append(out, line(i, "Colors", v, "enter set tokens, like accent=#ff8a3d"))
 		case setRowReset:
 			out = append(out, line(i, "Reset", stDim.Render("back to the default theme"), "enter reset"))
+		case setRowTree:
+			opt := func(v string) string {
+				if m.prefs.Normalize().Tree == v {
+					return stAccent.Render("● ") + stBold.Render(v)
+				}
+				return stFaint.Render("○ ") + stDim.Render(v)
+			}
+			out = append(out, "", head("Work"), line(i, "Tree", opt(authapi.TreeFocused)+"  "+opt(authapi.TreeAll), "enter switch · z on WORK too"))
 		}
 	}
 	if st.err != "" {

@@ -447,7 +447,7 @@ rux project zone [PROJECT] --json       the project as JSON (GET /api/projects/I
 				}},
 
 			// Authority & pack
-			{name: "authority", group: groupPack, synopsis: "rux authority start|stop|status|logs|rename|mascot|caps",
+			{name: "authority", group: groupPack, synopsis: "rux authority start|stop|status|logs|rename|mascot|tree|caps",
 				summary: "the daemon on this machine: web app, threads in rox guests, model proxy",
 				long: `With no command: status. rux serve is a hidden alias of rux authority start --foreground.
 ` + authorityFiles,
@@ -465,6 +465,9 @@ rux project zone [PROJECT] --json       the project as JSON (GET /api/projects/I
 					{name: "rename", args: true, summary: "name your authority", usage: "rux authority rename NAME"},
 					{name: "mascot", args: true, summary: "draw a custom mascot from a description (--reset: back to the T-rex)",
 						usage: "rux authority mascot \"WHAT YOUR AGENT LOOKS LIKE\"\nrux authority mascot --reset"},
+					{name: "tree", args: true, summary: "how the WORK tree is drawn (web app and TUI): every branch open, or only the selected one",
+						usage: "rux authority tree                the current setting\nrux authority tree all|focused    set it; open screens redraw now",
+						long:  "Stored on the authority (GET/PUT /api/prefs, ~/.rux/prefs.json). z toggles it in the TUI and the web app."},
 					{name: "caps", aliases: []string{"capabilities"}, summary: "the guest types this machine can run, and why not the rest",
 						usage: "rux authority caps [--refresh] [--json]",
 						long:  "--refresh checks again (POST /api/capabilities); --json prints the result as JSON."},

@@ -128,5 +128,5 @@ func (m *Model) dockChips() []string {
 	} else {
 		chips = append(chips, chip("enter", "open"))
 	}
-	return append(chips, chip("←→", "fold"), chip("v", "tree"), chip("n", "new thread"), chip("m", "monitor"), chip(",", "settings"), chip("q", "quit"))
+	return append(chips, chip("←→", "fold"), chip("v", "tree"), chip("z", map[bool]string{true: "show all", false: "focus"}[m.focusedTree()]), chip("n", "new thread"), chip("m", "monitor"), chip(",", "settings"), chip("q", "quit"))
 }

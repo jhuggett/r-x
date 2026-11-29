@@ -55,6 +55,7 @@ type server struct {
 	nameMu       sync.RWMutex
 	mon          monitorHist                                                                     // the monitor's samples, spend and usage (monitor.go)
 	themeMu      sync.Mutex                                                                      // serializes theme changes (theme.go)
+	prefsMu      sync.Mutex                                                                      // serializes display-preference changes (prefs.go)
 	askModel     func(ctx context.Context, system, user string) (reply, model string, err error) // tests: stands in for Claude
 	selfURL      string                                                                          // the authority's own HTTP URL, once listening
 	started      time.Time                                                                       // when this authority started
@@ -1619,6 +1620,8 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/theme", s.handleTheme)
 	app.HandleFunc("PUT /api/theme", s.handleThemeUpdate)
 	app.HandleFunc("DELETE /api/theme", s.handleThemeReset)
+	app.HandleFunc("GET /api/prefs", s.handlePrefs)
+	app.HandleFunc("PUT /api/prefs", s.handlePrefsUpdate)
 	app.HandleFunc("GET /api/pack", s.handlePack)
 	app.HandleFunc("GET /api/capabilities", s.handleCapabilities)
 	app.HandleFunc("POST /api/capabilities", s.handleCapabilitiesRefresh)

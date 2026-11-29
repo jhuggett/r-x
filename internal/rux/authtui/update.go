@@ -32,10 +32,19 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.wantPreview()
 	case settingsDoneMsg:
 		m.settingsDone(msg)
+		if msg.err != nil && msg.prefs != nil { // the switch didn't stick: back to what the authority has
+			m.flash = "tree: " + errMessage(msg.err)
+			return m, m.fetchPrefs()
+		}
 		return m, nil
 	case themeMsg:
 		if msg.err == nil {
 			m.applyTheme(msg.t)
+		}
+		return m, nil
+	case prefsMsg:
+		if msg.err == nil { // an older authority has no prefs: the tree stays as it is
+			m.applyPrefs(msg.p)
 		}
 		return m, nil
 	case personaMsg:
@@ -244,6 +253,8 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "v":
 		m.packList = !m.packList
 		m.dockFocus = false
+	case "z":
+		return m, m.toggleTree()
 	case "f":
 		if id := m.dockTarget(); m.docked() && id != "" {
 			return m, m.openConv(id, "")
@@ -286,7 +297,7 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	default:
 		// Typing on a project that has no manager starts one with what's typed.
-		if n := m.current(); !m.opts.Simple && len(k.Runes) > 0 && m.focus == colProject && n != nil && n.noMgr && !n.scratch && !strings.ContainsRune("q?anvm,foON", k.Runes[0]) {
+		if n := m.current(); !m.opts.Simple && len(k.Runes) > 0 && m.focus == colProject && n != nil && n.noMgr && !n.scratch && !strings.ContainsRune("q?anvm,foONz", k.Runes[0]) {
 			return m, m.openManagerConv(n, string(k.Runes))
 		}
 	}
