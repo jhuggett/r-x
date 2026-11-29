@@ -55,7 +55,7 @@ agents in a sidebar and the selected one's transcript beside it.
   names (remove them later with `rox down NAME`) and saves every transcript, as `NAME.json` and `NAME.md`, to
   `~/.rux/sessions/TIME/`.
 - Run it with `rux agent [--model M] [--agent-model M] [--effort LEVEL] [PROMPT...]`; the words after the flags are the lead's
-  first message. `rux agent` also takes a one-word prompt (`rux agent refactor`); the old `rux PROMPT` form treats a lone lowercase word as a mistyped command.
+  first message. `rux agent` also takes a one-word prompt (`rux agent refactor`); the old `rux PROMPT` form is gone (an unknown command).
   See [models](models.md) for what `--model`, `--agent-model` and `--effort` take.
 
 The window is quiet: the conversation, the agents in a strip above the prompt once there are

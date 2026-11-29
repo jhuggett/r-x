@@ -26,10 +26,11 @@ branch needs to change here must be called out in its report.
 | --- | --- |
 | `rux` | Starts the local authority if it isn't running (detached, `~/.rux/authority.sock` + HTTP), then opens the **authority TUI** attached to the pack leader (or the local authority when not in a pack). |
 | `rux agent [PROMPT]` | Today's harness TUI (`runHarness`), in the current context: on the host, or inside a VM. Flags unchanged (`--model`, `--agent-model`, `--effort`). |
-| `rux agent spawn\|ls\|read\|send\|wait\|focus\|stop` | Unchanged subcommands. A first argument that is one of these is a subcommand; anything else is a prompt. |
+| `rux agent spawn\|ls\|read\|send\|wait\|focus\|stop` | Deprecated (hidden from `rux help`, still run for one release with a notice): see [the replacements](threads-cli.md#deprecated-the-rex-pane-commands). |
+| `rux thread ls\|open\|start\|archive` | The authority's threads by id or name: see [`rux thread`](threads-cli.md#rux-thread). |
 | `rux authority [start\|stop\|status\|logs\|rename\|mascot\|caps]` | Manage the daemon, name it (`rename NAME`) and draw its mascot (`mascot "DESCRIPTION"`, `mascot --reset`). `start --foreground` is what `rux serve` used to be. `rux serve` stays as a hidden alias of `rux authority start --foreground`. |
 | `rux quorum create\|join HOST\|leave\|status\|promote HOST\|policy` | Pack membership (see below). |
-| `rux PROMPT...` | Deprecated: prints a one-line notice and runs `rux agent PROMPT...`. |
+| `rux PROMPT...` | Gone: an unknown command (exit 2). Use `rux agent` or `rux claude`. |
 
 ## Where work runs
 

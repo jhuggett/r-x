@@ -1,6 +1,6 @@
 # Using rux
 
-rux runs agents in disposable [rox](../rox/index.md) guests. It has four modes, and stores no credentials: it gets every one from [rix](../rix/index.md) (see [credentials](credentials.md)). `rux help` lists every command.
+rux runs agents in disposable [rox](../rox/index.md) guests. It has four modes, and stores no credentials: it gets every one from [rix](../rix/index.md) (see [credentials](credentials.md)). `rux help` lists the commands by group, and `rux help COMMAND` (or `rux COMMAND --help`) shows one, with its flags: see [commands, help and `rux thread`](threads-cli.md).
 
 | Mode | What it is | Pages |
 | --- | --- | --- |
@@ -8,6 +8,9 @@ rux runs agents in disposable [rox](../rox/index.md) guests. It has four modes, 
 | **`rux agent [PROMPT]`** | A multi-agent harness in one terminal window: a lead agent, sub-agents in guests, every conversation live. Runs in the current context, on the host or inside a VM. | [lead and sub-agents](lead-and-sub-agents.md), [models](models.md), [remote hosts](remote-hosts.md) |
 | **`rux claude`** and **`rux agent spawn`** | Claude Code (or Codex) as the lead in a Rex pane, with sub-agents in Rex panes. | [rux claude](rux-claude.md), [rux agent](rux-agent.md) |
 | **`rux serve`** | Claude Code (or [Codex](serve.md#codex-threads)) threads in guests, driven from a phone over Tailscale. | [serve and threads](serve.md), [projects and managers](projects-and-managers.md), [actions](actions.md) |
+| **`rux thread`** | The authority's threads from a terminal: list, open, start and archive them, by id or name. | [commands, help and `rux thread`](threads-cli.md) |
+
+The Rex-pane commands (`rux agent spawn|ls|read|send|wait|focus|stop|pane|type`, `rux lead`, `rux view`, `rux skill`) are deprecated: they still work for one release, with a notice pointing to `rux thread`, `rux claude` or `rux agent` ([the table](threads-cli.md#deprecated-the-rex-pane-commands)). `rux PROMPT` and `rux --model` no longer open the harness.
 
 ## How the pieces fit
 
@@ -27,6 +30,7 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 | Page | What it covers |
 | --- | --- |
 | [Authority TUI](authority-tui.md) | Bare `rux`: keys, views, creating threads, and the web app's matching pack view. |
+| [Commands, help and `rux thread`](threads-cli.md) | `rux help`, per-command help, deprecated commands, and listing, opening, starting and archiving threads. |
 | [Lead and sub-agents](lead-and-sub-agents.md) | The `rux agent` window, keys and commands, the lead's tools, a sub-agent's life. |
 | [Models](models.md) | `provider/model` names, Claude Code, Codex, built-in providers, `harness.json`. |
 | [Remote hosts](remote-hosts.md) | Starting guests on Rex remote hosts. |
