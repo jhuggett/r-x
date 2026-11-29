@@ -143,10 +143,10 @@ type thread struct {
 	subs      map[chan sseItem]struct{}
 	send      chan wireMsg // current runner connection; nil if none
 	cancel    context.CancelFunc
-	cost      float64 // summed total_cost_usd of the thread's result events
-	acts      []int64 // the quarter hours (unix seconds / 900) its log has events in, ascending; days.go
+	cost      float64   // summed total_cost_usd of the thread's result events
+	acts      []int64   // the quarter hours (unix seconds / 900) its log has events in, ascending; days.go
 	pastSleep time.Time // when this past lead was last put to sleep for being done; retries wait (leadsleep.go)
-	authority string  // set on a stand-in for a parent that runs on another authority
+	authority string    // set on a stand-in for a parent that runs on another authority
 
 	onEvent  func(line []byte) // set by server.attach; called with t.mu held
 	onStatus func()            // likewise, on a status change
