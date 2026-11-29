@@ -61,7 +61,7 @@ func (m *Model) monitorUpdate(msg tea.Msg) tea.Cmd {
 func (m *Model) dashboardLines() []string {
 	switch {
 	case m.monSpec != "":
-		return strings.Split(m.tr.UI(m.monSpec, m.w-4, true), "\n")
+		return strings.Split(m.chat.Tr.UI(m.monSpec, m.w-4, true), "\n")
 	case m.monErr != "":
 		return []string{stDim.Render("couldn't load the monitor: " + m.monErr)}
 	}

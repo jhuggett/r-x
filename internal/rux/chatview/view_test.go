@@ -1,0 +1,159 @@
+package chatview
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	zone "github.com/lrstanley/bubblezone"
+)
+
+func init() { zone.NewGlobal() }
+
+// events is a small thread: the user's message, Claude Code's reply with a tool call and its
+// result, a rux ui card, and the turn's result.
+func events() []json.RawMessage {
+	lines := []string{
+		`{"type":"rux_user","text":"fix the login bug"}`,
+		`{"type":"assistant","message":{"content":[{"type":"text","text":"Looking at **auth**."},{"type":"tool_use","id":"tu1","name":"Read","input":{"file_path":"auth.go"}}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu1","content":"package auth"}]}}`,
+		`{"type":"rux_user","text":"[rux] worker t2 (\"tests\") finished"}`,
+		`{"type":"rux_ui","ui":"u1","title":"plan","ask":true,"spec":{"root":"c","elements":{"c":{"type":"Card","props":{"title":"Pick"}}}}}`,
+		`{"type":"rux_ui_answer","ui":"u1","action":"approve"}`,
+		`{"type":"rux_interrupt"}`,
+		`{"type":"result","duration_ms":12000,"num_turns":3,"total_cost_usd":0.5}`,
+	}
+	out := make([]json.RawMessage, len(lines))
+	for i, l := range lines {
+		out[i] = json.RawMessage(l)
+	}
+	return out
+}
+
+func TestDecodeEvents(t *testing.T) {
+	d := Decode(events())
+	var kinds []string
+	for _, e := range d.Entries {
+		kinds = append(kinds, e.Kind+":"+e.From)
+	}
+	want := "user:you text: tool: user:tests ui: note:"
+	if got := strings.Join(kinds, " "); got != want {
+		t.Fatalf("entries %q, want %q", got, want)
+	}
+	if d.Entries[2].Result != "package auth" || d.Entries[4].Result != "approve" {
+		t.Errorf("tool result %q, ui answer %q", d.Entries[2].Result, d.Entries[4].Result)
+	}
+	if d.StatsLine() != "3 turns · 12s" {
+		t.Errorf("stats %q", d.StatsLine())
+	}
+	snap := d.Snapshot("running")
+	if snap.Status != StatusOf("running") || snap.Detail == "" {
+		t.Errorf("running snapshot %+v", snap.Status)
+	}
+	if s := d.Snapshot("idle"); s.Entries[2].Running {
+		t.Error("an idle thread's tool calls still run")
+	}
+}
+
+func render(v *View) string {
+	return ansi.Strip(zone.Scan(v.View()))
+}
+
+// The event→render pipeline: decoded events drawn by the view, at a fixed size.
+func TestRenderConversation(t *testing.T) {
+	v := New()
+	v.SetSize(100, 30)
+	d := Decode(events())
+	v.Set(Conv{Key: "t1", Snap: d.Snapshot("running"), Header: "● mac · running", Placeholder: "Message this thread",
+		Left: "api manager", Where: "mac · g-1",
+		Agents: []Agent{{Name: "manager", Status: "running"}, {ID: "s1", Name: "tests", Status: "idle"}}})
+	out := render(v)
+	lines := strings.Split(out, "\n")
+	if len(lines) != 30 {
+		t.Fatalf("%d lines, want 30", len(lines))
+	}
+	for _, want := range []string{
+		"● mac · running", "❯ fix the login bug", "Looking at auth.", "Read auth.go", "package auth",
+		"◆ plan", "✓ answered: approve", "esc to interrupt",
+		"manager", "tests", "╭─ api manager", "Message this thread", "mac · g-1 ─╯",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("view lacks %q\n%s", want, out)
+		}
+	}
+	if !strings.HasPrefix(lines[len(lines)-1], "╰") || !strings.HasPrefix(lines[len(lines)-3], "╭") {
+		t.Errorf("the prompt box isn't at the bottom:\n%s", out)
+	}
+}
+
+func TestWelcomeWhenEmpty(t *testing.T) {
+	v := New()
+	v.SetSize(120, 30)
+	v.Set(Conv{Key: "lead", Placeholder: "Talk to jarvis", Welcome: &Welcome{Title: "Welcome to jarvis",
+		Logo: func(float64) string { return "<LOGO>\n<LOGO>" }, Lines: []string{"Say hello."}, Rows: [][2]string{{"project", "api"}}}})
+	out := render(v)
+	for _, want := range []string{"<LOGO>", "Welcome to jarvis", "ctrl+o for commands", "Say hello.", "project    api", "Talk to jarvis"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("welcome lacks %q\n%s", want, out)
+		}
+	}
+}
+
+func key(s string) tea.KeyMsg {
+	switch s {
+	case "enter":
+		return tea.KeyMsg{Type: tea.KeyEnter}
+	case "esc":
+		return tea.KeyMsg{Type: tea.KeyEsc}
+	case "tab":
+		return tea.KeyMsg{Type: tea.KeyTab}
+	case "ctrl+n":
+		return tea.KeyMsg{Type: tea.KeyCtrlN}
+	case "ctrl+o":
+		return tea.KeyMsg{Type: tea.KeyCtrlO}
+	}
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+}
+
+func TestKeysBecomeActions(t *testing.T) {
+	v := New()
+	v.SetSize(80, 24)
+	v.Set(Conv{Key: "t1", Snap: Decode(events()).Snapshot("running"),
+		Agents: []Agent{{Name: "lead", Status: "running"}, {ID: "s1", Name: "tests", Status: "idle"}}})
+	v.Key(key("hi"))
+	if _, a := v.Key(key("enter")); a.Kind != Send || a.Text != "hi" || v.Value() != "" {
+		t.Errorf("enter: %+v, left %q", a, v.Value())
+	}
+	if _, a := v.Key(key("esc")); a.Kind != Interrupt {
+		t.Errorf("esc on a working thread: %+v", a)
+	}
+	if _, a := v.Key(key("ctrl+n")); a.Kind != Select || a.Index != 1 {
+		t.Errorf("ctrl+n: %+v", a)
+	}
+	if _, a := v.Key(key("tab")); a.Kind != None {
+		t.Errorf("tab belongs to the host unless TabCycles: %+v", a)
+	}
+	v.TabCycles = true
+	if _, a := v.Key(key("tab")); a.Kind != Select {
+		t.Errorf("tab with TabCycles: %+v", a)
+	}
+	v.Key(key("ctrl+o"))
+	if out := render(v); !strings.Contains(out, "Go to tests") || !strings.Contains(out, "Interrupt the agent") {
+		t.Errorf("palette:\n%s", out)
+	}
+	v.Key(key("tests"))
+	if _, a := v.Key(key("enter")); a.Kind != Select || a.Index != 1 {
+		t.Errorf("palette pick: %+v", a)
+	}
+	// A sub-agent's conversation is read-only: no typing, no send, esc goes back.
+	v.Set(Conv{Key: "t1/s1", Snap: Decode(events()).Snapshot("idle"), ReadOnly: true, Placeholder: "Read-only"})
+	v.Key(key("x"))
+	if _, a := v.Key(key("enter")); a.Kind != None || v.Value() != "" {
+		t.Errorf("read-only took input: %+v %q", a, v.Value())
+	}
+	if _, a := v.Key(key("esc")); a.Kind != Back {
+		t.Errorf("esc on a read-only conversation: %+v", a)
+	}
+}

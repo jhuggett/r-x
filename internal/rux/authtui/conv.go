@@ -2,124 +2,199 @@ package authtui
 
 import (
 	"encoding/json"
-	"fmt"
-	"regexp"
 	"strings"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/rex-agents/r-x/internal/harness"
+	"github.com/rex-agents/r-x/internal/rux/authapi"
+	"github.com/rex-agents/r-x/internal/rux/chatview"
 )
 
-// threadData is a thread's stored events as the harness shows them, with the totals the
-// preview and the title line use.
-type threadData struct {
-	entries []harness.Entry
-	files   []string
-	ms      int64
-	turns   int64
-	cost    float64
+// The open conversation is drawn by chatview, the view `rux agent` uses too: this file turns
+// the authority's threads and events into what it shows (convSource → chatview.Conv) and does
+// what its keys ask.
+
+// decodeThread decodes a thread's stored events for the transcript.
+func decodeThread(evs []StoredEvent) chatview.Data {
+	raw := make([]json.RawMessage, len(evs))
+	for i, se := range evs {
+		raw[i] = se.Ev
+	}
+	return chatview.Decode(raw)
 }
 
-// worker names the agent a "[rux] worker ID ("name") ..." message comes from.
-var workerName = regexp.MustCompile(`^worker \S+ \("(.*?)"\)`)
+// convSource is everything a conversation's view is made from.
+type convSource struct {
+	t    *authapi.ThreadSummary // the thread; nil while a lead or manager isn't started
+	sub  string                 // a sub-agent of t, shown read-only
+	data chatview.Data          // t's (or sub's) decoded events
 
-// decodeThread turns stored events into transcript entries. Claude Code's stream-json goes
-// through the harness's own parser; rux's events become user, note and error entries.
-func decodeThread(evs []StoredEvent) threadData {
-	var d threadData
-	var r harness.Replay
-	for _, se := range evs {
-		var ev map[string]any
-		if json.Unmarshal(se.Ev, &ev) != nil {
-			continue
-		}
-		str := func(k string) string { s, _ := ev[k].(string); return s }
-		num := func(k string) float64 { f, _ := ev[k].(float64); return f }
-		switch str("type") {
-		case "rux_user":
-			text, from := str("text"), "you"
-			if rest, ok := strings.CutPrefix(text, "[rux] "); ok {
-				text, from = rest, "rux"
-				if m := workerName.FindStringSubmatch(rest); m != nil {
-					from = m[1]
-				}
-			}
-			r.Add(harness.Entry{Kind: "user", From: from, Text: text})
-		case "rux_error":
-			r.Add(harness.Entry{Kind: "error", Text: str("text")})
-		case "rux_asset":
-			if quiet, _ := ev["quiet"].(bool); !quiet {
-				d.files = append(d.files, str("name"))
-				r.Add(harness.Entry{Kind: "note", Text: "▤ " + cmpOr(str("caption"), str("name"))})
-			}
-		case "rux_ui":
-			spec, _ := json.Marshal(ev["spec"])
-			ask, _ := ev["ask"].(bool)
-			r.Add(harness.Entry{Kind: "ui", UI: str("ui"), Label: str("title"), Text: string(spec), Ask: ask})
-		case "rux_ui_answer":
-			for i := len(r.Entries) - 1; i >= 0; i-- {
-				if r.Entries[i].Kind == "ui" && r.Entries[i].UI == str("ui") {
-					r.Entries[i].Result = cmpOr(str("action"), "submit")
-					break
-				}
-			}
-		case "rux_interrupt":
-			r.Add(harness.Entry{Kind: "note", Text: "Interrupted"})
-		case "rux_guest_lost":
-			r.Add(harness.Entry{Kind: "note", Text: "guest gone · the next message starts a new one"})
-		case "rux_asleep":
-			r.Add(harness.Entry{Kind: "note", Text: "asleep · the guest is stopped until the next message"})
-		case "result":
-			d.ms += int64(num("duration_ms"))
-			d.turns += int64(num("num_turns"))
-			d.cost += num("total_cost_usd")
-		default:
-			r.Event(ev)
+	// For a lead or manager with no thread yet: the first message once sent, whether it is
+	// starting, and why it didn't.
+	lead              bool
+	project, projName string
+	pending, err      string
+	starting          bool
+
+	brand string               // the authority's name
+	logo  func(float64) string // its mascot; nil for none
+}
+
+// subOf is t's sub-agent id, or nil.
+func subOf(t *authapi.ThreadSummary, id string) *authapi.SubAgentSummary {
+	if t == nil {
+		return nil
+	}
+	for i := range t.SubAgents {
+		if t.SubAgents[i].ID == id {
+			return &t.SubAgents[i]
 		}
 	}
-	d.entries = r.Entries
-	return d
+	return nil
 }
 
-// snapshot is what the transcript renderer draws for a thread (or sub-agent) with the
-// given status.
-func (d *threadData) snapshot(status string) harness.Snapshot {
-	snap := harness.Snapshot{Entries: append([]harness.Entry(nil), d.entries...)}
-	switch status {
-	case "running":
-		snap.Status, snap.Detail = harness.Working, "thinking"
-		for _, e := range snap.Entries {
-			if e.Kind == "tool" && e.Running {
-				snap.Detail = e.Tool + " " + e.Label
-			}
+// role is what a thread is to the user: "lead", "manager", or its title.
+func role(t *authapi.ThreadSummary) string {
+	switch t.Kind {
+	case "lead":
+		return "lead"
+	case "manager":
+		return "manager"
+	}
+	return ansi.Truncate(cmpOr(t.Title, t.ID), 24, "…")
+}
+
+// buildConv is what chatview draws for s.
+func buildConv(s convSource) chatview.Conv {
+	t := s.t
+	var c chatview.Conv
+	status := ""
+	switch {
+	case t == nil && s.lead:
+		c.Key = "lead"
+	case t == nil:
+		c.Key = "mgr:" + s.project
+	case s.sub != "":
+		c.Key = t.ID + "/" + s.sub
+		status = "running"
+		if sa := subOf(t, s.sub); sa != nil {
+			status = sa.Status
 		}
-	case "starting", "waking":
-		snap.Status, snap.Detail = harness.Starting, status
-	case "failed":
-		snap.Status = harness.Failed
-	case "asleep", "sleeping", "lost", "destroyed":
-		snap.Status = harness.Stopped
 	default:
-		snap.Status = harness.Waiting
+		c.Key = t.ID
+		status = t.Status
 	}
-	if snap.Status != harness.Working {
-		for i := range snap.Entries {
-			snap.Entries[i].Running = false // no result is coming for these
+	c.Snap = s.data.Snapshot(status)
+	if t == nil { // not started: what's been sent so far
+		if s.pending != "" {
+			c.Snap.Entries = append(c.Snap.Entries, harness.Entry{Kind: "user", From: "you", Text: s.pending})
+		}
+		if s.err != "" {
+			c.Snap.Entries = append(c.Snap.Entries, harness.Entry{Kind: "error", Text: s.err})
+		}
+		c.Snap.Status = harness.Waiting
+		if s.starting {
+			c.Snap.Status, c.Snap.Detail = harness.Starting, "starting"
+		}
+		st := "not started"
+		if s.starting {
+			st = "starting"
+		}
+		c.Header = dot(st) + " " + stDim.Render(st)
+	} else {
+		st := status
+		c.Header = dot(st) + " " + stDim.Render(t.Authority+" · "+st)
+		if x := s.data.StatsLine(); x != "" && s.sub == "" {
+			c.Header += stDim.Render(" · " + x)
+		}
+		c.Where = t.Authority
+		if t.Guest != "" {
+			c.Where += " · " + t.Guest
+		}
+		if len(t.SubAgents) > 0 {
+			c.Agents = append(c.Agents, chatview.Agent{ID: "", Name: role(t), Status: t.Status})
+			for i, sa := range t.SubAgents {
+				c.Agents = append(c.Agents, chatview.Agent{ID: sa.ID, Name: cmpOr(sa.Name, sa.ID), Status: sa.Status})
+				if sa.ID == s.sub {
+					c.Sel = i + 1
+				}
+			}
+		}
+		if c.Snap.Status == harness.Working && s.sub == "" && len(c.Agents) > 0 {
+			c.Agents[0].Detail = c.Snap.Detail
 		}
 	}
-	return snap
+	lead := s.lead || (t != nil && t.Kind == "lead")
+	mgr := !lead && (t == nil || t.Kind == "manager")
+	name := cmpOr(s.brand, "your lead agent")
+	switch {
+	case s.sub != "":
+		c.ReadOnly = true
+		c.Placeholder = "Read-only: a sub-agent's conversation (esc to go back)"
+		if sa := subOf(t, s.sub); sa != nil {
+			c.Left = cmpOr(sa.Name, sa.ID) + stDim.Render(" on "+cmpOr(sa.Authority, t.Authority))
+			if sa.Guest != "" {
+				c.Where = cmpOr(sa.Authority, t.Authority) + " · " + sa.Guest
+			}
+		} else {
+			c.Left = s.sub
+		}
+	case lead:
+		c.Placeholder = "Talk to " + name
+		c.Left = stText.Render(cmpOr(s.brand, "lead"))
+	case mgr:
+		c.Placeholder = "Tell the manager what to do"
+		c.Left = stText.Render(cmpOr(s.projName, s.project) + " manager")
+	default:
+		c.Placeholder = "Message this thread"
+	}
+	if s.sub == "" && (lead || mgr) {
+		w := &chatview.Welcome{Logo: s.logo}
+		if lead {
+			w.Title = "Welcome to " + cmpOr(s.brand, "rux")
+			w.Lines = []string{"Your lead agent works across every project: it", "talks to their managers and starts work where", "it's needed. Say hello to start it."}
+		} else {
+			w.Title = cmpOr(s.projName, s.project) + "'s manager"
+			w.Lines = []string{"This project has no manager yet. Tell it what", "to work on; it starts sub-agents for the work."}
+			w.Rows = [][2]string{{"project", s.project}}
+		}
+		if t != nil {
+			w.Rows = append(w.Rows, [2]string{"on", t.Authority})
+		}
+		c.Welcome = w
+	}
+	return c
+}
+
+// convSource is the open conversation's source.
+func (m *Model) convSource() convSource {
+	s := convSource{brand: m.persona.Name, logo: m.logoFn(), data: m.conv}
+	if g := m.mgr; g != nil {
+		s.lead, s.project, s.projName = g.lead, g.project, cmpOr(g.name, m.projectName(g.project))
+		s.pending, s.err, s.starting = g.text, g.err, g.starting
+		s.data = chatview.Data{}
+		return s
+	}
+	s.t, s.sub = m.threadByID(m.convID), m.convSub
+	if s.t != nil {
+		s.project, s.projName = s.t.Project, m.projectName(s.t.Project)
+	}
+	return s
+}
+
+// logoFn is the authority's logo, or nil when there's none.
+func (m *Model) logoFn() func(float64) string {
+	if !m.haveLogo() {
+		return nil
+	}
+	return m.logo
 }
 
 func (m *Model) layoutConversation() {
-	w := m.convW()
-	if m.vp.Width != max(w-4, 10) {
-		defer m.repaint() // wrapped for another width
-	}
-	m.vp.Width = max(w-4, 10)
-	m.vp.Height = max(m.h-8, 3)
-	m.input.Width = max(w-6, 10)
+	m.chat.SetSize(m.convW(), max(m.h-6, 5))
 }
 
 // convStatus is the status of the open thread, or of the open sub-agent.
@@ -129,25 +204,11 @@ func (m *Model) convStatus() string {
 		return ""
 	}
 	if m.convSub != "" {
-		for _, s := range t.SubAgents {
-			if s.ID == m.convSub {
-				return s.Status
-			}
+		if s := subOf(t, m.convSub); s != nil {
+			return s.Status
 		}
 	}
 	return t.Status
-}
-
-// busy reports whether the open conversation shows a spinner.
-func (m *Model) busy() bool {
-	if m.mgr != nil {
-		return m.mgr.starting
-	}
-	switch m.convStatus() {
-	case "running", "starting", "waking":
-		return true
-	}
-	return false
 }
 
 // working reports whether the open thread is running a turn, which esc interrupts.
@@ -162,53 +223,56 @@ func (m *Model) refreshConversation() {
 	m.repaint()
 }
 
-// repaint draws the decoded thread into the viewport.
+// repaint gives the view what it shows now.
 func (m *Model) repaint() {
-	if g := m.mgr; g != nil {
-		var snap harness.Snapshot
-		if g.text != "" {
-			snap.Entries = append(snap.Entries, harness.Entry{Kind: "user", From: "you", Text: g.text})
-		}
-		if g.err != "" {
-			snap.Entries = append(snap.Entries, harness.Entry{Kind: "error", Text: g.err})
-		}
-		snap.Status = harness.Waiting
-		if g.starting {
-			snap.Status, snap.Detail = harness.Starting, "starting"
-		}
-		content := m.tr.Render(snap, m.vp.Width, false, nil, "tool:mgr:")
-		if len(snap.Entries) == 0 {
-			content = stDim.Render("This project has no manager yet. Tell it what to work on; it starts sub-agents for the work.")
-			if g.lead {
-				content = stDim.Render("Your lead agent works across every project: it talks to their managers and starts work where it's needed. Say hello to start it.")
-			}
-		}
-		m.vp.SetContent(content)
-		if m.follow {
-			m.vp.GotoBottom()
-		}
+	if m.mgr == nil && m.convID == "" {
 		return
 	}
-	if m.convID == "" {
-		return
-	}
-	m.tr.ReadOnly = m.convSub != ""
-	slot := m.convSlot()
-	m.vp.SetContent(m.tr.Render(m.conv.snapshot(m.convStatus()), m.vp.Width, m.expandAll, m.expanded[slot], "tool:"+slot+":"))
-	if m.follow {
-		m.vp.GotoBottom()
-	}
+	m.chat.Set(buildConv(m.convSource()))
 }
 
-// toggleEntry opens or closes entry i of the open conversation.
-func (m *Model) toggleEntry(i int) {
-	slot := m.convSlot()
-	if m.expanded[slot] == nil {
-		m.expanded[slot] = map[int]bool{}
+// doChat does what the conversation's keys and clicks ask.
+func (m *Model) doChat(a chatview.Action) tea.Cmd {
+	switch a.Kind {
+	case chatview.Quit:
+		m.Close()
+		return tea.Quit
+	case chatview.Back:
+		m.tab = tabPack
+		if m.mgr != nil {
+			m.mgr = nil
+		}
+		m.chat.Blur()
+	case chatview.Interrupt:
+		id := m.convID
+		m.flash = "Interrupted " + id
+		return func() tea.Msg { return sentMsg{m.c.Interrupt(id)} }
+	case chatview.Select:
+		agents := m.chat.Conv().Agents
+		if a.Index < len(agents) {
+			return m.openConv(m.convID, agents[a.Index].ID)
+		}
+	case chatview.Send:
+		text := a.Text
+		if g := m.mgr; g != nil {
+			if g.starting {
+				return nil
+			}
+			g.text, g.starting, g.err = text, true, ""
+			m.repaint()
+			return func() tea.Msg {
+				start := func() (string, error) { return m.c.StartManager(g.project, text) }
+				if g.lead {
+					start = func() (string, error) { return m.c.StartLead(text) }
+				}
+				id, err := start()
+				return mgrStartedMsg{g, id, err}
+			}
+		}
+		id := m.convID
+		return func() tea.Msg { return sentMsg{m.c.Send(id, text)} }
 	}
-	m.expanded[slot][i] = !m.expanded[slot][i]
-	m.follow = false
-	m.repaint()
+	return nil
 }
 
 // oneLine is an entry as a single line, for the preview; empty for the kinds it skips.
@@ -233,16 +297,4 @@ func oneLine(e harness.Entry, w int) string {
 		return lipgloss.NewStyle().Foreground(hRed).Render("✗ " + ansi.Truncate(first, w-2, "…"))
 	}
 	return ""
-}
-
-// statsLine is the totals shown next to the title: "3 turns · 12s".
-func (d *threadData) statsLine() string {
-	var bits []string
-	if d.turns > 0 {
-		bits = append(bits, fmt.Sprintf("%d turns", d.turns))
-	}
-	if d.ms > 0 {
-		bits = append(bits, fmt.Sprintf("%ds", d.ms/1000))
-	}
-	return strings.Join(bits, " · ")
 }

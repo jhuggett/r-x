@@ -2,9 +2,10 @@ package authtui
 
 import (
 	"fmt"
-	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"strings"
 	"time"
+
+	"github.com/rex-agents/r-x/internal/rux/authapi"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -186,7 +187,7 @@ func (m *Model) footer() string {
 		if m.working() {
 			esc = chip("esc", "interrupt") + "  " + chip("tab", "back")
 		}
-		chips = []string{chip("enter", "send"), esc, chip("ctrl+e", "expand"), chip("↑↓", "scroll"), chip("ctrl+c", "quit")}
+		chips = []string{chip("enter", "send"), esc, chip("ctrl+o", "commands"), chip("ctrl+e", "expand"), chip("↑↓", "scroll"), chip("ctrl+c", "quit")}
 	case m.tab == tabMonitor && !m.monCols:
 		chips = m.dashboardChips()
 	case m.tab == tabMonitor:
@@ -196,7 +197,7 @@ func (m *Model) footer() string {
 	case m.docked():
 		chips = m.dockChips()
 	default:
-		chips = []string{chip("←↑↓→", "move"), chip("enter", "open"), chip("v", map[bool]string{true: "tree", false: "list"}[m.listMode()]), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"),
+		chips = []string{chip("←↑↓→", "move"), chip("enter", map[bool]string{true: "details", false: "open"}[m.opts.Simple]), chip("v", map[bool]string{true: "tree", false: "list"}[m.listMode()]), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"),
 			chip("a", map[bool]string{true: "hide archived", false: "archived"}[m.archived]), chip("?", "help"), chip("q", "quit")}
 	}
 	left := m.breadcrumb()
@@ -225,17 +226,17 @@ func (m *Model) threadPreview(id string, n *node, w int) []string {
 	}
 	d := decodeThread(m.events[id])
 	var recent []string
-	for _, e := range d.entries {
+	for _, e := range d.Entries {
 		if l := oneLine(e, w); l != "" {
 			recent = append(recent, l)
 		}
 	}
 	lines := []string{kv("status", t.Status), kv("on", t.Authority+" · "+where), kv("guest", cmpOr(t.Guest, "none")),
-		kv("stats", fmt.Sprintf("%s · %d turns", uptime(durMs(d.ms)), d.turns)), "", stFaint.Render("FILES")}
-	if len(d.files) == 0 {
+		kv("stats", fmt.Sprintf("%s · %d turns", uptime(durMs(d.MS)), d.Turns)), "", stFaint.Render("FILES")}
+	if len(d.Files) == 0 {
 		lines = append(lines, stDim.Render("  none"))
 	}
-	for _, f := range d.files[max(len(d.files)-3, 0):] {
+	for _, f := range d.Files[max(len(d.Files)-3, 0):] {
 		lines = append(lines, stText.Render("  ▤ "+ansi.Truncate(f, w-4, "…")))
 	}
 	lines = append(lines, "", stFaint.Render("RECENT"))
@@ -250,61 +251,37 @@ func (m *Model) threadPreview(id string, n *node, w int) []string {
 
 // ---- other tabs ----
 
+// threadView is the open conversation, drawn by chatview (as rux agent draws it).
 func (m *Model) threadView(h int) []string {
 	w := m.convW()
-	t := m.threadByID(m.convID)
-	// The header's breadcrumb carries the title; this line is the status.
-	title := ""
-	where := ""
-	if g := m.mgr; g != nil {
-		st := "not started"
-		if g.starting {
-			st = "starting"
-		}
-		title = dot(st) + " " + stDim.Render(st)
+	m.chat.SetSize(w, h)
+	out := strings.Split(m.chat.View(), "\n")
+	for i := range out {
+		out[i] = fit(out[i], w)
 	}
-	if t != nil {
-		title = dot(t.Status) + " " + stDim.Render(t.Authority+" · "+t.Status)
-		if s := m.conv.statsLine(); s != "" {
-			title += stDim.Render(" · " + s)
-		}
-		where = t.Authority
-		if t.Guest != "" {
-			where += " · " + t.Guest
-		}
-	}
-	out := []string{fit(" "+title, w), blank(w)}
-	m.vp.Width = max(w-4, 10)
-	m.vp.Height = max(h-2-boxH, 1)
-	// Each tool call in view opens with a click.
-	slot := m.convSlot()
-	for i, e := range m.conv.entries {
-		if transcript.Opens(e) {
-			m.zones[fmt.Sprintf("tool:%s:%d", slot, i)] = func() { m.toggleEntry(i) }
-		}
-	}
-	for _, l := range strings.Split(m.vp.View(), "\n") {
-		out = append(out, fit("  "+l, w))
-	}
-	left, ph := "", "Message this thread"
-	if m.mgr != nil {
-		ph = "Tell the manager what to do"
-		if m.mgr.lead {
-			ph = "Talk to your lead agent"
-		}
-	}
-	if m.convSub != "" {
-		if t != nil {
-			left = m.subLabel(t)
-		}
-		ph = "Read-only: a sub-agent's conversation (esc to go back)"
-	}
-	m.input.Placeholder = ph
-	out = append(out, strings.Split(transcript.PromptBox(w, stFaint, left, "", func(s string) string { return s }, transcript.Truncate(where, w/2), m.input.View()), "\n")...)
 	for len(out) < h {
 		out = append(out, blank(w))
 	}
 	return out[:h]
+}
+
+// simpleHint is what enter on n says in rux --simple, which has no chat.
+func (m *Model) simpleHint(n *node) string {
+	switch {
+	case n == nil:
+		return ""
+	case n.th != nil:
+		return "no chat in rux --simple: rux agent " + n.th.ID + " talks to it"
+	case n.kind == colLeader:
+		return "no chat in rux --simple: rux agent, outside a project, talks to the lead"
+	case n.kind == colProject && !n.scratch:
+		return "no chat in rux --simple: rux agent " + n.project + " talks to its manager"
+	case n.sub != nil:
+		if t := m.selected(colThread); t != nil && t.th != nil {
+			return "no chat in rux --simple: rux agent " + t.th.ID + "/" + n.sub.ID + " shows it"
+		}
+	}
+	return ""
 }
 
 func (m *Model) formView() string {
@@ -462,7 +439,7 @@ func (m *Model) crumbs() []string {
 // closeConv leaves the open conversation for the pack.
 func (m *Model) closeConv() {
 	m.mgr, m.tab = nil, tabPack
-	m.input.Blur()
+	m.chat.Blur()
 }
 
 // monitorChips are the MONITOR tab's key hints for the selected node.

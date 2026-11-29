@@ -1,7 +1,6 @@
 package authtui
 
 import (
-	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -12,7 +11,9 @@ import (
 const dockMinW = 140
 
 // docked says the WORK list has the agent panel beside it.
-func (m *Model) docked() bool { return m.tab == tabPack && m.listMode() && m.w >= dockMinW }
+func (m *Model) docked() bool {
+	return !m.opts.Simple && m.tab == tabPack && m.listMode() && m.w >= dockMinW
+}
 
 func (m *Model) dockListW() int { return min(56, m.w*2/5) }
 
@@ -47,8 +48,8 @@ func (m *Model) syncDock() tea.Cmd {
 	if id == m.convID && m.convSub == "" && m.mgr == nil {
 		return nil
 	}
-	m.convID, m.convSub, m.mgr, m.follow = id, "", nil, true
-	m.input.SetValue("")
+	m.convID, m.convSub, m.mgr = id, "", nil
+	m.chat.SetValue("")
 	m.refreshConversation()
 	if len(m.events[m.convSlot()]) > 0 {
 		return nil
@@ -59,8 +60,7 @@ func (m *Model) syncDock() tea.Cmd {
 // dockTalk is enter on a docked selection: the keys go to the panel's input.
 func (m *Model) dockTalk() tea.Cmd {
 	m.dockFocus = true
-	m.input.Focus()
-	return textinput.Blink
+	return m.chat.Focus()
 }
 
 // dockKey takes the keys while the panel has them: esc (unless it interrupts a working agent)
@@ -68,7 +68,7 @@ func (m *Model) dockTalk() tea.Cmd {
 func (m *Model) dockKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if s := k.String(); s == "tab" || (s == "esc" && !m.working()) {
 		m.dockFocus = false
-		m.input.Blur()
+		m.chat.Blur()
 		return m, nil
 	}
 	_, cmd := m.convKey(k)
