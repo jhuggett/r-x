@@ -1,0 +1,34 @@
+package rux
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestAgentPrompt(t *testing.T) {
+	guest := agentPrompt{Role: "manager", Project: "web", Authority: "jarvis", Notes: "run go test"}.String()
+	for _, want := range []string{"You work for jarvis", "manager for the rux project web", "your own guest", `"[rux]"`, "rux share", "run go test"} {
+		if !strings.Contains(guest, want) {
+			t.Errorf("guest manager prompt lacks %q", want)
+		}
+	}
+	local := agentPrompt{Role: "manager", Project: "web", Authority: "jarvis", Notes: "run go test", Local: true, Client: "rux codex"}.String()
+	for _, want := range []string{"You work for jarvis", "manager for the rux project web", "rux codex", "own checkout", "start_thread gives a fresh agent", "update_notes", "run go test"} {
+		if !strings.Contains(local, want) {
+			t.Errorf("local manager prompt lacks %q", want)
+		}
+	}
+	for _, bad := range []string{"your own guest", "rux share", "rux ui", "Then review", "PROJECT", "CLIENT"} {
+		if strings.Contains(local, bad) {
+			t.Errorf("local manager prompt has %q", bad)
+		}
+	}
+	lead := agentPrompt{Role: "lead", Local: true}.String()
+	if !strings.HasPrefix(lead, leadRole) || !strings.Contains(lead, leadToolsText) || !strings.Contains(lead, "rux claude") ||
+		strings.Contains(lead, "rux share") || strings.Contains(lead, "own guest") || strings.Contains(lead, "You work for") {
+		t.Errorf("local lead prompt:\n%s", lead)
+	}
+	if w := (agentPrompt{}).String(); w != shareSystemPrompt+"\n\n"+spawnSystemPrompt {
+		t.Errorf("worker prompt changed")
+	}
+}
