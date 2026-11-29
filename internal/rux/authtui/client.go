@@ -291,6 +291,11 @@ func (c *Client) SubAgentEvents(id, sub string, min int) ([]StoredEvent, error) 
 	return out.Events, err
 }
 
+// Wake is POST /api/threads/{id}/wake: it starts an asleep thread's guest.
+func (c *Client) Wake(id string) error {
+	return c.do("POST", "/api/threads/"+url.PathEscape(id)+"/wake", nil, nil)
+}
+
 // Interrupt is POST /api/threads/{id}/interrupt: it ends the thread's current turn.
 func (c *Client) Interrupt(id string) error {
 	return c.do("POST", "/api/threads/"+url.PathEscape(id)+"/interrupt", nil, nil)

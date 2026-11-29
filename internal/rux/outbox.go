@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // A thread's outbox holds the user messages (the first prompt, what the user types, and
@@ -171,7 +172,20 @@ func (s *server) enqueueUser(t *thread, m wireMsg, anyState bool) (waking bool, 
 		t.mu.Unlock()
 		return false, errNoRunner
 	}
+	if m.ID == "" {
+		m.ID = newUUID()
+	}
 	err = t.queueLocked(m)
+	if err == nil && m.T == "user" && !strings.HasPrefix(m.Text, wakePrefix) {
+		// The runner announces the message (rux_user) when it hands it to the agent, which
+		// can be a wake or a turn away. This shows it in the meantime; the apps drop it once
+		// the rux_user with the same mid arrives.
+		var urls []string
+		for _, f := range m.Files {
+			urls = append(urls, f.URL)
+		}
+		t.appendLocked("rux", 0, ruxEv("rux_queued", "mid", m.ID, "text", m.Text, "images", urls))
+	}
 	t.mu.Unlock()
 	if err != nil {
 		return false, err

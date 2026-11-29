@@ -258,7 +258,7 @@ select.sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 .chip input { width: 9ch; min-width: 0; font-size: 12.5px; font-weight: 500; color: inherit; }
 .chip:focus-within { border-color: var(--accent); }
 .chip input:disabled { opacity: .6; }
-.ddl { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 8px; border-radius: 8px; color: #c0c5ca; font-size: 12.5px; font-weight: 500; position: relative; }
+.ddl { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 8px; border-radius: 8px; color: var(--select); font-size: 12.5px; font-weight: 500; position: relative; }
 .ddl:hover { color: var(--bright); }
 .ddl:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ddl select.sel { width: auto; field-sizing: content; color: inherit; font-size: 12.5px; font-weight: 500; padding-right: 2px; outline: 0 !important; }
@@ -300,6 +300,8 @@ select.sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 .turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 14px; }
 .user { color: var(--bright); white-space: pre-wrap; overflow-wrap: anywhere; display: flex; gap: 10px; padding: 10px 14px; background: var(--raise); border-radius: 10px; }
 .user::before { content: "›"; color: var(--accent); flex: none; }
+.user.queued { opacity: .6; }
+.user .qnote { font-size: 12px; color: var(--dim); margin-top: 4px; animation: blink 1.6s steps(2, start) infinite; }
 .work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .work:empty { display: none; }
 .work.folded > :not(.fold) { display: none; }
@@ -989,7 +991,23 @@ function setFoot(parts, hints = []) {
 let threads = [], projects = [], currentId = null, currentProject = null;
 // Unread: a thread replied (finished a turn) after you last looked at it.
 const seen = (() => { try { return JSON.parse(store.get("rux.seen") || "{}"); } catch { return {}; } })();
-function markSeen(id, replied) { if (!id || !replied) return; if (seen[id] !== replied) { seen[id] = replied; store.set("rux.seen", JSON.stringify(seen)); } }
+// Seen marks are merged into what's stored, newest wins: the agent panel is another page with
+// its own copy, and writing a stale copy back would undo what this page marked.
+function storeMerge(key, id, v, newer) {
+  let cur = {};
+  try { cur = JSON.parse(store.get(key) || "{}") || {}; } catch {}
+  if (cur[id] != null && !newer(v, cur[id])) return cur[id];
+  cur[id] = v; store.set(key, JSON.stringify(cur));
+  return v;
+}
+function markSeen(id, replied) {
+  if (!id || !replied || seen[id] === replied) return;
+  seen[id] = storeMerge("rux.seen", id, replied, (a, b) => new Date(a) > new Date(b));
+}
+window.addEventListener("storage", (e) => { // another page (the panel) marked something
+  if (e.key !== "rux.seen") return;
+  try { Object.assign(seen, JSON.parse(e.newValue || "{}")); } catch {}
+});
 const isUnread = (id, replied) => !!replied && id !== currentId && seen[id] != null && new Date(replied) > new Date(seen[id]);
 const threadRow = (t, cls = "") => h("a", { class: "row " + cls + (t.id === currentId ? " sel" : "") + (t.status === "destroyed" ? " gone" : "") + (isUnread(t.id, t.replied) ? " unread" : ""), href: "#/t/" + encodeURIComponent(t.id), "aria-current": t.id === currentId ? "page" : null },
   dot(t),
@@ -2835,11 +2853,20 @@ function showThread(id, proj = null, sub = null) {
 
   // The reply box: the shared composer. A thread keeps its agent, so its harness is fixed; a model
   // or effort change applies at once. Running with nothing typed, send becomes stop.
+  // A sleeping thread starts waking when it's opened (or, in the agent panel, when its box is
+  // focused), so it's usually up by the time the message is typed.
+  let woke = false;
+  function wakeSoon() {
+    if (sub || woke || !["asleep", "sleeping"].includes(meta?.status)) return;
+    woke = true;
+    api("POST", `/api/threads/${id}/wake`).catch(() => {});
+  }
   let shownSettings = null;
   const comp = composer({ placeholder: proj ? "message the manager…" : "reply…", picker: { lock: true, onChange: () => saveSettings() },
     onStop: () => interrupt(),
     onSend: (text, { images }) => api("POST", `/api/threads/${id}/messages`, { text, images }) });
   const input = comp.input, mp = comp.mp;
+  input.addEventListener("focus", wakeSoon);
   function syncSettings(force) {
     const key = (meta?.model || "") + "|" + (meta?.effort || "") + "|" + (meta?.engine || "");
     if (!force && key === shownSettings) return;
@@ -2861,7 +2888,10 @@ function showThread(id, proj = null, sub = null) {
   if (sub) comp.setDisabled("a sub-agent's conversation is read-only · message its thread instead", "a sub-agent is read-only");
 
   function setMeta(m) {
+    const first = !meta;
     meta = m;
+    if (!["asleep", "sleeping"].includes(m.status)) woke = false;
+    else if (first && !PANEL) wakeSoon();
     if (!proj) {
       titleEl.textContent = m.title; setFoot(["work", projName(m.project), m.title], keys(!!sub || m.kind === "lead.past"));
     }
@@ -2918,6 +2948,7 @@ function showThread(id, proj = null, sub = null) {
 
   // --- rendering ---
   const tools = new Map(), toolRuns = new Map();
+  const queued = new Map(), announced = new Set(); // rux_queued bubbles by mid, until their rux_user
   let setup = null, stderr = null, ws = null, curModel = "";
   let renderInto = tx; // where new turns go: tx, or an older page being built
   const uiBlocks = new Map(); // ui id -> { el, view, ask }
@@ -2941,22 +2972,34 @@ function showThread(id, proj = null, sub = null) {
   const seenEv = (() => { try { return JSON.parse(store.get("rux.seenEv") || "{}"); } catch { return {}; } })();
   let seenPtr = seenEv[id] ?? Infinity; // a thread you've never opened has nothing "new"
   const unseen = new Set();
-  const saveSeen = (n) => { if (n > (seenEv[id] || 0) || seenEv[id] == null) { seenEv[id] = n; store.set("rux.seenEv", JSON.stringify(seenEv)); } };
+  const saveSeen = (n) => { if (seenEv[id] == null || n > seenEv[id]) seenEv[id] = storeMerge("rux.seenEv", id, n, (a, b) => a > b); };
+  // Seen once half of it is on screen, or, for something taller than that allows (a long reply,
+  // a screenshot, a diff), once it fills half the screen.
   const io = new IntersectionObserver((entries) => {
     for (const en of entries) {
       const el = en.target;
-      clearTimeout(el._seenT);
-      if (en.isIntersecting && !document.hidden) el._seenT = setTimeout(() => seeIt(el), 1200);
+      const enough = en.isIntersecting && (en.intersectionRatio >= 0.5 || en.intersectionRect.height >= 0.5 * (en.rootBounds?.height || Infinity));
+      if (!enough) { clearTimeout(el._seenT); el._seenT = null; continue; }
+      if (!document.hidden && !el._seenT) el._seenT = setTimeout(() => seeIt(el), 1200);
     }
-  }, { root: main, threshold: 0.5 });
+  }, { root: main, threshold: [0, 0.1, 0.25, 0.5, 0.75, 1] });
+  // An item that's gone or folded away can't be looked at: it doesn't hold the thread back.
+  function dropHidden() {
+    for (const el of unseen) if (!el.isConnected || !el.getClientRects().length) { unseen.delete(el); io.unobserve(el); el.classList.remove("nw"); }
+  }
+  function saveUnseen() {
+    dropHidden();
+    // Everything before the oldest still-unseen item counts as seen.
+    if (unseen.size) saveSeen(Math.min(...[...unseen].map(e => +e.dataset.ev)) - 1);
+    else { saveSeen(lastId); if (meta) markSeen(meta.id, meta.replied); }
+  }
   function seeIt(el) {
+    el._seenT = null;
     if (!unseen.has(el)) return;
     unseen.delete(el); io.unobserve(el);
     el.classList.add("nw-out");
     setTimeout(() => el.classList.remove("nw", "nw-out"), 1100);
-    // Everything before the oldest still-unseen item counts as seen.
-    if (unseen.size) saveSeen(Math.min(...[...unseen].map(e => +e.dataset.ev)) - 1);
-    else { saveSeen(lastId); if (meta) markSeen(meta.id, meta.replied); }
+    saveUnseen();
     syncPill();
   }
   function markNew(el) {
@@ -3011,6 +3054,7 @@ function showThread(id, proj = null, sub = null) {
       t.work.classList.add("folded");
     }
     if (summary && !final) t.el.append(summary);
+    if (unseen.size && steps.length) saveUnseen(); // the folded steps no longer count
     if (caughtUp) syncPill();
   }
   main.addEventListener("scroll", () => { if (newReply) syncPill(); });
@@ -3198,7 +3242,16 @@ function showThread(id, proj = null, sub = null) {
       case "rux_error": add(h("div", { class: "err-line" }, ev.text));
         for (const st of [ws, setup]) if (st && !st.mark.textContent) { setMark(st.mark, false); break; }
         break;
+      case "rux_queued":
+        if (!ev.mid || announced.has(ev.mid) || queued.has(ev.mid)) break;
+        { const el = h("div", { class: "user queued" }, h("div", {}, ev.text || "",
+            (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy" }))) : null,
+            h("div", { class: "qnote" }, "sent · waiting for the agent")));
+          queued.set(ev.mid, el); renderInto.append(el);
+          if (caughtUp && atBottom()) main.scrollTop = main.scrollHeight; }
+        break;
       case "rux_user":
+        if (ev.mid) { announced.add(ev.mid); queued.get(ev.mid)?.remove(); queued.delete(ev.mid); }
         if (ev.text.startsWith("[rux] ")) {
           const m = ev.text.match(/^\[rux\] worker \S+ \("(.*?)"\)(?::| )(.*?)(?:\. Its last message|$)/m);
           const tm = ev.text.match(/^\[rux\] Action run \S+ \((.*?)\) ended: (\w+)/);

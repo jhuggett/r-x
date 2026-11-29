@@ -1077,8 +1077,9 @@ func (s *server) handleDestroy(w http.ResponseWriter, r *http.Request) {
 	writeJSONResp(w, 202, map[string]bool{"ok": true})
 }
 
-// destroyThread removes a thread's guest in the background. The thread and
-// its transcript stay.
+// destroyThread removes a thread's guest in the background. The transcript stays; a worker
+// is archived too, since with no guest it can't take a message (the archived toggle shows it).
+// A manager or lead isn't: its project starts a new one.
 func (s *server) destroyThread(t *thread) {
 	t.mu.Lock()
 	guest, backend := t.meta.Guest, t.meta.Backend
@@ -1087,15 +1088,24 @@ func (s *server) destroyThread(t *thread) {
 	}
 	t.setStatusLocked("destroying")
 	t.mu.Unlock()
+	destroyed := func() {
+		t.mu.Lock()
+		if t.meta.Kind == "" && !t.meta.Archived {
+			t.meta.Archived = true
+			t.saveMeta()
+		}
+		t.setStatusLocked("destroyed")
+		t.mu.Unlock()
+	}
 	go func() {
 		if backend == "local" {
 			s.stopLocal(t)
-			t.setStatus("destroyed")
+			destroyed()
 			return
 		}
 		if t.view().SharedGuest {
 			s.stopSharedRunner(t)
-			t.setStatus("destroyed")
+			destroyed()
 			return
 		}
 		if guest == "" {
@@ -1109,7 +1119,7 @@ func (s *server) destroyThread(t *thread) {
 			t.setStatus("failed")
 			return
 		}
-		t.setStatus("destroyed")
+		destroyed()
 	}()
 }
 

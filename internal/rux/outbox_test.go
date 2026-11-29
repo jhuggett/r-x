@@ -2,6 +2,7 @@ package rux
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -584,5 +585,66 @@ func TestFastResultStaysAfterUserEvent(t *testing.T) {
 	}
 	if users != 20 || delivered != 20 {
 		t.Fatalf("users %d delivered %d", users, delivered)
+	}
+}
+
+func TestUIAnswerWakesAsleepThread(t *testing.T) {
+	s, th, srv := testServer(t)
+	th.event(ruxEv("rux_ui", "ui", "ui-1", "title", "pick", "ask", true, "spec", json.RawMessage(`{"root":"a","elements":{"a":{"type":"Divider"}}}`)))
+	th.mu.Lock()
+	th.meta.Status = "asleep"
+	th.meta.Connected = false
+	th.mu.Unlock()
+	s.roxBin = "/nonexistent/rox" // the wake fails; the answer must stay queued
+	r := httptest.NewRequest("POST", "/api/threads/t1/ui/ui-1/answer", strings.NewReader(`{"action":"go"}`))
+	r.SetPathValue("id", th.meta.ID)
+	r.SetPathValue("ui", "ui-1")
+	w := httptest.NewRecorder()
+	s.handleUIAnswer(w, r)
+	if w.Code != 202 {
+		t.Fatalf("answering an asleep thread's UI: %d %s", w.Code, w.Body)
+	}
+	fr := dialRunner(t, srv, true)
+	got := fr.take(t, 2)
+	if !strings.Contains(got[1].Text, `action "go"`) {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// A message to an asleep thread is in the log at once (rux_queued), with the id the runner's
+// rux_user will carry, so the apps can show it while the thread wakes.
+func TestQueuedEventWhileAsleep(t *testing.T) {
+	s, th, srv := testServer(t)
+	th.mu.Lock()
+	th.meta.Status = "asleep"
+	th.mu.Unlock()
+	s.roxBin = "/nonexistent/rox"
+	if _, err := s.enqueueUser(th, wireMsg{T: "user", Text: "hello?"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.enqueueUser(th, wireMsg{T: "user", Text: wakePrefix + "a worker finished"}, false); err != nil {
+		t.Fatal(err)
+	}
+	th.mu.Lock()
+	var mids []string
+	for _, l := range th.events {
+		var se storedEvent
+		json.Unmarshal(l, &se)
+		var e struct{ Type, Mid, Text string }
+		if json.Unmarshal(se.Ev, &e) == nil && e.Type == "rux_queued" {
+			if e.Text != "hello?" || e.Mid == "" {
+				t.Errorf("queued %+v", e)
+			}
+			mids = append(mids, e.Mid)
+		}
+	}
+	th.mu.Unlock()
+	if len(mids) != 1 {
+		t.Fatalf("want one rux_queued (rux's own wake-ups aren't shown), got %v", mids)
+	}
+	fr := dialRunner(t, srv, true)
+	got := fr.take(t, 3)
+	if got[1].ID != mids[0] {
+		t.Fatalf("delivered id %q, queued mid %q", got[1].ID, mids[0])
 	}
 }

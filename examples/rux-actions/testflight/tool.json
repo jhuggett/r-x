@@ -1,0 +1,18 @@
+{
+  "description": "Build an iOS app on the Mac and upload it to TestFlight. Pass --source . (your checkout). The build runs sandboxed (no network, none of your files); signing and the upload happen afterwards with the App Store Connect API key, and Xcode picks the next build number. Takes a few minutes, and App Store Connect needs 5-15 more to process the build before testers get it.",
+  "args": [
+    {"name": "source", "type": "file", "description": "the repo checkout to build on the Mac (usually .); only files git keeps are sent"},
+    {"name": "scheme", "description": "the scheme to build instead of the project's setting"}
+  ],
+  "settings": [
+    {"name": "project", "description": "the .xcodeproj or .xcworkspace, relative to the repo root (e.g. apple/App/App.xcodeproj)"},
+    {"name": "scheme", "description": "the scheme to archive"},
+    {"name": "team_id", "description": "the Apple developer team (default: the project's DEVELOPMENT_TEAM)"}
+  ],
+  "secrets": ["ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8"],
+  "approval": "ask",
+  "concurrency": 1,
+  "timeout": "60m",
+  "max_upload_mb": 2048,
+  "run": "./run.sh"
+}

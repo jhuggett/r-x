@@ -29,6 +29,7 @@ type fake struct {
 	created    []map[string]any
 	sent       []string
 	stopped    []string            // threads interrupted
+	woken      []string            // threads woken
 	guestCalls []string            // "name:action?query" of guest actions
 	managers   []string            // "project:text" of started managers
 	made       []map[string]string // POST /api/projects bodies
@@ -219,6 +220,11 @@ func newFake(t *testing.T) *fake {
 	mux.HandleFunc("POST /api/guests/{name}/{action}", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.guestCalls = append(f.guestCalls, r.PathValue("name")+":"+r.PathValue("action")+"?"+r.URL.RawQuery)
+		f.mu.Unlock()
+	})
+	mux.HandleFunc("POST /api/threads/{id}/wake", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.woken = append(f.woken, r.PathValue("id"))
 		f.mu.Unlock()
 	})
 	mux.HandleFunc("POST /api/threads/{id}/interrupt", func(w http.ResponseWriter, r *http.Request) {
@@ -1500,5 +1506,54 @@ func TestMonitorDashboard(t *testing.T) {
 func TestListIsTheDefault(t *testing.T) {
 	if m := New(NewClient("http://127.0.0.1:1"), Options{}); !m.packList {
 		t.Fatal("the nav view should start as the list")
+	}
+}
+
+// A message sent while the thread is asleep shows at once, dimmed, until the runner hands it
+// to the agent; then it's an ordinary message, where the agent's turn starts.
+func TestQueuedMessageShows(t *testing.T) {
+	boot(t, newFake(t), 80, 24)
+	evs := []StoredEvent{
+		{ID: 1, Ev: json.RawMessage(`{"type":"rux_asleep","guest":"g"}`)},
+		{ID: 2, Ev: json.RawMessage(`{"type":"rux_queued","mid":"m1","text":"are you there?"}`)},
+		{ID: 3, Ev: json.RawMessage(`{"type":"rux_wake","text":"starting guest g"}`)},
+	}
+	r := transcript.New()
+	d := decodeThread(evs)
+	out := plain(r.Render(d.Snapshot("waking"), 80, false, nil, "c"))
+	for _, want := range []string{"are you there?", "sent · waiting for the agent"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lacks %q:\n%s", want, out)
+		}
+	}
+	evs = append(evs, StoredEvent{ID: 4, Ev: json.RawMessage(`{"type":"rux_user","mid":"m1","text":"are you there?"}`)})
+	d = decodeThread(evs)
+	out = plain(r.Render(d.Snapshot("running"), 80, false, nil, "c"))
+	if strings.Count(out, "are you there?") != 1 || strings.Contains(out, "waiting for the agent") {
+		t.Fatalf("after delivery:\n%s", out)
+	}
+	if last := d.Entries[len(d.Entries)-1]; last.Kind != "user" || last.Queued {
+		t.Fatalf("the delivered message should end the transcript: %+v", last)
+	}
+}
+
+// Opening a sleeping thread starts waking it.
+func TestOpeningWakes(t *testing.T) {
+	f := newFake(t)
+	m := boot(t, f, 120, 40)
+	th := m.threadByID("t1")
+	if m.wakeSoon("t1") != nil {
+		t.Fatal("an awake thread shouldn't be woken")
+	}
+	th.Status = "asleep"
+	cmd := m.wakeSoon("t1")
+	if cmd == nil {
+		t.Fatal("no wake for an asleep thread")
+	}
+	cmd()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.woken) != 1 || f.woken[0] != "t1" {
+		t.Fatalf("woken %v", f.woken)
 	}
 }

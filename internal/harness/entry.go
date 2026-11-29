@@ -36,6 +36,8 @@ type Entry struct {
 	At      time.Time
 	UI      string
 	Ask     bool
+	// Queued is a user message that's sent but not yet handed to the agent; UI is its id.
+	Queued bool
 }
 
 // Snapshot is a copy of what the UI shows.

@@ -69,7 +69,7 @@ func (m *Model) syncDock() tea.Cmd {
 // dockTalk is enter on a docked selection: the keys go to the panel's input.
 func (m *Model) dockTalk() tea.Cmd {
 	m.dockFocus = true
-	return m.chat.Focus()
+	return tea.Batch(m.chat.Focus(), m.wakeSoon(m.convID))
 }
 
 // dockKey takes the keys while the panel has them: esc (unless it interrupts a working agent)

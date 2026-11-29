@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The lead reaches every thread, managers included, and starts workers in the project it names.
@@ -68,5 +69,25 @@ func TestProjectDelete(t *testing.T) {
 	}
 	if c := del("nope"); c != 404 {
 		t.Fatalf("unknown project: %d", c)
+	}
+}
+
+// Removing a worker's guest archives it: with no guest it can't take a message. A manager
+// stays unarchived.
+func TestDestroyArchivesWorkers(t *testing.T) {
+	s, th, _ := testServer(t)
+	for _, kind := range []string{"", "manager"} {
+		th.mu.Lock()
+		th.meta.Kind, th.meta.Backend, th.meta.Archived, th.meta.Status = kind, "local", false, "idle"
+		th.mu.Unlock()
+		s.destroyThread(th)
+		deadline := time.Now().Add(5 * time.Second)
+		for th.view().Status != "destroyed" && time.Now().Before(deadline) {
+			time.Sleep(20 * time.Millisecond)
+		}
+		v := th.view()
+		if v.Status != "destroyed" || v.Archived != (kind == "") {
+			t.Fatalf("kind %q: status %s archived %v", kind, v.Status, v.Archived)
+		}
 	}
 }

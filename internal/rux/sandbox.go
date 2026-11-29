@@ -62,6 +62,11 @@ cmd:
 	b.WriteString("(deny file-write*)\n")
 	fmt.Fprintf(&b, "(allow file-write* (subpath %s) (subpath \"/private/var/folders\") (literal \"/dev/null\") (literal \"/dev/tty\") (literal \"/dev/dtracehelper\") (regex #\"^/dev/fd/\"))\n", q(dir))
 	fmt.Fprintf(&b, "(deny file-read* (subpath %s))\n", q(home))
+	// The folders above DIR can be stat'ed but not listed: tools that resolve their working
+	// directory (swiftc, xcodebuild) look up each one, and DIR is often under ~ (~/.rux/action-runs).
+	for p := filepath.Dir(dir); strings.HasPrefix(p, home+"/"); p = filepath.Dir(p) {
+		fmt.Fprintf(&b, "(allow file-read-metadata (literal %s))\n", q(p))
+	}
 	fmt.Fprintf(&b, "(allow file-read* (literal %s) (subpath %s)", q(home), q(dir))
 	for _, r := range reads {
 		fmt.Fprintf(&b, " (subpath %s)", q(abs(r)))
