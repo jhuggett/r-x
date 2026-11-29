@@ -75,6 +75,11 @@ func (h *toolHost) activeFor(thread string) bool {
 }
 
 func (s *server) sleepThread(t *thread) {
+	s.sleepThreadFor(t, "idle for "+s.sleepAfter.Round(time.Minute).String())
+}
+
+// sleepThreadFor stops an idle thread's guest; why says why, in its transcript.
+func (s *server) sleepThreadFor(t *thread, why string) {
 	t.mu.Lock()
 	if t.meta.Status != "idle" {
 		t.mu.Unlock()
@@ -83,7 +88,7 @@ func (s *server) sleepThread(t *thread) {
 	guest := t.meta.Guest
 	t.setStatusLocked("sleeping")
 	t.mu.Unlock()
-	t.event(ruxEv("rux_sleep", "text", fmt.Sprintf("idle for %s, so stopping guest %s until the next message", s.sleepAfter.Round(time.Minute), guest)))
+	t.event(ruxEv("rux_sleep", "text", fmt.Sprintf("%s, so stopping guest %s until the next message", why, guest)))
 	out, err := exec.Command(s.roxBin, "stop", guest).CombinedOutput()
 	t.mu.Lock()
 	defer t.mu.Unlock()

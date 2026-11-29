@@ -347,6 +347,7 @@ func (s *server) attach(t *thread) {
 			Thread: id, Authority: s.authName(), Event: json.RawMessage(line)}})
 	}
 	t.onStatus = func() {
+		go s.checkPastLead(t) // an earlier day's lead sleeps once its workers are done (leadsleep.go)
 		if !s.hub.active() {
 			return
 		}

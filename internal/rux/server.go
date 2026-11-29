@@ -265,6 +265,7 @@ func runServe(args []string) {
 	go s.monitorLoop()
 	go s.sleepLoop()
 	go s.recapLoop(context.Background())
+	go s.pastLeadLoop()
 	go fetchContainerStats() // warm the cache so the first monitor view is instant
 	go func() {
 		log.Printf("runner listener on %s (guests use %s)", *runnerListen, s.advertise)

@@ -33,6 +33,8 @@ The sidebar shows:
 
 **Every day starts a fresh session with the lead.** The first message of a local day, from the today pane, `POST /api/lead` or `rux agent lead`, starts a new lead thread for the day. An earlier day's lead session is kept read-only: its thread reports kind `lead.past`, and messages to it are refused. Its workers keep reporting to it, and its transcript stays readable.
 
+An earlier day's lead keeps its guest running until every worker it started is done, then goes to sleep the way idle guests do (`rox stop`, whatever `--sleep-after` says). A worker is done when it's idle with no turn in progress and no message waiting, asleep, archived, destroyed or failed. A past lead with no workers sleeps straight away. The authority checks when the day ends (every minute) and whenever the lead or one of its workers changes status. A worker reporting back to a sleeping past lead wakes it like any message does. Once that turn ends and the workers are done, it sleeps again.
+
 The **today pane** (the lead selected) has the date, the chips (session, threads today, working now), a composer to the lead with harness, model and effort pickers, and suggestions. Its YESTERDAY card shows the latest earlier day; "pick up where yesterday left off" sends the lead that day's recap and what's still open. Its TODAY SO FAR cards show today's threads. Once the lead has a session, selecting the lead shows its conversation; select it again for the today pane.
 
 ## Recaps
