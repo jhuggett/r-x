@@ -11,7 +11,7 @@ The environment variables rux reads, and where it keeps its files.
 
 | Variable | Used for |
 | --- | --- |
-| `REX_SESSION`, `REX_BLOCK` | set by Rex; `rux claude`, `rux agent`, `/pane` and `/shell` need them (`rux agent --session` replaces the first) |
+| `REX_SESSION`, `REX_BLOCK` | set by Rex; `rux agent`, `/pane` and `/shell` need them (`rux agent --session` replaces the first) |
 | `RUX_HARNESS_CONFIG` | the harness config's path, instead of `~/.rux/harness.json` |
 | `RIX_BIN` | the `rix` binary rux runs for secrets and credentials |
 | `RUX_HOME` | the authority's data directory instead of `~/.rux` (pidfile, socket, threads) |

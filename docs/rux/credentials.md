@@ -67,4 +67,4 @@ This is for [`rux serve`](serve.md) threads:
 - Guests get no SSH keys: rux starts them with `rox up --no-git-agent`, and SSH remotes are rewritten
   to HTTPS.
 
-The harness and `rux agent` guests are different: they clone over SSH with your key through rix's Git agent (see [sub-agent guests](rux-claude.md#sub-agent-guests)).
+The harness and `rux agent` guests are different: they clone over SSH with your key through rix's Git agent (see [sub-agent guests](rux-agent.md#sub-agent-guests)).
