@@ -59,17 +59,26 @@ func shellDirectory(name string, checkouts []checkoutDir, home, key string) (str
 	return home, nil
 }
 
-func shellCommand(socket, directory, session string) []string {
+func shellCommand(socket, directory, session string, command ...string) []string {
 	argv := []string{"env", "SSH_AUTH_SOCK=" + guestGitSocket(path.Dir(socket))}
 	if session != "" {
 		// A session means a Rex provider set the guest up, and its server listens at socket.
 		argv = append(argv, "REX_SERVER=unix://"+socket, "REX_SESSION="+session)
 	}
+	if len(command) > 0 {
+		// The command runs through the login shell, so it finds what the guest's profile puts on PATH.
+		argv = append(argv, "sh", "-c", `cd "$1" && shift && exec "${SHELL:-/bin/sh}" -lc 'exec "$@"' sh "$@"`, "rox", directory)
+		return append(argv, command...)
+	}
 	return append(argv, "sh", "-c", `cd "$1" && exec "${SHELL:-/bin/sh}" -l`, "rox", directory)
 }
 
 // Shell opens an interactive shell in a guest here.
-func Shell(name, key string) error {
+func Shell(name, key string) error { return ShellCommand(name, key, nil) }
+
+// ShellCommand runs command in a guest here with a terminal, from the shell's directory. With
+// no command it opens the shell itself.
+func ShellCommand(name, key string, command []string) error {
 	g, err := readyGuest(name)
 	if err != nil {
 		return err
@@ -93,7 +102,7 @@ func Shell(name, key string) error {
 			session = p.SessionID
 		}
 	}
-	argv := remoteCommand(g, shellCommand(g.GuestSocket, dir, session), "", true)
+	argv := remoteCommand(g, shellCommand(g.GuestSocket, dir, session, command...), "", true)
 	return sys.R.Replace(argv, map[string]string{"TERM": "xterm-256color"})
 }
 
@@ -479,8 +488,8 @@ func Route(command, name, host string, run func(host string, entry contract.Entr
 }
 
 // RouteShell opens a shell in a guest on another host.
-func RouteShell(host string, entry contract.Entry, key string) error {
-	return remoteShell(host, entry.Name, key)
+func RouteShell(host string, entry contract.Entry, key string, command ...string) error {
+	return remoteShell(host, entry.Name, key, command...)
 }
 
 // RouteForward forwards ports to a guest on another host.

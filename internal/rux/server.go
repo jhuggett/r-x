@@ -1285,13 +1285,29 @@ func (t *thread) statusFromEventLocked(ev json.RawMessage) {
 		t.meta.SetupFailed = true
 		t.setStatusLocked("failed")
 		t.saveMeta()
-	case "rux_user":
-		t.setStatusLocked("running")
-	case "result", "rux_exit":
-		if e.Type == "result" {
-			t.meta.Replied = time.Now()
-			t.saveMeta()
+	case "rux_native":
+		var n struct{ State string }
+		if json.Unmarshal(ev, &n) == nil {
+			switch n.State {
+			case "handed_off":
+				t.setStatusLocked("native")
+			case "released":
+				if t.meta.Status == "native" {
+					t.setStatusLocked("idle")
+				}
+			}
 		}
+	case "rux_user":
+		if t.meta.Status != "native" { // a turn taken natively, imported on handback
+			t.setStatusLocked("running")
+		}
+	case "rux_exit":
+		if t.meta.Status != "native" {
+			t.setStatusLocked("idle")
+		}
+	case "result":
+		t.meta.Replied = time.Now()
+		t.saveMeta()
 		t.setStatusLocked("idle")
 	case "assistant":
 		if txt := assistantText(ev); txt != "" {
@@ -1561,6 +1577,8 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/threads/{id}/events/page", s.handleEventsPage)
 	app.HandleFunc("POST /api/threads/{id}/messages", s.handleMessage)
 	app.HandleFunc("POST /api/threads/{id}/interrupt", s.handleInterrupt)
+	app.HandleFunc("POST /api/threads/{id}/native", s.handleNative)
+	app.HandleFunc("POST /api/threads/{id}/native/release", s.handleNativeRelease)
 	app.HandleFunc("POST /api/threads/{id}/sleep", s.handleSleep)
 	app.HandleFunc("POST /api/threads/{id}/wake", s.handleWake)
 	app.HandleFunc("POST /api/threads/{id}/destroy", s.handleDestroy)

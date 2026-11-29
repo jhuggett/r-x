@@ -187,7 +187,7 @@ func (m *Model) footer() string {
 		if m.working() {
 			esc = chip("esc", "interrupt") + "  " + chip("tab", "back")
 		}
-		chips = []string{chip("enter", "send"), esc, chip("ctrl+o", "commands"), chip("ctrl+e", "expand"), chip("↑↓", "scroll"), chip("ctrl+c", "quit")}
+		chips = []string{chip("enter", "send"), esc, chip("ctrl+o", "commands"), chip("ctrl+t", "native"), chip("ctrl+e", "expand"), chip("↑↓", "scroll"), chip("ctrl+c", "quit")}
 	case m.tab == tabMonitor && !m.monCols:
 		chips = m.dashboardChips()
 	case m.tab == tabMonitor:
@@ -197,8 +197,13 @@ func (m *Model) footer() string {
 	case m.docked():
 		chips = m.dockChips()
 	default:
-		chips = []string{chip("←↑↓→", "move"), chip("enter", map[bool]string{true: "details", false: "open"}[m.opts.Simple]), chip("v", map[bool]string{true: "tree", false: "list"}[m.listMode()]), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"),
-			chip("a", map[bool]string{true: "hide archived", false: "archived"}[m.archived]), chip("?", "help"), chip("q", "quit")}
+		open := []string{chip("enter", "open"), chip("o/O", "pane/native")}
+		if m.opts.Simple { // enter opens the agent outside the TUI; N natively
+			open = []string{chip("enter", "open"), chip("N", "native")}
+		}
+		chips = append([]string{chip("←↑↓→", "move")}, open...)
+		chips = append(chips, chip("v", map[bool]string{true: "tree", false: "list"}[m.listMode()]), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"),
+			chip("a", map[bool]string{true: "hide archived", false: "archived"}[m.archived]), chip("?", "help"), chip("q", "quit"))
 	}
 	left := m.breadcrumb()
 	if m.tab == tabThread { // the header already shows where we are

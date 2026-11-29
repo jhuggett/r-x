@@ -111,6 +111,7 @@ func TestChatShowsAThreadAndItsSubAgents(t *testing.T) {
 
 // rux --simple: no dock, and enter on a thread says how to chat instead of opening it.
 func TestSimpleHasNoChat(t *testing.T) {
+	stubOpener(t, "linux") // no Rex, no display: enter only says what to run
 	m := boot(t, newFake(t), 170, 45)
 	m.opts.Simple = true
 	press(m, "v", "down", "down", "down", "down") // the list: fix the login bug (t1)

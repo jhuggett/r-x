@@ -65,6 +65,12 @@ func Decode(evs []json.RawMessage) Data {
 			}
 		case "rux_interrupt":
 			r.Add(harness.Entry{Kind: "note", Text: "Interrupted"})
+		case "rux_native":
+			if note := nativeNote(ev); note != "" {
+				r.Add(harness.Entry{Kind: "note", Text: note})
+			}
+		case "rux_native_held":
+			r.Add(harness.Entry{Kind: "note", Text: "⇄ message held until the native session is handed back"})
 		case "rux_guest_lost":
 			r.Add(harness.Entry{Kind: "note", Text: "guest gone · the next message starts a new one"})
 		case "rux_asleep":
@@ -136,4 +142,38 @@ func cmpOr(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// nativeNote describes a native handoff event (rux agent --native), or "" for none worth showing.
+func nativeNote(ev map[string]any) string {
+	str := func(k string) string { s, _ := ev[k].(string); return s }
+	switch str("state") {
+	case "handed_off":
+		if already, _ := ev["already"].(bool); already {
+			return ""
+		}
+		return "⇄ opened in " + harnessName(str("harness")) + " (session " + str("session") + "); messages wait until it's handed back"
+	case "released":
+		if already, _ := ev["already"].(bool); already {
+			return ""
+		}
+		note := "⇄ handed back to rux"
+		if n, _ := ev["imported"].(float64); n > 0 {
+			note += fmt.Sprintf(" · %d native messages above", int(n))
+		}
+		return note
+	case "busy", "error", "attached":
+		return "⇄ not opened natively: " + str("error")
+	}
+	return ""
+}
+
+func harnessName(h string) string {
+	switch h {
+	case "claude":
+		return "Claude Code"
+	case "codex":
+		return "Codex"
+	}
+	return cmpOr(h, "its harness")
 }

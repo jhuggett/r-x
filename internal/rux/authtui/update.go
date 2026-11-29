@@ -108,6 +108,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.flash = msg.done
 		}
 		return m, m.fetchPack()
+	case openedMsg:
+		m.flash = msg.flash
+		return m, nil
 	case shellDoneMsg:
 		if msg.err != nil {
 			m.flash = "shell: " + errMessage(msg.err)
@@ -245,10 +248,17 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if id := m.dockTarget(); m.docked() && id != "" {
 			return m, m.openConv(id, "")
 		}
-	case "enter":
+	case "o", "O", "N": // the selected agent outside the TUI: as rux shows it (o) or in its own harness (O, N)
+		native := s != "o"
 		if m.opts.Simple {
-			m.flash = m.simpleHint(m.current())
-			return m, m.wantPreview()
+			return m, m.simpleOpen(native)
+		}
+		if id := m.agentTarget(); id != "" && s != "N" {
+			return m, m.openAgentPane(id, native)
+		}
+	case "enter":
+		if m.opts.Simple { // no chat here: open it in a Rex pane or a terminal window
+			return m, m.simpleOpen(false)
 		}
 		if m.docked() && m.dockTarget() != "" {
 			return m, m.dockTalk()
@@ -276,7 +286,7 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	default:
 		// Typing on a project that has no manager starts one with what's typed.
-		if n := m.current(); !m.opts.Simple && len(k.Runes) > 0 && m.focus == colProject && n != nil && n.noMgr && !n.scratch && !strings.ContainsRune("q?anvm,f", k.Runes[0]) {
+		if n := m.current(); !m.opts.Simple && len(k.Runes) > 0 && m.focus == colProject && n != nil && n.noMgr && !n.scratch && !strings.ContainsRune("q?anvm,foON", k.Runes[0]) {
 			return m, m.openManagerConv(n, string(k.Runes))
 		}
 	}
@@ -351,8 +361,7 @@ func (m *Model) openConv(id, sub string) tea.Cmd {
 		if sub != "" {
 			ref += "/" + sub
 		}
-		m.flash = "no chat in rux --simple: rux agent " + ref + " talks to it"
-		return nil
+		return m.openOutside(ref, false)
 	}
 	m.convID, m.convSub, m.tab, m.mgr = id, sub, tabThread, nil
 	m.chat.SetValue("")
@@ -375,6 +384,9 @@ func (m *Model) convKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if k.String() == "tab" {
 		m.closeConv()
 		return m, nil
+	}
+	if k.String() == "ctrl+t" && m.convID != "" && m.convSub == "" { // this agent in its own harness, outside the TUI
+		return m, m.openAgentPane(m.convID, true)
 	}
 	if k.String() == "esc" {
 		m.repaint() // whether esc interrupts depends on the status now

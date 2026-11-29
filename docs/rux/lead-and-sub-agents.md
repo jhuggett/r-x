@@ -87,7 +87,7 @@ or the web app) picks them up again.
 The authority TUI's conversation (bare `rux`: `enter` on a thread, a manager or the lead, docked beside the
 list on a wide terminal or full screen) is the same view, from the same package (`internal/rux/chatview`),
 fed by the same events. There, `tab` goes back to the nav view and `ctrl+n` / `ctrl+p` switch agents.
-`rux --simple` is the authority TUI without any conversation.
+`rux --simple` is the authority TUI without any conversation: `enter` opens the agent with `rux agent` in a Rex pane or a new terminal window ([rux --simple](authority-tui.md#rux---simple)). `rux agent REF --native` opens the agent in its own harness, and `--pane` in a Rex pane ([rux in Rex](rex.md)).
 
 ## What happened to the in-process harness
 

@@ -63,6 +63,8 @@ type runner struct {
 
 	sessionID string
 	started   atomic.Bool // claude has persisted the session, so use --resume
+	busy      atomic.Bool // a turn is in progress: a message went to the agent and its result hasn't come
+	native    *nativeHold // the session is handed off to its native harness; guarded by procMu
 	upgrading atomic.Bool
 
 	procMu   sync.Mutex
@@ -127,6 +129,7 @@ func runRunner(args []string) {
 		log.Fatal(err)
 	}
 	r.loadInbox()
+	r.restoreNative()
 	log.Printf("runner: thread %s, dir %s, session %s, %d stored events", r.thread, r.dir, r.sessionID, r.seq)
 	r.setupGitEnv()
 	go r.prepare()
@@ -305,6 +308,10 @@ func (r *runner) handle(m wireMsg, reply func(wireMsg)) {
 		if r.accept(m) {
 			reply(wireMsg{T: "ack", ID: m.ID})
 		}
+	case "native":
+		go r.handoff(m.ID, m.Info["force"] == "1")
+	case "native_release":
+		go r.release(m.ID)
 	case "upgrade":
 		go r.upgrade()
 	case "settings":
@@ -335,6 +342,9 @@ func (r *runner) sendUser(id, text string, files ...attachment) error {
 		r.procMu.Unlock()
 		time.Sleep(time.Second)
 		r.procMu.Lock()
+	}
+	if r.native != nil { // the session is open in its native harness: hold the message
+		return errNative
 	}
 	for r.cmd != nil && r.cmd == r.retiring { // wait for it to exit, then start afresh
 		done := r.done
@@ -400,6 +410,7 @@ func (r *runner) sendUser(id, text string, files ...attachment) error {
 		r.retiring = r.cmd
 		return fmt.Errorf("writing to claude: %w", err)
 	}
+	r.busy.Store(true)
 	if id != "" {
 		r.emit(ruxEv("rux_delivered", "id", id)) // the dedupe record: claude has all of it
 	}
@@ -412,35 +423,12 @@ func (r *runner) startClaude() error {
 	if cli == "codex" && r.engine != "harness" {
 		return r.startAgent(r.codexBridge(model))
 	}
-	args := []string{"-p",
+	args := append([]string{"-p",
 		"--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		// No approvals UI yet: anything not pre-allowed is denied instead of hanging.
 		"--permission-prompts", "none",
-	}
-	tools := r.allowedTools
-	if r.httpBase != "" && r.engine != "harness" {
-		// Every thread gets the authority's tools for starting and managing sub-agents.
-		cfg, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"rux": map[string]any{
-			"type": "http", "url": r.httpBase + "/mcp", "headers": map[string]string{"Authorization": "Bearer " + r.token}}}})
-		args = append(args, "--mcp-config", string(cfg))
-		tools = strings.TrimSpace(tools + " mcp__rux")
-	}
-	if tools != "" {
-		args = append(args, "--allowedTools", tools)
-	}
-	if model != "" {
-		args = append(args, "--model", model)
-	}
-	if r.effort != "" {
-		args = append(args, "--effort", r.effort)
-	}
-	prompt := agentPrompt{Role: r.role, Project: r.project, Authority: r.authority, Notes: r.notes}.String()
-	args = append(args, "--append-system-prompt", prompt)
-	if r.started.Load() {
-		args = append(args, "--resume", r.sessionID)
-	} else {
-		args = append(args, "--session-id", r.sessionID)
-	}
+	}, r.claudeSessionArgs(model)...)
+	prompt := r.systemPrompt()
 	bin := r.claudeBin
 	if r.engine == "harness" {
 		// rux's own loop speaks the same stream-json, so nothing downstream changes.
@@ -527,6 +515,7 @@ func (r *runner) startAgent(bin string, args []string) error {
 				continue
 			}
 			r.noteStarted(b)
+			r.noteTurn(b)
 			r.emit(b)
 		}
 	}()
@@ -544,6 +533,7 @@ func (r *runner) startAgent(bin string, args []string) error {
 		r.procMu.Lock()
 		if r.cmd == cmd {
 			r.cmd, r.stdin = nil, nil
+			r.busy.Store(false)
 		}
 		close(done)
 		r.procMu.Unlock()

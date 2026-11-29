@@ -157,3 +157,22 @@ func TestKeysBecomeActions(t *testing.T) {
 		t.Errorf("esc on a read-only conversation: %+v", a)
 	}
 }
+
+func TestNativeNotes(t *testing.T) {
+	d := Decode([]json.RawMessage{
+		json.RawMessage(`{"type":"rux_native","id":"n1","state":"handed_off","harness":"claude","session":"s1","attach":["x"]}`),
+		json.RawMessage(`{"type":"rux_native_held","id":"m1"}`),
+		json.RawMessage(`{"type":"rux_native","id":"n1","state":"released","imported":3}`),
+		json.RawMessage(`{"type":"rux_native","id":"n2","state":"busy","error":"mid-turn"}`),
+	})
+	var notes []string
+	for _, e := range d.Entries {
+		if e.Kind == "note" {
+			notes = append(notes, e.Text)
+		}
+	}
+	want := "⇄ opened in Claude Code (session s1); messages wait until it's handed back|⇄ message held until the native session is handed back|⇄ handed back to rux · 3 native messages above|⇄ not opened natively: mid-turn"
+	if strings.Join(notes, "|") != want {
+		t.Errorf("notes %q", notes)
+	}
+}

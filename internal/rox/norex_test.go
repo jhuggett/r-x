@@ -227,3 +227,35 @@ func TestHostTransportSelection(t *testing.T) {
 		t.Error("accepted a missing transport")
 	}
 }
+
+func TestShellRunsACommandWithATerminal(t *testing.T) {
+	fake := noRex(t, nil)
+	readyRecord(t)
+	if err := ShellCommand(sampleName, "", []string{"claude", "--resume", "s 1"}); err != nil {
+		t.Fatal(err)
+	}
+	shell := fake.Ran("-t")
+	if len(shell) == 0 {
+		t.Fatalf("no ssh -t: %+v", fake.Calls)
+	}
+	line := shell[len(shell)-1].Line()
+	for _, want := range []string{"SSH_AUTH_SOCK=", `exec "$@"`, "claude", "--resume", "/home/workspace/web"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("shell command lacks %s: %s", want, line)
+		}
+	}
+	if strings.Contains(line, `exec "${SHELL:-/bin/sh}" -l'`) {
+		t.Errorf("opened a plain shell: %s", line)
+	}
+}
+
+func TestRouteShellPassesTheCommand(t *testing.T) {
+	fake := noRex(t, func(sys.Call) sys.Result { return sys.Result{} })
+	t.Setenv("ROX_HOSTS", "mini.tail1.ts.net")
+	if err := RouteShell("mini.tail1.ts.net", contract.Entry{Name: sampleName}, "", "rux", "__attach"); err != nil {
+		t.Fatal(err)
+	}
+	if shell := fake.Ran("shell "+sampleName+" -- rux __attach", "-t -- mini.tail1.ts.net"); len(shell) != 1 {
+		t.Fatalf("shell %+v", fake.Calls)
+	}
+}

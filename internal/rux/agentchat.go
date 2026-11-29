@@ -1,7 +1,9 @@
 package rux
 
 import (
+	"flag"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -25,27 +27,101 @@ const agentChatUsage = `usage: rux agent [REF]
   rux agent THREAD          a thread (id or title)
   rux agent THREAD/SUB      a sub-agent of a thread, read-only (or the sub-agent's id alone)
 
+  rux agent REF --native    the agent's own harness (Claude Code, Codex) on its session, in its guest;
+                            rux holds its messages until you exit (--force interrupts a turn)
+  rux agent REF --pane      open it (or --native) in a new Rex pane beside this one
+  rux agent --list [--json] the agents: the lead, managers, threads and sub-agents
+
 The authority starts if it isn't running. A lead or manager that doesn't exist yet starts with
 your first message. rux agent spawn|ls|read|send|wait|focus|stop are the Rex-pane commands.
 `
 
-// runAgentChatCmd is `rux agent [REF]`.
+// runAgentChatCmd is `rux agent [REF] [--native [--force]] [--pane] [--list]`.
 func runAgentChatCmd(args []string) {
 	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
 		fmt.Print(agentChatUsage)
 		return
 	}
-	if len(args) > 1 || (len(args) == 1 && strings.HasPrefix(args[0], "-")) {
+	fs := flag.NewFlagSet("rux agent", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	o := agentFlags(fs)
+	var pos []string
+	rest := args
+	for {
+		if err := fs.Parse(rest); err != nil {
+			fmt.Fprintf(os.Stderr, "rux agent: %v.\n"+
+				"Open the conversation, then type your message (the in-process harness, and its --model and prompt arguments, are gone).\n\n%s", err, agentChatUsage)
+			os.Exit(2)
+		}
+		if rest = fs.Args(); len(rest) == 0 {
+			break
+		}
+		pos, rest = append(pos, rest[0]), rest[1:]
+	}
+	if *o.authority != "" {
+		os.Setenv("RUX_AUTHORITY_URL", *o.authority)
+	}
+	if *o.list {
+		agentListing(o)
+		return
+	}
+	if len(pos) > 1 {
 		fmt.Fprintf(os.Stderr, "rux agent: takes one thread, project or sub-agent, or nothing; got %q.\n"+
 			"Open the conversation, then type your message (the in-process harness, and its --model and prompt arguments, are gone).\n\n%s",
-			strings.Join(args, " "), agentChatUsage)
+			strings.Join(pos, " "), agentChatUsage)
 		os.Exit(2)
 	}
 	ref := ""
-	if len(args) == 1 {
-		ref = args[0]
+	if len(pos) == 1 {
+		ref = pos[0]
 	}
-	runAgentChat(ref)
+	switch {
+	case *o.pane:
+		if ref == "" {
+			ref = "lead"
+			if p, ok, _ := cwdProject(); ok && p.ID != scratchID {
+				ref = p.ID
+			}
+		}
+		if err := openInPane(ref, o); err != nil {
+			fail("rux agent: %v", err)
+		}
+	case *o.native:
+		os.Exit(runAgentNative(ref, *o.force))
+	default:
+		runAgentChat(ref)
+	}
+}
+
+// runAgentNative is rux agent REF --native: the agent's own harness on its session, here.
+func runAgentNative(ref string, force bool) int {
+	url, err := ensureAuthority()
+	if err != nil {
+		fail("rux agent: %v", err)
+	}
+	ts, err := listThreads(true)
+	if err != nil {
+		fail("rux agent: %v", err)
+	}
+	ps, err := listProjects(false)
+	if err != nil {
+		fail("rux agent: %v", err)
+	}
+	wd, _ := os.Getwd()
+	tg, err := resolveAgentRef(ref, wd, ts, ps)
+	if err != nil {
+		fail("rux agent: %v", err)
+	}
+	id, err := nativeThreadID(tg, ts)
+	if err != nil {
+		fail("rux agent: %v", err)
+	}
+	c := authtui.NewClient(url)
+	pack, err := c.Pack()
+	if err != nil {
+		fail("rux agent: reading the pack: %v", err)
+	}
+	return openNative(c, pack, id, force)
 }
 
 // runAgentChat opens the conversation ref names ("": by this directory). It's the seam
@@ -131,7 +207,7 @@ func runSimpleTUI() {
 	if err != nil {
 		fail("rux: %v", err)
 	}
-	if err := authtui.Run(url, authtui.Options{Logo: trexLogo, Mascot: mascotLogo, Simple: true}); err != nil {
+	if err := authtui.Run(url, authtui.Options{Logo: trexLogo, Mascot: mascotLogo, Simple: true, Self: selfExe()}); err != nil {
 		fail("rux: %v", err)
 	}
 }

@@ -17,7 +17,7 @@ var RoxSpecs = map[string]Spec{
 	"start":             {Args: "name", Pick: "name", Title: "Rox: Start a Stopped Guest"},
 	"stop":              {Args: "name", Pick: "name", Title: "Rox: Stop a Guest"},
 	"down":              {Args: "name?", Pick: "name", Title: "Rox: Remove a Guest"},
-	"shell":             {Args: "name,project?", Pick: "name", Title: "Rox: Open a Shell in a Guest"},
+	"shell":             {Args: "name,project?,command*", Pick: "name", Title: "Rox: Open a Shell in a Guest"},
 	"forward":           {Args: "name,ports+", Pick: "name", Title: "Rox: Forward Ports to a Guest"},
 	"cp":                {Args: "name,copies+", Pick: "name", Title: "Rox: Copy Files into a Guest"},
 	"funnel add":        {Args: "name,port", Pick: "name", Title: "Rox: Put a Guest Port on the Internet"},

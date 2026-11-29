@@ -30,6 +30,8 @@ type Options struct {
 	Simple bool
 	// Run runs the program (rux passes one that reports shift+enter); nil: tea's own.
 	Run func(m tea.Model, opts ...tea.ProgramOption) (tea.Model, error)
+	// Self is the rux binary, for opening an agent outside the TUI (a Rex pane or a terminal window).
+	Self string
 }
 
 type tab int

@@ -396,11 +396,16 @@ func init() {
 				run:     func([]string) { simpleTUIFn() }},
 			{name: "agent", group: groupTalk, synopsis: "rux agent [PROJECT|THREAD|THREAD/SUB]", args: true,
 				summary: "chat with the lead, a project's manager, or a thread or sub-agent",
-				usage:   "rux agent [PROJECT|THREAD|THREAD/SUB]",
+				usage:   "rux agent [PROJECT|THREAD|THREAD/SUB] [--native [--force]] [--pane]\nrux agent --list [--json]",
 				long: `With no argument: the lead outside a project directory, or this directory's project manager
 inside one. PROJECT is a project's id or name: chat with its manager. THREAD is a thread's id
-(or a unique prefix of it, or its title), and THREAD/SUB one of its sub-agents.`,
-				run: func(args []string) { agentChatFn(args) },
+(or a unique prefix of it, or its title), and THREAD/SUB one of its sub-agents.
+
+--native opens the agent's own harness (Claude Code or Codex) on its session instead, in its
+guest (rox shell) or on its host: rux hands the session off, holds the thread's messages, and
+takes it back when you exit. --pane opens either in a new Rex pane. See docs/rux/rex.md.`,
+				flags: func(fs *flag.FlagSet) { agentFlags(fs) },
+				run:   func(args []string) { agentChatFn(args) },
 				subs: []*command{
 					deprecatedAgentSub("spawn", "rux thread start"),
 					deprecatedAgentSub("ls", "rux thread ls"),
@@ -541,6 +546,16 @@ The first run installs Chromium, which takes about a minute.`,
 				run:     runSandbox},
 
 			// Other
+			{name: "rex", group: groupOther, synopsis: "rux rex install|uninstall|lua",
+				summary: "rux as Rex actions: open any agent in a Rex pane, as rux shows it or in its own harness",
+				long:    "The actions are in Rex's palette under Rux (Rux: Open an Agent…), and run with rex do. See docs/rux/rex.md.",
+				run:     runRex,
+				subs: []*command{
+					{name: "install", summary: "write rux.lua beside Rex's init.lua, load it from there, and reload Rex",
+						usage: "rux rex install [--no-reload]"},
+					{name: "uninstall", summary: "remove rux.lua and its line in init.lua", usage: "rux rex uninstall"},
+					{name: "lua", summary: "print rux.lua", usage: "rux rex lua"},
+				}},
 			{name: "version", aliases: []string{"--version"}, group: groupOther, summary: "print the version", usage: "rux version",
 				run: func([]string) { fmt.Println("rux", Version) }},
 			{name: "help", group: groupOther, synopsis: "rux help [COMMAND...] [--all]", args: true,
@@ -561,6 +576,18 @@ The first run installs Chromium, which takes about a minute.`,
 			internal("git-credential", "the Git credential helper guests use", func(a []string) { runGitCredential(a) }),
 			internal("codex-bridge", "Codex's bridge to a thread", func(a []string) { runCodexBridge(a) }),
 			internal("headless", "an agent without a UI, in stream-json", func(a []string) { runHeadless(a) }),
+			internal("__attach", "a thread's native harness on its handed-off session (rux agent --native)", func(a []string) { runAttach(a) }),
+			{name: "tui", hidden: true, group: groupOther, summary: "the authority TUI, as bare rux (Rex actions need a command)",
+				usage: "rux tui [--simple]", flags: func(fs *flag.FlagSet) {
+					fs.Bool("simple", false, "the nav, monitor and settings, with no chat (rux --simple)")
+				},
+				run: func(args []string) {
+					if slices.Contains(args, "--simple") || slices.Contains(args, "-simple") {
+						simpleTUIFn()
+					} else {
+						tuiFn()
+					}
+				}},
 			internal("statusline", "Claude Code's status line", func(a []string) { runStatusLine(a) }),
 		},
 	}

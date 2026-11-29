@@ -286,7 +286,7 @@ func afterRemoteLaunch(text, host string, open bool) {
 }
 
 // remoteShell opens a shell in a guest on another host: rox shell there, over the transport.
-func remoteShell(host string, name, key string) error {
+func remoteShell(host string, name, key string, command ...string) error {
 	t, err := Transport()
 	if err != nil {
 		return err
@@ -294,6 +294,9 @@ func remoteShell(host string, name, key string) error {
 	argv := []string{"shell", name}
 	if key != "" {
 		argv = append(argv, key)
+	}
+	if len(command) > 0 {
+		argv = append(append(argv, "--"), command...)
 	}
 	return runRemote(t.Command(host, CommandOptions{TTY: true}, argv))
 }
