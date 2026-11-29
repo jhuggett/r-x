@@ -35,6 +35,10 @@ type fake struct {
 	fsPaths    []string            // GET /api/fs/dirs queries (path + hidden)
 	headers    []http.Header       // of each pack stream request
 	prefs      authapi.Prefs       // GET/PUT /api/prefs
+	days       *authapi.Days       // GET /api/days; nil answers 404, as an older authority does
+	recaps     map[string]authapi.Recap
+	dayAsks    []string // dates GET /api/days/{date} was asked for
+	leads      []string // POST /api/lead texts
 	sse        chan string
 	srv        *httptest.Server
 }
@@ -239,6 +243,46 @@ func newFake(t *testing.T) *fake {
 		}
 		f.prefs = p
 		json.NewEncoder(w).Encode(p)
+	})
+	mux.HandleFunc("GET /api/days", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.days == nil {
+			http.NotFound(w, r)
+			return
+		}
+		json.NewEncoder(w).Encode(f.days)
+	})
+	mux.HandleFunc("GET /api/days/{date}", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		date := r.PathValue("date")
+		f.dayAsks = append(f.dayAsks, date)
+		if f.days == nil {
+			http.NotFound(w, r)
+			return
+		}
+		for _, d := range f.days.Days {
+			if d.Date == date {
+				rc, ok := f.recaps[date]
+				if !ok {
+					rc = authapi.Recap{Status: authapi.RecapPending}
+				}
+				d.Recap = &rc
+				json.NewEncoder(w).Encode(d)
+				return
+			}
+		}
+		http.NotFound(w, r)
+	})
+	mux.HandleFunc("POST /api/lead", func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ Text string }
+		json.NewDecoder(r.Body).Decode(&b)
+		f.mu.Lock()
+		f.leads = append(f.leads, b.Text)
+		f.mu.Unlock()
+		w.WriteHeader(201)
+		fmt.Fprint(w, `{"id":"lead-today"}`)
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)

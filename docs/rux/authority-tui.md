@@ -52,6 +52,46 @@ The columns:
 - **Agent panel.** In the list on a terminal 140 columns or wider, the selected thread's (or project manager's) conversation is docked to the right of the list instead of opening over it, and follows the selection. `enter` talks in it, `esc` (or `tab`, while the agent works) hands the keys back to the list, and `f` opens it full screen. Sub-agents aren't in either: they're how a thread's agent delegates, not places you work.
 - **Small terminals**: the preview drops below 90 columns.
 
+## Daily and all time
+
+The list has a filter, shown at its top right as `daily ▾` or `all time ▾`. `y` opens a small choice between **Daily** and **All time** (`↑` `↓` and `enter`, or `d` / `a`; `esc` closes it). The choice is the authority's `view` pref (`PUT /api/prefs {"view": "daily"|"all"}`), so it follows you to the web app and back, and a change made elsewhere arrives as a `prefs` event on the pack feed, the way the tree rendering (`z`) does. **All time** is the list described above, unchanged. **Daily** is the default. An authority without the days API (older than `GET /api/days`) keeps the all-time list.
+
+```
+ TODAY sat, nov 28                              daily ▾ │ (the right pane, for the selection)
+                                                        │
+▌● jarvis  today's lead                                 │
+▌  fresh session · 1/15 threads working                 │
+                                                        │
+ TODAY'S PROJECTS                                       │
+                                                        │
+ ● chrisdmacrae/chrisdmacrae.com                        │
+   manager destroyed · 2 threads                        │
+   │ ● Green accent color                               │
+   │   destroyed · rv-host-8e8e8ef37191 · 5h            │
+                                                        │
+ EARLIER ────────────────────────────────────────────── │
+                                                        │
+ yesterday fri, nov 27                                ▾ │
+ 3 threads · inreachxr                                  │
+   │ ● Capture iPhone signing                           │
+   │   up360inc/inreachxr · done                        │
+```
+
+The daily list comes from `GET /api/days` and has three parts:
+
+- **TODAY**: the authority's name with a *today's lead* tag, and under it *fresh session* (or the lead's status, once today's first message has started it) and how many threads are working out of the total. Every local day starts a fresh lead session; an earlier day's is kept, read-only.
+- **TODAY'S PROJECTS**: only the projects that have threads today, each with its manager's status and its count, and today's threads nested under it (the title, then *status · guest · age*).
+- **EARLIER**: one row per earlier day with threads, newest first: its label (*yesterday*, *thursday*, *last thursday*, *nov 12*) and date, and *N threads · project short names*. `enter` or `→` expands it to that day's threads (*project · status*, where a destroyed thread reads *done*), `←` folds it.
+
+`↑` `↓` walk the rows. On a terminal 140 columns or wider the selection drives the pane docked on the right:
+
+- **The lead: the Today pane.** The mascot (when there's room), the date, *what's on today?*, a line on how the lead works, chips for the lead's status, today's threads and how many are working, a box to talk to the lead, suggestions (*what's running right now?*, *clean up destroyed threads*, *summarize today's work*, *start a thread in* the most recently active project), a card for the latest earlier day with *open the day ›* and *↳ pick up where yesterday left off*, and **TODAY SO FAR** (today's threads with project, status and age). `tab` gives the pane the keys: type and `enter` to send, `tab` / `↓` (`shift+tab` / `↑`) to move between the box, the suggestions and the actions, `enter` to send or do one, `esc` back to the list. Everything sent goes to today's lead with `POST /api/lead` (which starts it with the day's first message), and the pane then shows the lead's conversation. *Pick up where yesterday left off* sends the lead yesterday's recap (`GET /api/days/{date}`) and its threads that are still open (not destroyed or archived). Once today's lead has a conversation, `enter` on the lead opens it, as in the all-time list (and `f` full screen).
+- **An earlier day: the previous-day pane.** *yesterday · fri, nov 27* with a *past day · read only* badge and *back to today ›*; *what you did yesterday* (or *on thursday*) with tiles for its threads, projects and whether a lead session was saved; the lead's **recap** as markdown (*writing the recap…* while the authority writes it: opening a day starts it, and a `day` event on the pack feed says it's ready); the day's threads by project; *↳ bring this into today*, which seeds today's lead with the day's recap and open items; and a box, *ask jarvis about yesterday…*, which sends the lead your question with the day's recap and threads as context. `enter` on an expanded day (or `tab`) gives the pane the keys.
+- **A thread: its conversation**, as in the all-time list, under a status card: project, status, guest, last activity, and the branch when its events show the checkout.
+- **A project**: its manager's conversation, as in the all-time list.
+
+Below 140 columns there's no pane: the daily list takes the width, and `enter` opens the lead, a manager or a thread full screen as the all-time list does. `rux --simple` draws the daily list too, and `enter` opens the agent outside the TUI as described above. The tree (`v`), its rendering (`z`) and MONITOR (`m`) are the same in both views.
+
 ## Keys
 
 | Key | Does |
@@ -60,6 +100,8 @@ The columns:
 | `↑` `↓` `j` `k` | in the tree, move within a level (threads run on from one project into the next); in the list, move a row |
 | `v` | tree or list |
 | `z` | tree rendering: `all` or `focused` (saved on the authority, so the web app follows) |
+| `y` | the list's filter: **Daily** (the default) or **All time**, saved on the authority (see [Daily and all time](#daily-and-all-time)) |
+| `tab` | in the daily list, docked: on the lead, the Today pane takes the keys; on an earlier day, the previous-day pane |
 | `enter` | on a thread or a project's manager: open its conversation; on a project with no manager: open its empty conversation, where `enter` starts one; elsewhere: step into the next column |
 | `o` / `O` | open the selected agent (thread, manager, lead or sub-agent) outside the TUI: as rux shows it (`o`, `rux agent REF`), or in its own harness on its session (`O`, `--native`). In Rex, in a pane beside the TUI; elsewhere `o` opens the conversation here and `O` runs the harness in this terminal (in `rux --simple`, see above). See [rux in Rex](rex.md) |
 | `n` | new thread in the selected project |
@@ -133,6 +175,7 @@ The TUI keeps no state of its own and reads nothing from `~/.rux`: it is only a 
 | --- | --- |
 | The pack, and live updates | `GET /api/pack`, SSE `GET /api/pack/stream` (`pack`, `pack.delta`, `pack.clients`, `thread.status`, `thread.event`) |
 | Project names | `GET /api/projects` |
+| The daily view | `GET /api/days`, `GET /api/days/{date}` (a past day's recap), the `day` event; `PUT /api/prefs {"view"}`; `POST /api/lead` |
 | Sleep, wake or remove a guest | `POST /api/guests/{name}/sleep`, `/wake`, `/down` (`?authority=NAME` for a guest on another member of the pack, which forwards it; `?force=1` to down a guest whose thread is mid-turn, else 409 `busy`) |
 | A thread's conversation | `GET /api/threads/{id}/events/page` (a sub-agent's, read-only: `/api/threads/{id}/subagents/{sub}/events/page`) |
 | Send a message | `POST /api/threads/{id}/messages` |

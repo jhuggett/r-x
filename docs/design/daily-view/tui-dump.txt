@@ -1,0 +1,208 @@
+==== 1. daily list, the lead selected: the Today pane ====
+                                                                                                                                                          ● live
+
+ TODAY sat, nov 28                              daily ▾ │
+                                                        │
+▌● jarvis  today's lead                                 │
+▌  fresh session · 1/15 threads working                 │
+                                                        │                                         SATURDAY, NOVEMBER 28
+ TODAY'S PROJECTS                                       │                                          › what's on today?
+                                                        │
+ ● chrisdmacrae/chrisdmacrae.com                        │            Every day starts a fresh session with jarvis, your lead agent. It works across
+   manager destroyed · 2 threads                        │              every project, talks to their managers and reports back here. Earlier days
+   │ ● Green accent color                               │                                         stay in the sidebar.
+   │   destroyed · rv-host-8e8e8ef37191 · 5h            │
+   │ ● Red accent color                                 │                         ● fresh session    5 threads today    ● 1 working now
+   │   destroyed · rv-host-96213472d45e · 5h            │
+                                                        │        ╭────────────────────────────────────────────────────────────────────────────────────╮
+ ● rex-agents/r-x                                       │        │ ❯ talk to your lead agent…                                                         │
+   manager idle · 3 threads                             │        ╰──────────────────────────────────────────────────────────────────── tab talk here ─╯
+   │ ● Tree rendering setting (focused|all)             │
+   │   running · rv-host-d54b1a3a8e7a · now             │           what's running right now?    clean up destroyed threads    summarize today's work
+   │ ● Rebase PR #2 (ux) onto main                      │                                   start a thread in rex-agents/r-x
+   │   destroyed · rv-host-8a2b7dafb240 · 6m            │
+   │ ● Archive threads on remove_thread                 │        ╭────────────────────────────────────────────────────────────────────────────────────╮
+   │   destroyed · rv-host-215429396164 · 1h            │        │ YESTERDAY fri, nov 27 · 3 threads · inreachxr                       open the day › │
+                                                        │        │                                                                                    │
+ EARLIER ────────────────────────────────────────────── │        │   ● Capture iPhone signing                                      up360inc/inreachxr │
+                                                        │        │   ● Dev proxy 502                                               up360inc/inreachxr │
+ yesterday fri, nov 27                                ▸ │        │   ● CSRF origin mismatch                                        up360inc/inreachxr │
+ 3 threads · inreachxr                                  │        │                                                                                    │
+                                                        │        │ ↳ pick up where yesterday left off                                                 │
+ thursday thu, nov 26                                 ▸ │        ╰────────────────────────────────────────────────────────────────────────────────────╯
+ 3 threads · r-x, inreachxr                             │
+                                                        │        TODAY SO FAR
+ last thursday thu, nov 19                            ▸ │        Tree rendering setting (focused|all)  rex-agents/r-x                ● running · now
+ 1 thread · chrisdmacrae.com                            │        Rebase PR #2 (ux) onto main           rex-agents/r-x                ● destroyed · 6m
+                                                        │        Archive threads on remove_thread      rex-agents/r-x                ● destroyed · 1h
+                                                        │        Green accent color                    chrisdmacrae/chrisdmacrae.com ● destroyed · 5h
+                                                        │        Red accent color                      chrisdmacrae/chrisdmacrae.com ● destroyed · 5h
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+
+daily › jarvis                                         ↑↓  move  enter  talk  y  daily  v  tree  n  new thread  p  new project  m  monitor  ,  settings  q  quit
+
+==== 2. yesterday expanded: the previous-day pane ====
+                                                                                                                                                          ● live
+
+ TODAY sat, nov 28                              daily ▾ │ yesterday · fri, nov 27   past day · read only                                        back to today ›
+                                                        │───────────────────────────────────────────────────────────────────────────────────────────────────────
+ ● jarvis  today's lead                                 │
+   fresh session · 1/15 threads working                 │      FRIDAY, NOVEMBER 27
+                                                        │      › what you did yesterday
+ TODAY'S PROJECTS                                       │
+                                                        │      ╭──────────────────────────╮  ╭──────────────────────────╮  ╭────────────────────────────╮
+ ● chrisdmacrae/chrisdmacrae.com                        │      │ THREADS                  │  │ PROJECTS                 │  │ LEAD SESSION               │
+   manager destroyed · 2 threads                        │      │ 3                        │  │ 1                        │  │ saved                      │
+   │ ● Green accent color                               │      ╰──────────────────────────╯  ╰──────────────────────────╯  ╰────────────────────────────╯
+   │   destroyed · rv-host-8e8e8ef37191 · 5h            │
+   │ ● Red accent color                                 │      ╭─ › JARVIS'S RECAP ─────────────────────────────────────────────────────────────────────╮
+   │   destroyed · rv-host-96213472d45e · 5h            │      │ Shipped the CSRF fix and iPhone signing capture.                                       │
+                                                        │      │                                                                                        │
+ ● rex-agents/r-x                                       │      │ • Still open: the dev proxy 502                                                        │
+   manager idle · 3 threads                             │      │ • Next: retry the proxy with the new certs                                             │
+   │ ● Tree rendering setting (focused|all)             │      ╰────────────────────────────────────────────────────────────────────────────────────────╯
+   │   running · rv-host-d54b1a3a8e7a · now             │
+   │ ● Rebase PR #2 (ux) onto main                      │      ╭─ ▭ up360inc/inreachxr 3 threads ───────────────────────────────────────────────────────╮
+   │   destroyed · rv-host-8a2b7dafb240 · 6m            │      │ ● Capture iPhone signing                                                          done │
+   │ ● Archive threads on remove_thread                 │      │ ● Dev proxy 502                                                                   idle │
+   │   destroyed · rv-host-215429396164 · 1h            │      │ ● CSRF origin mismatch                                                            done │
+                                                        │      ╰────────────────────────────────────────────────────────────────────────────────────────╯
+ EARLIER ────────────────────────────────────────────── │
+                                                        │      ↳ bring this into today
+▌yesterday fri, nov 27                                ▾ │
+▌3 threads · inreachxr                                  │
+   │ ● Capture iPhone signing                           │
+   │   up360inc/inreachxr · done                        │
+   │ ● Dev proxy 502                                    │
+   │   up360inc/inreachxr · idle                        │
+   │ ● CSRF origin mismatch                             │
+   │   up360inc/inreachxr · done                        │
+                                                        │
+ thursday thu, nov 26                                 ▸ │
+ 3 threads · r-x, inreachxr                             │
+                                                        │
+ last thursday thu, nov 19                            ▸ │
+ 1 thread · chrisdmacrae.com                            │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │      ╭────────────────────────────────────────────────────────────────────────────────────────╮
+                                                        │      │ ❯ ask jarvis about yesterday…                                                          │
+                                                        │      ╰──────────────────────────────────────────────────────────────────────── tab talk here ─╯
+
+daily › yesterday · fri, nov 27                ↑↓  move  enter  ask  ←  fold  y  daily  v  tree  n  new thread  p  new project  m  monitor  ,  settings  q  quit
+
+==== 3. a thread selected: its status card over the conversation ====
+                                                                                                                                                          ● live
+
+ TODAY sat, nov 28                              daily ▾ │╭─────────────────────────────────────────────────────────────────────────────────────────────────────╮
+                                                        ││ ● Green accent color                                                                                │
+ ● jarvis  today's lead                                 ││ chrisdmacrae/chrisdmacrae.com · destroyed · rv-host-8e8e8ef37191 · last active 5h ago               │
+   fresh session · 1/15 threads working                 ││ ⎇ green-accent-color                                                                                │
+                                                        │╰─────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ TODAY'S PROJECTS                                       │ ● mac · destroyed · 3 turns · 12s
+                                                        │
+ ● chrisdmacrae/chrisdmacrae.com                        │  ❯ fix the login bug
+   manager destroyed · 2 threads                        │
+▌  │ ● Green accent color                               │    Looking at the auth handler.
+▌  │   destroyed · rv-host-8e8e8ef37191 · 5h            │
+   │ ● Red accent color                                 │  ● Read auth.go
+   │   destroyed · rv-host-96213472d45e · 5h            │    └ package auth
+                                                        │      func Login() {}
+ ● rex-agents/r-x                                       │
+   manager idle · 3 threads                             │  ● Bash go test ./...
+   │ ● Tree rendering setting (focused|all)             │    └ FAIL: login_test.go
+   │   running · rv-host-d54b1a3a8e7a · now             │
+   │ ● Rebase PR #2 (ux) onto main                      │    ✗ runner lost the guest
+   │   destroyed · rv-host-8a2b7dafb240 · 6m            │
+   │ ● Archive threads on remove_thread                 │    · ▤ screenshot
+   │   destroyed · rv-host-215429396164 · 1h            │
+                                                        │
+ EARLIER ────────────────────────────────────────────── │
+                                                        │
+ yesterday fri, nov 27                                ▸ │
+ 3 threads · inreachxr                                  │
+                                                        │
+ thursday thu, nov 26                                 ▸ │
+ 3 threads · r-x, inreachxr                             │
+                                                        │
+ last thursday thu, nov 19                            ▸ │
+ 1 thread · chrisdmacrae.com                            │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │╭─────────────────────────────────────────────────────────────────────────────────────────────────────╮
+                                                        ││ Message this thread                                                                                 │
+                                                        │╰──────────────────────────────────────────────────────────────────────── mac · rv-host-8e8e8ef37191 ─╯
+
+daily › chrisdmacrae/chrisdmacrae.com › Green accent color   ↑↓  move  enter  talk  f  full screen  y  daily  v  tree  n  new thread  p  new project  m  monitor
+
+==== 4. y: the filter's choice ====
+                                                                                                                                                          ● live
+
+ TODAY sat, nov 28                              daily ▴ │
+                                   ╭─ show ───────────╮ │
+▌● jarvis  today's lead            │ ▸ ● Daily        │ │
+▌  fresh session · 1/15 threads wor│   ○ All time     │ │
+                                   ╰──────────────────╯ │                                         SATURDAY, NOVEMBER 28
+ TODAY'S PROJECTS                                       │                                          › what's on today?
+                                                        │
+ ● chrisdmacrae/chrisdmacrae.com                        │            Every day starts a fresh session with jarvis, your lead agent. It works across
+   manager destroyed · 2 threads                        │              every project, talks to their managers and reports back here. Earlier days
+   │ ● Green accent color                               │                                         stay in the sidebar.
+   │   destroyed · rv-host-8e8e8ef37191 · 5h            │
+   │ ● Red accent color                                 │                         ● fresh session    5 threads today    ● 1 working now
+   │   destroyed · rv-host-96213472d45e · 5h            │
+                                                        │        ╭────────────────────────────────────────────────────────────────────────────────────╮
+ ● rex-agents/r-x                                       │        │ ❯ talk to your lead agent…                                                         │
+   manager idle · 3 threads                             │        ╰──────────────────────────────────────────────────────────────────── tab talk here ─╯
+   │ ● Tree rendering setting (focused|all)             │
+   │   running · rv-host-d54b1a3a8e7a · now             │           what's running right now?    clean up destroyed threads    summarize today's work
+   │ ● Rebase PR #2 (ux) onto main                      │                                   start a thread in rex-agents/r-x
+   │   destroyed · rv-host-8a2b7dafb240 · 6m            │
+   │ ● Archive threads on remove_thread                 │        ╭────────────────────────────────────────────────────────────────────────────────────╮
+   │   destroyed · rv-host-215429396164 · 1h            │        │ YESTERDAY fri, nov 27 · 3 threads · inreachxr                       open the day › │
+                                                        │        │                                                                                    │
+ EARLIER ────────────────────────────────────────────── │        │   ● Capture iPhone signing                                      up360inc/inreachxr │
+                                                        │        │   ● Dev proxy 502                                               up360inc/inreachxr │
+ yesterday fri, nov 27                                ▸ │        │   ● CSRF origin mismatch                                        up360inc/inreachxr │
+ 3 threads · inreachxr                                  │        │                                                                                    │
+                                                        │        │ ↳ pick up where yesterday left off                                                 │
+ thursday thu, nov 26                                 ▸ │        ╰────────────────────────────────────────────────────────────────────────────────────╯
+ 3 threads · r-x, inreachxr                             │
+                                                        │        TODAY SO FAR
+ last thursday thu, nov 19                            ▸ │        Tree rendering setting (focused|all)  rex-agents/r-x                ● running · now
+ 1 thread · chrisdmacrae.com                            │        Rebase PR #2 (ux) onto main           rex-agents/r-x                ● destroyed · 6m
+                                                        │        Archive threads on remove_thread      rex-agents/r-x                ● destroyed · 1h
+                                                        │        Green accent color                    chrisdmacrae/chrisdmacrae.com ● destroyed · 5h
+                                                        │        Red accent color                      chrisdmacrae/chrisdmacrae.com ● destroyed · 5h
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+                                                        │
+
+daily › jarvis                                         ↑↓  move  enter  talk  y  daily  v  tree  n  new thread  p  new project  m  monitor  ,  settings  q  quit
+

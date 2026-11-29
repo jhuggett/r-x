@@ -537,6 +537,15 @@ func (m *Model) treeView(h int, l layout) []string {
 // one, a click on the selected one opens it.
 func (m *Model) packMouse(msg tea.MouseMsg) tea.Cmd {
 	if m.docked() && msg.X > m.dockListW() { // the agent panel: like a thread's
+		if m.dailyOn() && m.dockTarget() == "" && m.mgr == nil { // the Today or previous-day pane: the wheel scrolls it
+			switch msg.Button {
+			case tea.MouseButtonWheelUp:
+				m.day.scroll = max(m.day.scroll-3, 0)
+			case tea.MouseButtonWheelDown:
+				m.day.scroll += 3
+			}
+			return nil
+		}
 		if msg.Action == tea.MouseActionRelease || msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown {
 			return m.convMouse(msg)
 		}
@@ -568,6 +577,18 @@ func (m *Model) packMouse(msg tea.MouseMsg) tea.Cmd {
 		for _, h := range m.hits {
 			if msg.X < h.x || msg.X >= h.x+h.w || msg.Y < h.y || msg.Y >= h.y+h.h {
 				continue
+			}
+			if h.level < 0 { // a daily row: a click selects it, a click on the selection opens it
+				rows := m.dayRows()
+				if h.pi >= len(rows) {
+					return nil
+				}
+				if rows[h.pi].key == m.day.key {
+					_, cmd := m.key(tea.KeyMsg{Type: tea.KeyEnter})
+					return cmd
+				}
+				m.selectDayRow(rows[h.pi].key)
+				return m.daySelected()
 			}
 			if h.level == m.focus && (h.level == colLeader || h.pi == m.sel[colProject]) && (h.level < colThread || h.ti == m.sel[colThread]) {
 				_, cmd := m.key(tea.KeyMsg{Type: tea.KeyEnter})

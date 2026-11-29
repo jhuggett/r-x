@@ -24,12 +24,29 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if int(m.phase*4)%20 == 0 {
 			m.shiftActivity()
 		}
-		return m, tick()
+		return m, tea.Batch(tick(), m.dayTick())
 	case packMsg:
 		m.setPack(msg.pack)
+		m.day.stale = true
 		m.repaint()
 		m.clamp()
-		return m, m.wantPreview()
+		return m, tea.Batch(m.wantPreview(), m.adoptLead())
+	case daysMsg:
+		return m, m.onDays(msg)
+	case dayMsg:
+		if msg.err == nil {
+			m.takeDay(msg.d)
+		}
+		return m, nil
+	case leadSentMsg:
+		return m, m.onLeadSent(msg)
+	case viewSetMsg:
+		if msg.err != nil { // the switch didn't stick: back to what the authority has
+			m.flash = "view: " + errMessage(msg.err)
+			return m, m.fetchPrefs()
+		}
+		m.applyPrefs(msg.p)
+		return m, nil
 	case settingsDoneMsg:
 		m.settingsDone(msg)
 		if msg.err != nil && msg.prefs != nil { // the switch didn't stick: back to what the authority has
@@ -73,8 +90,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.waitFeed()
 	case feedMsg:
-		m.applyFeed(msg.ev)
-		return m, tea.Batch(m.waitFeed(), m.wantPreview())
+		cmd := m.applyFeed(msg.ev)
+		return m, tea.Batch(m.waitFeed(), m.wantPreview(), cmd)
 	case errMsg:
 		m.err = msg.err.Error()
 	case eventsMsg:
@@ -184,6 +201,10 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case m.downAsk != nil:
 		return m, m.downKey(s)
+	case m.day.pick != nil && m.tab == tabPack:
+		return m, m.pickKey(s)
+	case m.day.pane != paneList && m.tab == tabPack && m.dailyOn() && m.docked():
+		return m.paneKey(k)
 	case m.tab == tabThread:
 		return m.convKey(k)
 	case m.dockFocus && m.docked():
@@ -210,6 +231,7 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "a":
 		m.archived = !m.archived
 		m.clamp()
+		m.fixDaySel()
 	case "n":
 		m.openForm()
 		return m, textinput.Blink
@@ -236,6 +258,15 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.tab != tabPack {
 		return m, nil
+	}
+	if s == "y" { // the list's filter: daily or all time
+		m.openPick()
+		return m, nil
+	}
+	if m.dailyOn() {
+		if ok, cmd := m.dailyKey(s); ok {
+			return m, cmd
+		}
 	}
 	switch s {
 	case "up", "k", "down", "j", "left", "h", "right", "l":
@@ -297,7 +328,7 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	default:
 		// Typing on a project that has no manager starts one with what's typed.
-		if n := m.current(); !m.opts.Simple && len(k.Runes) > 0 && m.focus == colProject && n != nil && n.noMgr && !n.scratch && !strings.ContainsRune("q?anvm,foONz", k.Runes[0]) {
+		if n := m.current(); !m.opts.Simple && !m.dailyOn() && len(k.Runes) > 0 && m.focus == colProject && n != nil && n.noMgr && !n.scratch && !strings.ContainsRune("q?anvm,foONzy", k.Runes[0]) {
 			return m, m.openManagerConv(n, string(k.Runes))
 		}
 	}
@@ -454,7 +485,11 @@ func (m *Model) openForm() {
 	for _, a := range m.pack.Authorities {
 		f.choices = append(f.choices, a.Name)
 	}
-	if n := m.selected(colProject); n != nil {
+	if m.dailyOn() {
+		if pid, ok := m.dayProject(); ok && pid != "" {
+			f.project, f.projLabel = pid, m.projectName(pid)
+		}
+	} else if n := m.selected(colProject); n != nil {
 		f.project, f.projLabel = n.project, n.name
 	}
 	m.form = f

@@ -38,9 +38,18 @@ func (m *Model) fetchPrefs() tea.Cmd {
 
 // applyPrefs takes new preferences.
 func (m *Model) applyPrefs(p authapi.Prefs) {
+	was := m.prefs.Normalize().View
 	m.prefs = p.Normalize()
 	m.panX, m.panY = 0, 0
 	m.clamp()
+	if m.prefs.View != was { // the list's filter switched: the list has the keys
+		m.day.pane, m.day.leadConv = paneList, false
+		m.day.in.Blur()
+		m.dockFocus = false
+		if m.dailyView() && m.day.days == nil {
+			m.day.stale = true
+		}
+	}
 }
 
 // toggleTree switches the tree between all and focused, for every screen (z on WORK).
@@ -49,7 +58,9 @@ func (m *Model) toggleTree() tea.Cmd {
 	if m.focusedTree() {
 		next = authapi.TreeAll
 	}
-	m.applyPrefs(authapi.Prefs{Tree: next}) // at once here; the feed brings it to the others
+	p := m.prefs
+	p.Tree = next
+	m.applyPrefs(p) // at once here; the feed brings it to the others
 	c := m.c
 	return func() tea.Msg {
 		p, err := c.SetPrefs(authapi.PrefsUpdate{Tree: next})

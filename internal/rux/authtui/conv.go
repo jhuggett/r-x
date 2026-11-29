@@ -142,6 +142,10 @@ func buildConv(s convSource) chatview.Conv {
 		} else {
 			c.Left = s.sub
 		}
+	case t != nil && t.Kind == authapi.LeadPastKind: // an earlier day's lead session: kept, read-only
+		c.ReadOnly = true
+		c.Placeholder = "Read-only: an earlier day's lead session (today's lead takes messages)"
+		c.Left = stText.Render(cmpOr(s.brand, "lead")) + stDim.Render(" · an earlier day")
 	case lead:
 		c.Placeholder = "Talk to " + name
 		c.Left = stText.Render(cmpOr(s.brand, "lead"))
