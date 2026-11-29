@@ -241,7 +241,10 @@ func (m *Model) repaint() {
 	if m.mgr == nil && m.convID == "" {
 		return
 	}
-	m.chat.Set(buildConv(m.convSource()))
+	c := buildConv(m.convSource())
+	c.Links = m.links.lookup(&m.pack)
+	m.chat.EscBack = len(m.linkBack) > 0
+	m.chat.Set(c)
 }
 
 // doChat does what the conversation's keys and clicks ask.
@@ -251,11 +254,16 @@ func (m *Model) doChat(a chatview.Action) tea.Cmd {
 		m.Close()
 		return tea.Quit
 	case chatview.Back:
+		if cmd, ok := m.linkReturn(); ok {
+			return cmd
+		}
 		m.tab = tabPack
 		if m.mgr != nil {
 			m.mgr = nil
 		}
 		m.chat.Blur()
+	case chatview.OpenLink:
+		return m.openLink(a)
 	case chatview.Interrupt:
 		id := m.convID
 		m.flash = "Interrupted " + id

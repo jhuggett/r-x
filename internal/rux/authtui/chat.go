@@ -45,6 +45,8 @@ type chatModel struct {
 	pending  string // the first message to a lead or manager that isn't started yet
 	starting bool
 	err      string
+	links    linkCache
+	linkBack []linkStop // the conversations agent links were opened from, latest last
 
 	feed   chan tea.Msg
 	cancel context.CancelFunc
@@ -214,9 +216,28 @@ func (m *chatModel) source() convSource {
 	return s
 }
 
-func (m *chatModel) repaint() { m.chat.Set(buildConv(m.source())) }
+func (m *chatModel) repaint() {
+	c := buildConv(m.source())
+	c.Links = m.links.lookup(&m.pack)
+	m.chat.EscBack = len(m.linkBack) > 0
+	m.chat.Set(c)
+}
 
+// Update handles msg, then asks the authority about agent links the transcript drew but doesn't know.
 func (m *chatModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if lm, ok := msg.(linksMsg); ok {
+		m.links.apply(lm)
+		m.repaint()
+		return m, m.links.fetch(m.c)
+	}
+	mm, cmd := m.update(msg)
+	if f := m.links.fetch(m.c); f != nil {
+		cmd = tea.Batch(cmd, f)
+	}
+	return mm, cmd
+}
+
+func (m *chatModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
@@ -380,6 +401,13 @@ func (m *chatModel) do(a chatview.Action) tea.Cmd {
 	case chatview.Quit:
 		return tea.Quit
 	case chatview.Back:
+		if n := len(m.linkBack); n > 0 { // back to the conversation the link was in
+			st := m.linkBack[n-1]
+			m.linkBack = m.linkBack[:n-1]
+			cmd := m.show(st.tg, st.thread, st.sub, "")
+			m.chat.FocusLink(st.sel)
+			return cmd
+		}
 		if m.sub != "" { // back to the thread from its sub-agent
 			return m.selectSub("")
 		}
@@ -392,6 +420,14 @@ func (m *chatModel) do(a chatview.Action) tea.Cmd {
 		if ag := m.chat.Conv().Agents; a.Index < len(ag) {
 			return m.selectSub(ag[a.Index].ID)
 		}
+	case chatview.OpenLink:
+		l, known := m.links.lookup(&m.pack)(a.Text)
+		if why := openable(l, known); why != "" {
+			m.chat.Flash = why
+			return nil
+		}
+		m.linkBack = append(m.linkBack, linkStop{thread: m.thread, sub: m.sub, tg: m.tg, sel: a.Index})
+		return m.show(Target{Thread: l.Thread, Sub: l.Sub}, l.Thread, l.Sub, linkQuote(m.chat, a.Index))
 	case chatview.Send:
 		return m.send(a.Text)
 	}
@@ -444,4 +480,24 @@ func (m *chatModel) View() string {
 		return ""
 	}
 	return zone.Scan(m.chat.View())
+}
+
+// show switches the view to another conversation (an agent link's, or back), marking the
+// message quote names once it's there.
+func (m *chatModel) show(tg Target, thread, sub, quote string) tea.Cmd {
+	m.tg, m.thread, m.sub = tg, thread, sub
+	m.pending, m.starting, m.err = "", false, ""
+	m.chat.SetValue("")
+	if sub == "" {
+		m.chat.Focus()
+	} else {
+		m.chat.Blur()
+	}
+	m.repaint()
+	m.chat.Highlight(quote)
+	cmd := m.resolve()
+	if m.thread != "" {
+		cmd = tea.Batch(cmd, m.fetchEvents())
+	}
+	return cmd
 }

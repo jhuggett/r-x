@@ -78,8 +78,8 @@ func (t *thread) wakeTextLocked(ev json.RawMessage) string {
 		if last == "" {
 			last = "(no text)"
 		}
-		return fmt.Sprintf("%s%s %s after %ds. Its last message:\n\n%s\n\nUse read_thread for the full transcript, or send_message to reply to it.",
-			wakePrefix, name, state, e.DurationMS/1000, clipText(last, 2000))
+		return fmt.Sprintf("%s%s %s after %ds. Its last message:\n\n%s\n\nUse read_thread for the full transcript, or send_message to reply to it. Link it for the user as [%s](rux:thread/%s \"QUOTE\").",
+			wakePrefix, name, state, e.DurationMS/1000, clipText(last, 2000), cmpOr(t.meta.Title, t.meta.ID), t.meta.ID)
 	case e.Type == "rux_setup_failed":
 		return fmt.Sprintf("%s%s failed to start: %s. It hasn't run anything; a new message makes it try the checkout again.", wakePrefix, name, e.Text)
 	case e.Type == "rux_exit" && e.Code != 0:
@@ -220,7 +220,7 @@ var str = func(desc string) map[string]any { return map[string]any{"type": "stri
 var managerTools = []mcpTool{
 	{"list_threads", "List the worker threads in this project: id, title, status, branch, model, when it last changed, and the start of its latest message.",
 		obj(map[string]any{"include_removed": map[string]any{"type": "boolean", "description": "also list archived threads and threads whose guests were removed"}})},
-	{"start_thread", "Start a worker thread: a new sandboxed guest with the project's repo cloned, running Claude Code on the prompt. It works independently; you're told when it finishes a turn. Workers can push branches; only the user merges. Give it cpus and memory for heavy work (big builds, many tests); each guest takes them from its host.",
+	{"start_thread", "Start a worker thread: a new sandboxed guest with the project's repo cloned, running Claude Code on the prompt. It works independently; you're told when it finishes a turn. Its result has the worker's agent link, rux:thread/ID, for telling the user. Workers can push branches; only the user merges. Give it cpus and memory for heavy work (big builds, many tests); each guest takes them from its host.",
 		obj(map[string]any{"prompt": str("the task, written so a fresh agent with no other context can do it"), "title": str("a short title for the thread, shown to the user (a few words)"), "branch": str("branch to start from (default: the project's)"),
 			"model": str("model alias such as opus, sonnet, haiku, fable (default: the project's)"), "effort": str("low, medium, high, xhigh or max (default: the project's)"),
 			"cpus":      map[string]any{"type": "integer", "minimum": 1, "description": "CPUs for the worker's guest (default: the project's, else rox's; railway guests take none)"},
@@ -230,7 +230,7 @@ var managerTools = []mcpTool{
 			"project":   str("the lead only: the project to start it in (its id, such as owner/repo; list_threads shows them)")}, "prompt")},
 	{"send_message", "Send a message to a worker thread, like a reply from the user. It's queued if the worker is mid-turn.",
 		obj(map[string]any{"thread_id": str("worker thread id"), "text": str("the message")}, "thread_id", "text")},
-	{"read_thread", "Read a worker thread's transcript, condensed: messages, tool calls, errors and shared files.",
+	{"read_thread", "Read a worker thread's transcript, condensed: messages, tool calls, errors and shared files. Link it (rux:thread/ID) when you report on it.",
 		obj(map[string]any{"thread_id": str("worker thread id"), "max_chars": map[string]any{"type": "integer", "description": "keep only the last this many characters (default 12000)"}}, "thread_id")},
 	{"view_file", "View a file a worker shared (a screenshot, log, etc.). Images come back as images.",
 		obj(map[string]any{"thread_id": str("worker thread id"), "file": str("the shared file's name, as read_thread lists it")}, "thread_id", "file")},
@@ -463,7 +463,7 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 		var v struct{ ID, Title, Authority string }
 		b, _ := json.Marshal(view)
 		json.Unmarshal(b, &v)
-		return textContent(fmt.Sprintf("Started worker %s (%q) on %s. Its guest takes a minute or two to come up; you'll get a message when it finishes its first turn.", v.ID, v.Title, cmpOr(v.Authority, s.authName()))), nil
+		return textContent(fmt.Sprintf("Started worker %s (%q) on %s. Its guest takes a minute or two to come up; you'll get a message when it finishes its first turn. Link it for the user as [%s](rux:thread/%s).", v.ID, v.Title, cmpOr(v.Authority, s.authName()), cmpOr(v.Title, v.ID), v.ID)), nil
 
 	case "send_message", "interrupt_thread":
 		t, err := s.worker(mgr, a.ThreadID)
@@ -517,7 +517,7 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 		if max <= 0 {
 			max = 12000
 		}
-		return textContent(t.condensed(max)), nil
+		return textContent(t.condensed(max) + fmt.Sprintf("\n\nLink it for the user as [%s](rux:thread/%s \"the part worth reading\").", cmpOr(t.view().Title, a.ThreadID), t.view().ID)), nil
 
 	case "view_file":
 		t, err := s.worker(mgr, a.ThreadID)

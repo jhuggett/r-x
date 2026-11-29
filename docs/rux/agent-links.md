@@ -1,0 +1,44 @@
+---
+sidebar:
+  order: 9
+---
+
+# Agent links
+
+A parent agent can point you down to a child's conversation from within chat: the lead to a project's manager ("here's what the project agent said, take a look"), a manager to a worker thread or one of its sub-agents. The web app and the TUI draw each link as a card:
+
+- the agent's kind (lead, manager, worker, sub-agent) with its icon;
+- the title and project;
+- a live status pill (running, idle, asleep, failed…);
+- the quote the parent points at, when there is one;
+- the last activity, and "open ›".
+
+Opening a card shows that agent's conversation, marks the quoted message and scrolls to it. Back (the header's `‹`, the "back to …" button, or `esc`) returns to the conversation the link was in, with that card focused. An archived target shows a muted "archived" card and a missing one "not found"; neither opens.
+
+## Writing one
+
+An agent writes a markdown link whose target is `rux:REF`, with the quote as the link's optional title:
+
+```markdown
+Here's what we did: [fix the login bug](rux:thread/k3f9a2 "pushed fix/login; tests pass").
+```
+
+| REF | Points at |
+| --- | --- |
+| `lead` | today's lead |
+| `project/NAME` | a project's manager (by id, name or repo) |
+| `thread/ID` | a thread (by id, id prefix or title) |
+| `thread/ID/SUB` | a thread's sub-agent (by id, id prefix or name) |
+| anything else | what [`rux agent REF`](rux-agent.md) would open |
+
+The link reads as its text, and the cards follow the paragraph. In a [rux ui](rich-ui.md) spec the same card is the `AgentLink` component: `{"type": "AgentLink", "props": {"ref": "thread/k3f9a2", "title": "…", "summary": "…"}}`.
+
+The lead's, the managers' and the workers' system prompts tell them to link the conversations they report on. Some links come for free: a worker's "finished a turn" row in its manager's chat carries the worker's card, quoting what it said last, and so do `start_thread` and `read_thread` results, whose text also hands the agent the link to use.
+
+## In the TUI
+
+Cards are bordered blocks in the conversation (in the authority TUI and `rux agent`). `ctrl+g` focuses the newest card and walks back through older ones, `enter` opens the focused card, and `esc` lets go of it. A click opens a card too, and `ctrl+o` lists them. In a conversation opened from a link, `esc` goes back (even while the agent works; `/stop` still interrupts), and `tab` returns to the list.
+
+## API
+
+`GET /api/links?ref=REF[&ref=…]` resolves refs, in order, to `AgentLink`s (`internal/rux/authapi/links.go`): `{ref, state, kind, thread, sub, title, project, project_name, status, updated, error}`, where `state` is `ok`, `archived` or `missing`. A manager that hasn't started has no `thread`.

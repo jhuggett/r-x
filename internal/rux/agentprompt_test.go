@@ -28,7 +28,17 @@ func TestAgentPrompt(t *testing.T) {
 		strings.Contains(lead, "rux share") || strings.Contains(lead, "own guest") || strings.Contains(lead, "You work for") {
 		t.Errorf("local lead prompt:\n%s", lead)
 	}
-	if w := (agentPrompt{}).String(); w != shareSystemPrompt+"\n\n"+spawnSystemPrompt {
+	for _, p := range []agentPrompt{{}, {Role: "lead"}, {Role: "manager", Project: "web"}} {
+		if s := p.String(); !strings.Contains(s, agentLinks) || !strings.Contains(s, "rux:thread/ID/SUB") || !strings.Contains(s, "rux:project/NAME") {
+			t.Errorf("%q prompt doesn't tell it to link agents", p.Role)
+		}
+	}
+	for _, p := range []agentPrompt{{Role: "lead", Local: true}, {Role: "manager", Local: true}} {
+		if strings.Contains(p.String(), "rux:thread") {
+			t.Errorf("local %s prompt links agents; its terminal can't draw them", p.Role)
+		}
+	}
+	if w := (agentPrompt{}).String(); w != shareSystemPrompt+"\n\n"+spawnSystemPrompt+" "+agentLinks {
 		t.Errorf("worker prompt changed")
 	}
 }

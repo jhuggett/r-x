@@ -14,7 +14,21 @@ import (
 	"github.com/rex-agents/r-x/internal/rux/chatview"
 )
 
+// Update handles msg, then asks the authority about agent links the transcript drew but doesn't know.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if lm, ok := msg.(linksMsg); ok {
+		m.links.apply(lm)
+		m.repaint()
+		return m, m.links.fetch(m.c)
+	}
+	mm, cmd := m.update(msg)
+	if f := m.links.fetch(m.c); f != nil {
+		cmd = tea.Batch(cmd, f)
+	}
+	return mm, cmd
+}
+
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height

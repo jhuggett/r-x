@@ -399,6 +399,8 @@ func (r *uiRender) el(id string, w int) []string {
 		return r.diff(cmpOr(s("title"), "diff"), s("patch"), w)
 	case "Image":
 		return []string{StAccent.Render("▣ ") + StText.Render(cmpOr(s("caption"), s("alt"), "image")) + StFaint.Render("  open it in the web app")}
+	case "AgentLink":
+		return strings.Split(r.t.inlineCard(Link{Ref: s("ref"), Text: s("title"), Quote: s("summary")}, w), "\n")
 	}
 	return []string{lipgloss.NewStyle().Foreground(Red).Render("✗ unknown component " + e.Type)}
 }

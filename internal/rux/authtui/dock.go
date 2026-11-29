@@ -80,7 +80,13 @@ func (m *Model) dockKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.chat.Blur()
 		return m, nil
 	}
+	before := len(m.linkBack)
 	_, cmd := m.convKey(k)
+	if len(m.linkBack) > before { // an agent link opened: its conversation fills the screen
+		m.linkBack[len(m.linkBack)-1].docked = true
+		m.dockFocus = false
+		return m, cmd
+	}
 	m.tab = tabPack // the conversation stays docked
 	return m, cmd
 }
@@ -136,7 +142,10 @@ func (m *Model) dockChips() []string {
 		if m.working() {
 			esc = chip("esc", "interrupt") + "  " + chip("tab", "list")
 		}
-		return []string{chip("enter", "send"), esc, chip("ctrl+e", "expand"), chip("↑↓", "scroll"), chip("ctrl+c", "quit")}
+		if m.chat.LinkSel() >= 0 {
+			esc = chip("enter", "open the link") + "  " + chip("esc", "let go")
+		}
+		return []string{chip("enter", "send"), esc, m.linkChip(), chip("ctrl+e", "expand"), chip("↑↓", "scroll"), chip("ctrl+c", "quit")}
 	}
 	if m.dailyOn() {
 		return m.dailyChips()

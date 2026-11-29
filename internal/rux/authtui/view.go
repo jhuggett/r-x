@@ -2,6 +2,7 @@ package authtui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -190,7 +191,13 @@ func (m *Model) footer() string {
 		if m.working() {
 			esc = chip("esc", "interrupt") + "  " + chip("tab", "back")
 		}
-		chips = []string{chip("enter", "send"), esc, chip("ctrl+o", "commands"), chip("ctrl+t", "native"), chip("ctrl+e", "expand"), chip("↑↓", "scroll"), chip("ctrl+c", "quit")}
+		switch {
+		case m.chat.LinkSel() >= 0:
+			esc = chip("enter", "open the link") + "  " + chip("esc", "let go")
+		case len(m.linkBack) > 0:
+			esc = chip("esc", "back to the "+m.linkBackName())
+		}
+		chips = []string{chip("enter", "send"), esc, m.linkChip(), chip("ctrl+o", "commands"), chip("ctrl+t", "native"), chip("ctrl+e", "expand"), chip("↑↓", "scroll"), chip("ctrl+c", "quit")}
 	case m.tab == tabMonitor && !m.monCols:
 		chips = m.dashboardChips()
 	case m.tab == tabMonitor:
@@ -208,6 +215,7 @@ func (m *Model) footer() string {
 		chips = append(chips, chip("v", map[bool]string{true: "tree", false: "list"}[m.listMode()]), chip("y", m.filterLabel()), chip("z", map[bool]string{true: "show all", false: "focus"}[m.focusedTree()]), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"),
 			chip("a", map[bool]string{true: "hide archived", false: "archived"}[m.archived]), chip("?", "help"), chip("q", "quit"))
 	}
+	chips = slices.DeleteFunc(chips, func(c string) bool { return c == "" })
 	left := m.breadcrumb()
 	if m.tab == tabThread { // the header already shows where we are
 		left = ""
@@ -459,7 +467,7 @@ func (m *Model) crumbs() []string {
 
 // closeConv leaves the open conversation for the pack.
 func (m *Model) closeConv() {
-	m.mgr, m.tab = nil, tabPack
+	m.mgr, m.tab, m.linkBack = nil, tabPack, nil
 	m.chat.Blur()
 }
 

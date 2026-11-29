@@ -22,6 +22,7 @@ import (
 	zone "github.com/lrstanley/bubblezone"
 
 	"github.com/rex-agents/r-x/internal/harness"
+	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"github.com/rex-agents/r-x/internal/rux/transcript"
 )
 
@@ -64,6 +65,9 @@ type Conv struct {
 	Welcome                  *Welcome // shown while Snap has no entries
 	Commands                 []Item   // the host's own palette commands
 	Shortcuts                [][2]string
+	// Links looks up an agent link's card for the transcript (authapi/links.go); ok is false
+	// until the host knows it. nil: every card shows as unresolved.
+	Links func(ref string) (authapi.AgentLink, bool)
 }
 
 // Kind is what an Action asks the host to do.
@@ -76,7 +80,8 @@ const (
 	Select         // show agent Index of the strip
 	Back           // esc with nothing to interrupt: the host decides (back to a list, the main thread)
 	Quit
-	Command // a host command: Text is its Item's Act.Text
+	Command  // a host command: Text is its Item's Act.Text
+	OpenLink // open an agent link: Text is its ref, Index its place in Links()
 )
 
 // Action is what a key or click asks for.
@@ -113,6 +118,12 @@ type View struct {
 	Phase     float64 // the logo's light
 	// TabCycles makes tab and shift+tab cycle the agents (rux agent); otherwise the host has tab.
 	TabCycles bool
+	// EscBack makes esc go back even while the agent works (a conversation an agent link opened:
+	// esc returns to the one it was in); /stop and the palette still interrupt.
+	EscBack bool
+
+	linkSel int    // the focused agent link, -1 for none
+	quote   string // a message to find and mark once the conversation has entries (Highlight)
 
 	c       Conv
 	panel   panel
@@ -132,7 +143,7 @@ func New() *View {
 	ta.FocusedStyle.Placeholder = transcript.StFaint
 	ta.BlurredStyle = ta.FocusedStyle
 	ta.Focus()
-	return &View{Tr: transcript.New(), VP: viewport.New(80, 20), Input: ta, Follow: true,
+	return &View{Tr: transcript.New(), VP: viewport.New(80, 20), Input: ta, Follow: true, linkSel: -1,
 		Expanded: map[string]map[int]bool{}, zones: map[string]func() (tea.Cmd, Action){}}
 }
 
@@ -153,6 +164,7 @@ func (v *View) Conv() Conv { return v.c }
 func (v *View) Set(c Conv) {
 	if c.Key != v.c.Key {
 		v.Follow = true
+		v.linkSel, v.Tr.Highlight = -1, -1
 	}
 	v.c = c
 	if c.Sel >= len(c.Agents) {
@@ -294,13 +306,21 @@ func (v *View) Key(k tea.KeyMsg) (tea.Cmd, Action) {
 		}
 		return nil, Action{Kind: Select, Index: (v.c.Sel + d) % n}
 	case "esc":
-		if v.Working() {
+		if v.linkSel >= 0 {
+			v.linkSel = -1
+			v.refresh()
+			return nil, Action{}
+		}
+		if v.Working() && !v.EscBack {
 			return nil, Action{Kind: Interrupt}
 		}
 		return nil, Action{Kind: Back}
 	case "ctrl+e":
 		v.ExpandAll = !v.ExpandAll
 		v.refresh()
+		return nil, Action{}
+	case "ctrl+g":
+		v.cycleLink()
 		return nil, Action{}
 	case "pgup", "ctrl+u", "ctrl+b":
 		v.VP.HalfViewUp()
@@ -319,6 +339,9 @@ func (v *View) Key(k tea.KeyMsg) (tea.Cmd, Action) {
 		}
 	case "enter":
 		text := strings.TrimSpace(v.Input.Value())
+		if text == "" && v.linkSel >= 0 && v.linkSel < len(v.Tr.Found) {
+			return nil, Action{Kind: OpenLink, Text: v.Tr.Found[v.linkSel].Ref, Index: v.linkSel}
+		}
 		if strings.HasPrefix(text, "/") {
 			v.SetValue("")
 			return v.command(text)
@@ -388,9 +411,21 @@ func (v *View) refresh() {
 	if v.W == 0 {
 		return
 	}
-	v.Tr.ReadOnly = v.c.ReadOnly
+	v.Tr.ReadOnly = v.c.ReadOnly || v.EscBack // no "esc to interrupt" when esc goes back
+	v.Tr.Links, v.Tr.LinkSel = v.c.Links, v.linkSel
 	v.VP.Width = max(v.W-4, 10)
-	v.VP.SetContent(v.Tr.Render(v.c.Snap, v.VP.Width, v.ExpandAll, v.Expanded[v.c.Key], v.toolPrefix()))
+	render := func() {
+		v.VP.SetContent(v.Tr.Render(v.c.Snap, v.VP.Width, v.ExpandAll, v.Expanded[v.c.Key], v.toolPrefix()))
+	}
+	render()
+	if v.quote != "" && len(v.c.Snap.Entries) > 0 {
+		if i := findQuote(v.c.Snap.Entries, v.quote); i >= 0 {
+			v.Tr.Highlight, v.Follow = i, false
+			render()
+			v.VP.SetYOffset(max(v.Tr.Offsets[i]-1, 0))
+		}
+		v.quote = ""
+	}
 	if v.Follow {
 		v.VP.GotoBottom()
 	}
@@ -460,6 +495,11 @@ func (v *View) View() string {
 				i := i
 				v.zones[fmt.Sprintf("%s%d", v.toolPrefix(), i)] = func() (tea.Cmd, Action) { v.Toggle(i); return nil, Action{} }
 			}
+		}
+		// Each agent link's card opens it.
+		for i, l := range v.Tr.Found {
+			i, ref := i, l.Ref
+			v.zones[transcript.LinkZone(v.toolPrefix(), i)] = func() (tea.Cmd, Action) { return nil, Action{Kind: OpenLink, Text: ref, Index: i} }
 		}
 		body = "\n" + lipgloss.NewStyle().PaddingLeft(2).Render(v.VP.View())
 		body = lipgloss.NewStyle().Height(rest).MaxHeight(rest).Render(body)
@@ -565,6 +605,9 @@ func (v *View) shortcutsView() string {
 		{"esc", "interrupt the agent"}, {"ctrl+o", "commands"},
 		{"ctrl+e", "open every tool call (or click one)"}, {"pgup / pgdn", "scroll (or the mouse wheel)"},
 	}
+	if len(v.Tr.Found) > 0 {
+		keys = append(keys, [2]string{"ctrl+g, enter", "pick an agent link, open it (or click its card)"})
+	}
 	if len(v.c.Agents) > 1 {
 		k := "ctrl+n / ctrl+p"
 		if v.TabCycles {
@@ -595,6 +638,10 @@ func (v *View) openPalette() {
 		add("Interrupt the agent", "esc", Action{Kind: Interrupt})
 	}
 	p.items = append(p.items, v.c.Commands...)
+	for i := len(v.Tr.Found) - 1; i >= 0 && i >= len(v.Tr.Found)-9; i-- {
+		l := v.Tr.Found[i]
+		add("Open "+v.linkLabel(l), "link", Action{Kind: OpenLink, Text: l.Ref, Index: i})
+	}
 	add(map[bool]string{true: "Close every tool call", false: "Open every tool call"}[v.ExpandAll], "ctrl+e", Action{Kind: Command, Text: "expand"})
 	add("Shortcuts", "?", Action{Kind: Command, Text: "shortcuts"})
 	add("Quit", "ctrl+c", Action{Kind: Quit})

@@ -15,6 +15,7 @@ import (
 	zone "github.com/lrstanley/bubblezone"
 
 	"github.com/rex-agents/r-x/internal/harness"
+	"github.com/rex-agents/r-x/internal/rux/authapi"
 )
 
 // The look: quiet greys, with the Rex icon's orange, pink and violet for accents.
@@ -41,15 +42,26 @@ type Renderer struct {
 	Spin spinner.Model
 	// ReadOnly leaves out the hint that esc interrupts a working agent.
 	ReadOnly bool
-	md       *glamour.TermRenderer
-	mdWidth  int
-	cache    map[string]string
+	// Links looks up an agent link's card (ok is false while it isn't known yet); nil draws every
+	// card unresolved. LinkSel is the focused card (-1: none) and Highlight an entry to mark (-1:
+	// none): the message a link pointed at.
+	Links     func(ref string) (authapi.AgentLink, bool)
+	LinkSel   int
+	Highlight int
+	// Found is the links the last Render drew, in order; Offsets each entry's first line.
+	Found   []Link
+	Offsets []int
+	uiEntry int    // the ui entry being drawn, -1 outside Render
+	prefix  string // Render's zone prefix
+	md      *glamour.TermRenderer
+	mdWidth int
+	cache   map[string]string
 }
 
 // New makes a renderer.
 func New() *Renderer {
 	sp := spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(lipgloss.NewStyle().Foreground(Pink)))
-	return &Renderer{Spin: sp, cache: map[string]string{}}
+	return &Renderer{Spin: sp, cache: map[string]string{}, LinkSel: -1, Highlight: -1, uiEntry: -1}
 }
 
 func (t *Renderer) markdown(s string, width int) string {
@@ -77,117 +89,56 @@ func (t *Renderer) markdown(s string, width int) string {
 func (t *Renderer) Markdown(s string, width int) string { return t.markdown(s, width) }
 
 // Render draws snap at width w. expandAll shows everything; expanded opens single tool
-// calls by index. Tool calls are marked as zones prefix+index, so a click can open them.
+// calls by index. Tool calls are marked as zones prefix+index, so a click can open them, and
+// agent links as LinkZone(prefix, n).
 func (t *Renderer) Render(snap harness.Snapshot, w int, expandAll bool, expanded map[int]bool, prefix string) string {
 	var out []string
+	t.Found, t.Offsets = nil, make([]int, len(snap.Entries))
+	t.prefix = prefix
+	defer func() { t.uiEntry = -1 }()
+	line := 0 // where the next block starts
+	bar := lipgloss.NewStyle().Foreground(Pink).Render("▌")
 	for i, e := range snap.Entries {
-		last := i == len(snap.Entries)-1
-		open := expandAll || expanded[i]
-		switch e.Kind {
-		case "user":
-			from := cmp.Or(e.From, "you")
-			body := WrapText(e.Text, w-4)
-			if from == "you" {
-				out = append(out, StText.Render(HangIndent(body, StAccent.Render("❯ "), "  ")))
-				continue
-			}
-			if !open && strings.Count(body, "\n") > 10 {
-				body = strings.Join(strings.Split(body, "\n")[:10], "\n") + "\n" + StFaint.Render("…")
-			}
-			head := StDim.Render("◂ " + from)
-			if !open {
-				head = zone.Mark(fmt.Sprintf("%s%d", prefix, i), head)
-			}
-			out = append(out, head+"\n"+StText.Render(HangIndent(body, "  ", "  ")))
-		case "text":
-			text := strings.TrimSpace(e.Text)
-			if text == "" {
-				continue
-			}
-			var body string
-			if last && snap.Status == harness.Working {
-				body = WrapText(text, w-2) // still streaming
-			} else {
-				body = t.markdown(text, w-2)
-			}
-			out = append(out, HangIndent(strings.TrimLeft(body, " "), "  ", "  "))
-		case "thinking":
-			text := strings.TrimSpace(e.Text)
-			if text == "" {
-				if last && snap.Status == harness.Working {
-					out = append(out, StDim.Italic(true).Render("  thinking…"))
-				}
-				continue
-			}
-			body := WrapText(text, w-4)
-			if !open {
-				lines := strings.Split(body, "\n")
-				if len(lines) > 2 {
-					body = "… " + strings.Join(lines[len(lines)-2:], "\n")
-				}
-			}
-			out = append(out, zone.Mark(fmt.Sprintf("%s%d", prefix, i), StFaint.Italic(true).Render(HangIndent(body, "  ", "  "))))
-		case "tool":
-			dot := lipgloss.NewStyle().Foreground(Green).Render("●")
-			switch {
-			case e.Running:
-				dot = t.Spin.View()
-			case e.IsError:
-				dot = lipgloss.NewStyle().Foreground(Red).Render("●")
-			}
-			label := strings.ReplaceAll(e.Label, "\n", " ")
-			if lw := w - lipgloss.Width(e.Tool) - 8; lipgloss.Width(label) > lw && lw > 10 && !open {
-				label = Truncate(label, lw)
-			}
-			head := dot + " " + StBold.Render(e.Tool) + " " + StDim.Render(label)
-			line := zone.Mark(fmt.Sprintf("%s%d", prefix, i), head)
-			if !e.Running {
-				res := strings.TrimRight(e.Result, "\n")
-				lines := strings.Split(res, "\n")
-				show := 3
-				if open {
-					show = 400
-				}
-				more := ""
-				if len(lines) > show {
-					more = StFaint.Render(fmt.Sprintf("… %d more lines, click to open", len(lines)-show))
-					lines = lines[:show]
-				}
-				for j := range lines {
-					if !open {
-						lines[j] = Truncate(lines[j], w-8)
-					}
-				}
-				st := StDim
-				if e.IsError {
-					st = lipgloss.NewStyle().Foreground(Red)
-				}
-				body := st.Render(strings.Join(lines, "\n"))
-				if open {
-					body = st.Render(WrapText(strings.Join(lines, "\n"), w-6))
-				}
-				if more != "" {
-					body += "\n" + more
-				}
-				if strings.TrimSpace(res) != "" {
-					line += "\n" + HangIndent(body, StFaint.Render("  └ "), "    ")
-				}
-			}
-			out = append(out, line)
-		case "ui":
-			head := StAccent.Render("◆ ") + StDim.Render(cmp.Or(e.Label, "ui"))
-			switch {
-			case e.Result != "":
-				head += "  " + lipgloss.NewStyle().Foreground(Green).Render("✓ answered: "+e.Result)
-			case e.Ask:
-				head += "  " + lipgloss.NewStyle().Foreground(Yellow).Render("? waiting for your answer") + StFaint.Render(" · answer in the web app, or reply here")
-			}
-			out = append(out, zone.Mark(fmt.Sprintf("%s%d", prefix, i), head)+"\n"+HangIndent(t.UI(e.Text, w-2, open), "  ", "  "))
-		case "note":
-			out = append(out, StFaint.Render(HangIndent(WrapText(e.Text, w-4), "  · ", "    ")))
-		case "error":
-			out = append(out, lipgloss.NewStyle().Foreground(Red).Render(HangIndent(WrapText(e.Text, w-4), "  ✗ ", "    ")))
+		t.Offsets[i] = line
+		t.uiEntry = -1
+		if e.Kind == "ui" {
+			t.uiEntry = i
 		}
+		block := t.entry(snap, i, e, w, expandAll || expanded[i], prefix)
+		links := entryLinks(e)
+		if block == "" && len(links) == 0 {
+			continue
+		}
+		if len(links) > 0 {
+			var cards []string
+			at := line
+			if block != "" {
+				at += strings.Count(block, "\n") + 1
+			}
+			for _, l := range links {
+				l.Entry, l.Line = i, at
+				var info authapi.AgentLink
+				known := false
+				if t.Links != nil {
+					info, known = t.Links(l.Ref)
+				}
+				c := t.Card(l, info, known, w-2, len(t.Found) == t.LinkSel, LinkZone(prefix, len(t.Found)))
+				cards = append(cards, c)
+				at += strings.Count(c, "\n") + 1
+				t.Found = append(t.Found, l)
+			}
+			card := HangIndent(strings.Join(cards, "\n"), "  ", "  ")
+			if block == "" {
+				block = card
+			} else {
+				block += "\n" + card
+			}
+		}
+		if i == t.Highlight {
+			block = HangIndent(block, bar, bar)
+		}
+		out = append(out, block)
+		line += strings.Count(block, "\n") + 2
 	}
 	switch {
 	case snap.Status == harness.Working:
@@ -201,6 +152,121 @@ func (t *Renderer) Render(snap harness.Snapshot, w int, expandAll bool, expanded
 		out = append(out, t.Spin.View()+" "+StDim.Render(Truncate(cmp.Or(snap.Detail, "starting"), max(w-4, 10))))
 	}
 	return strings.Join(out, "\n\n") + "\n"
+}
+
+// entry draws entry i, or "" for nothing.
+func (t *Renderer) entry(snap harness.Snapshot, i int, e harness.Entry, w int, open bool, prefix string) string {
+	last := i == len(snap.Entries)-1
+	switch e.Kind {
+	case "user":
+		from := cmp.Or(e.From, "you")
+		body := WrapText(e.Text, w-4)
+		if from == "you" {
+			return StText.Render(HangIndent(body, StAccent.Render("❯ "), "  "))
+		}
+		if workerRef.MatchString(e.Text) && !open { // a worker's news: one line, then its card; a click opens the rest
+			first, _, _ := strings.Cut(e.Text, "\n")
+			first, _, _ = strings.Cut(first, ". Its last message")
+			body = WrapText(workerHead.ReplaceAllString(first, ""), w-4)
+		}
+		if !open && strings.Count(body, "\n") > 10 {
+			body = strings.Join(strings.Split(body, "\n")[:10], "\n") + "\n" + StFaint.Render("…")
+		}
+		head := StDim.Render("◂ " + from)
+		if !open {
+			head = zone.Mark(fmt.Sprintf("%s%d", prefix, i), head)
+		}
+		return head + "\n" + StText.Render(HangIndent(body, "  ", "  "))
+	case "text":
+		text := strings.TrimSpace(authapi.StripLinks(e.Text))
+		if text == "" {
+			return ""
+		}
+		var body string
+		if last && snap.Status == harness.Working {
+			body = WrapText(text, w-2) // still streaming
+		} else {
+			body = t.markdown(text, w-2)
+		}
+		return HangIndent(strings.TrimLeft(body, " "), "  ", "  ")
+	case "thinking":
+		text := strings.TrimSpace(e.Text)
+		if text == "" {
+			if last && snap.Status == harness.Working {
+				return StDim.Italic(true).Render("  thinking…")
+			}
+			return ""
+		}
+		body := WrapText(text, w-4)
+		if !open {
+			lines := strings.Split(body, "\n")
+			if len(lines) > 2 {
+				body = "… " + strings.Join(lines[len(lines)-2:], "\n")
+			}
+		}
+		return zone.Mark(fmt.Sprintf("%s%d", prefix, i), StFaint.Italic(true).Render(HangIndent(body, "  ", "  ")))
+	case "tool":
+		dot := lipgloss.NewStyle().Foreground(Green).Render("●")
+		switch {
+		case e.Running:
+			dot = t.Spin.View()
+		case e.IsError:
+			dot = lipgloss.NewStyle().Foreground(Red).Render("●")
+		}
+		label := strings.ReplaceAll(e.Label, "\n", " ")
+		if lw := w - lipgloss.Width(e.Tool) - 8; lipgloss.Width(label) > lw && lw > 10 && !open {
+			label = Truncate(label, lw)
+		}
+		head := dot + " " + StBold.Render(e.Tool) + " " + StDim.Render(label)
+		line := zone.Mark(fmt.Sprintf("%s%d", prefix, i), head)
+		if !e.Running {
+			res := strings.TrimRight(e.Result, "\n")
+			lines := strings.Split(res, "\n")
+			show := 3
+			if open {
+				show = 400
+			}
+			more := ""
+			if len(lines) > show {
+				more = StFaint.Render(fmt.Sprintf("… %d more lines, click to open", len(lines)-show))
+				lines = lines[:show]
+			}
+			for j := range lines {
+				if !open {
+					lines[j] = Truncate(lines[j], w-8)
+				}
+			}
+			st := StDim
+			if e.IsError {
+				st = lipgloss.NewStyle().Foreground(Red)
+			}
+			body := st.Render(strings.Join(lines, "\n"))
+			if open {
+				body = st.Render(WrapText(strings.Join(lines, "\n"), w-6))
+			}
+			if more != "" {
+				body += "\n" + more
+			}
+			if strings.TrimSpace(res) != "" {
+				line += "\n" + HangIndent(body, StFaint.Render("  └ "), "    ")
+			}
+		}
+		return line
+	case "ui":
+		head := StAccent.Render("◆ ") + StDim.Render(cmp.Or(e.Label, "ui"))
+		switch {
+		case e.Result != "":
+			head += "  " + lipgloss.NewStyle().Foreground(Green).Render("✓ answered: "+e.Result)
+		case e.Ask:
+			head += "  " + lipgloss.NewStyle().Foreground(Yellow).Render("? waiting for your answer") + StFaint.Render(" · answer in the web app, or reply here")
+		}
+		return zone.Mark(fmt.Sprintf("%s%d", prefix, i), head) + "\n" + HangIndent(t.UI(e.Text, w-2, open), "  ", "  ")
+	case "note":
+		return StFaint.Render(HangIndent(WrapText(e.Text, w-4), "  · ", "    "))
+	case "error":
+		return lipgloss.NewStyle().Foreground(Red).Render(HangIndent(WrapText(e.Text, w-4), "  ✗ ", "    "))
+	}
+	return ""
 }
 
 // WrapText wraps s to w columns.

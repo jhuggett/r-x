@@ -56,8 +56,8 @@ When the user asks how things are going, call thread_stats and answer with a com
 // leadSystemPrompt and managerSystemPrompt are the lead's and a manager's own part of the prompt,
 // in a guest; PROJECT is replaced with the project's name.
 var (
-	leadSystemPrompt    = leadRole + leadWhere + "\n\n" + leadGuest + leadToolsText + "\n\n" + leadWake + leadReport + leadDash
-	managerSystemPrompt = managerRole + managerWhere + "\n\n" + managerGuest + managerWork + "\n\n" + managerWake + managerReview + "\n\n" + managerNotes + managerDash
+	leadSystemPrompt    = leadRole + leadWhere + "\n\n" + leadGuest + leadToolsText + "\n\n" + leadWake + leadReport + leadDash + "\n\n" + agentLinks
+	managerSystemPrompt = managerRole + managerWhere + "\n\n" + managerGuest + managerWork + "\n\n" + managerWake + managerReview + "\n\n" + managerNotes + managerDash + "\n\n" + agentLinks
 )
 
 // rolePrompt is the role's part of the prompt, before the authority line and the notes.
@@ -74,7 +74,7 @@ func (p agentPrompt) rolePrompt() string {
 	case p.Role == "manager":
 		return strings.ReplaceAll(managerSystemPrompt, "PROJECT", cmpOr(p.Project, "this project")) + "\n\n" + shareSystemPrompt
 	}
-	return shareSystemPrompt + "\n\n" + spawnSystemPrompt
+	return shareSystemPrompt + "\n\n" + spawnSystemPrompt + " " + agentLinks
 }
 
 // String is the whole system prompt: who runs the agent, its role, and the project's notes.
@@ -88,3 +88,7 @@ func (p agentPrompt) String() string {
 	}
 	return prompt
 }
+
+// agentLinks tells an agent in a guest to link the conversations it reports on; the app draws
+// each link as a card (authapi/links.go). Local sessions talk in a terminal, which doesn't.
+const agentLinks = `When you tell the user about another agent's work (a worker's finished turn, a manager's report, a sub-agent), link its conversation so they can open it: a markdown link to rux:thread/ID (a thread), rux:thread/ID/SUB (a thread's sub-agent), rux:project/NAME (a project's manager) or rux:lead, with an optional quote of the part worth reading, e.g. [fix the login bug](rux:thread/k3f9a2 "pushed fix/login; tests pass"). The app shows it as a card.`

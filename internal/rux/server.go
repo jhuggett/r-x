@@ -1619,6 +1619,7 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("POST /api/projects/{id}/manager", s.handleManagerMessage)
 	app.HandleFunc("POST /api/lead", s.handleLeadMessage)
 	app.HandleFunc("GET /api/monitor", s.handleMonitor)
+	app.HandleFunc("GET /api/links", s.handleLinks)
 	app.HandleFunc("POST /api/threads/{id}/ui/{ui}/answer", s.handleUIAnswer)
 	app.HandleFunc("GET /api/models", s.handleModels)
 	app.HandleFunc("GET /api/tools", s.handleToolsList)

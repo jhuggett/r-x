@@ -114,11 +114,13 @@ type Model struct {
 	phase  float64
 
 	// conversation
-	convID  string
-	convSub string            // a sub-agent of convID: read-only
-	chat    *chatview.View    // the open conversation's view (chatview: the same as rux agent's)
-	conv    chatview.Data     // the open conversation, decoded
-	zones   map[string]func() // clickable crumbs of the frame
+	convID   string
+	convSub  string            // a sub-agent of convID: read-only
+	chat     *chatview.View    // the open conversation's view (chatview: the same as rux agent's)
+	conv     chatview.Data     // the open conversation, decoded
+	links    linkCache         // the agent links its transcripts show
+	linkBack []linkStop        // the conversations agent links were opened from, latest last
+	zones    map[string]func() // clickable crumbs of the frame
 
 	mgr     *mgrConv // a project's manager conversation that has no thread yet
 	form    *newForm

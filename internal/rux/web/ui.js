@@ -431,6 +431,9 @@ select.ui-input { appearance: none; -webkit-appearance: none; color: var(--text)
         img.addEventListener("click", () => (opts.openImage || window.openImage)?.(src));
         return h("figure", { style: "margin:0;display:grid;gap:4px" }, img, p.caption ? h("figcaption", { class: "tone-muted", style: "font-size:12px" }, str(p.caption)) : null);
       },
+      // The app's agent link card (index.html's agentLink); elsewhere just its title.
+      AgentLink: (p) => typeof window.agentLink === "function" ? window.agentLink(str(p.ref), { text: str(p.title), quote: str(p.summary) })
+        : h("div", { class: "ui-card" }, h("div", { class: "ui-card-t" }, str(p.title || p.ref)), p.summary ? h("div", { class: "ui-card-s" }, str(p.summary)) : null),
     };
     const field = (label, control) => label ? h("div", { class: "ui-field" }, h("label", {}, str(label)), control) : control;
 

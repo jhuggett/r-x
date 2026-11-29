@@ -37,8 +37,11 @@ type fake struct {
 	prefs      authapi.Prefs       // GET/PUT /api/prefs
 	days       *authapi.Days       // GET /api/days; nil answers 404, as an older authority does
 	recaps     map[string]authapi.Recap
-	dayAsks    []string // dates GET /api/days/{date} was asked for
-	leads      []string // POST /api/lead texts
+	dayAsks    []string                     // dates GET /api/days/{date} was asked for
+	leads      []string                     // POST /api/lead texts
+	events     map[string][]string          // a thread's own events for GET /api/threads/{id}/events/page; else the default ones
+	links      map[string]authapi.AgentLink // GET /api/links answers; missing refs are "missing"
+	linkAsks   []string
 	sse        chan string
 	srv        *httptest.Server
 }
@@ -173,6 +176,10 @@ func newFake(t *testing.T) *fake {
 		}
 	})
 	mux.HandleFunc("GET /api/threads/{id}/events/page", func(w http.ResponseWriter, r *http.Request) {
+		if evs, ok := f.events[r.PathValue("id")]; ok {
+			fmt.Fprintf(w, `{"start":1,"events":[%s]}`, strings.Join(evs, ","))
+			return
+		}
 		evs := []string{
 			`{"id":1,"ts":1,"ev":{"type":"rux_user","text":"fix the login bug"}}`,
 			`{"id":2,"ts":2,"ev":{"type":"assistant","message":{"content":[{"type":"text","text":"Looking at the **auth handler**."},{"type":"tool_use","id":"tu1","name":"Read","input":{"file_path":"auth.go"}}]}}}`,
@@ -187,6 +194,20 @@ func newFake(t *testing.T) *fake {
 	})
 	mux.HandleFunc("GET /api/threads/{id}/subagents/{sub}/events/page", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"start":1,"events":[{"id":1,"ts":1,"ev":{"type":"rux_user","text":"run the tests for %s"}},{"id":2,"ts":2,"ev":{"type":"assistant","message":{"content":[{"type":"text","text":"All green."}]}}}]}`, r.PathValue("sub"))
+	})
+	mux.HandleFunc("GET /api/links", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		out := []authapi.AgentLink{}
+		for _, ref := range r.URL.Query()["ref"] {
+			f.linkAsks = append(f.linkAsks, ref)
+			l, ok := f.links[ref]
+			if !ok {
+				l = authapi.AgentLink{Ref: ref, State: authapi.LinkMissing}
+			}
+			out = append(out, l)
+		}
+		json.NewEncoder(w).Encode(out)
 	})
 	mux.HandleFunc("POST /api/threads/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
 		var b struct{ Text string }
@@ -332,6 +353,8 @@ func press(m *Model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyCtrlL}
 		case "ctrl+e":
 			msg = tea.KeyMsg{Type: tea.KeyCtrlE}
+		case "ctrl+g":
+			msg = tea.KeyMsg{Type: tea.KeyCtrlG}
 		case "ctrl+a":
 			msg = tea.KeyMsg{Type: tea.KeyCtrlA}
 		case "backspace":

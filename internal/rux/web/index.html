@@ -713,6 +713,32 @@ body[data-bar] .back::after { content: none; }
 .wrow .w { color: var(--accent); }
 .wrow b { color: var(--bright); font-weight: 400; }
 .wrow + .detail, .wake-d { margin: 6px 0 0 18px; }
+/* agent links: a card that opens another agent's conversation (agentLink in the script) */
+.alinks { display: grid; gap: 8px; margin: 10px 0; }
+.wnews { display: grid; gap: 8px; }
+.wnews .alink { margin-left: 18px; }
+.alink { display: grid; gap: 6px; max-width: 560px; padding: 11px 16px 10px; border: 1px solid var(--line3); border-left: 3px solid var(--accent2); border-radius: 10px; background: var(--panel); cursor: pointer; font-size: 13px; line-height: 1.45; color: var(--text); text-align: left; }
+.alink:hover, .alink:focus-visible { border-color: var(--accent); border-left-color: var(--accent); }
+.alink:hover .al-o { text-decoration: underline; }
+.alink .al-h { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.alink .al-k { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--accent2); font-size: 12px; }
+.alink .al-t { flex: 1; min-width: 0; font-weight: 600; color: var(--bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alink .pill { flex: none; padding: 1px 9px; font-size: 12px; }
+.alink .al-q { color: var(--muted); border-left: 2px solid var(--line3); padding-left: 10px; font-style: italic; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: pre-line; }
+.alink .al-f { display: flex; align-items: center; gap: 10px; color: var(--faint); font-size: 12px; }
+.alink .al-m { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alink .al-o { flex: none; color: var(--accent); font-size: 12.5px; }
+.alink.dead { cursor: default; border-left-color: var(--line3); opacity: .7; }
+.alink.dead .al-t, .alink.dead .al-k { color: var(--muted); font-weight: 400; }
+.alink.dead:hover { border-color: var(--line3); }
+.text a.alink-t { color: var(--accent); text-decoration: underline; text-decoration-color: var(--accent-dim); text-underline-offset: 3px; }
+.linkback { justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; padding: 5px 12px; border: 1px solid var(--line3); border-radius: 14px; color: var(--muted); font-size: 12.5px; }
+.linkback b { color: var(--text); font-weight: 400; }
+.linkback kbd { margin-left: 4px; color: var(--faint); font-size: 11px; }
+.linkback:hover { border-color: var(--accent); color: var(--accent); }
+.linkhl { background: var(--accent-bg); box-shadow: 0 0 0 10px var(--accent-bg); border-radius: 2px; animation: linkhl 2.4s ease-out 1; }
+@keyframes linkhl { from { background: color-mix(in srgb, var(--accent) 20%, transparent); } }
+@media (max-width: 899px) { .alink { max-width: none; padding: 10px 12px; } .wnews .alink { margin-left: 0; } .alink .al-q { -webkit-line-clamp: 2; } .amsg .alinks { margin-left: -46px; } }
 .diffcard { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; font-size: 13px; }
 .diffcard .dc-h { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); color: var(--bright); }
 .diffcard .dc-h .n { margin-left: auto; color: var(--muted); }
@@ -1208,6 +1234,8 @@ let cleanup = () => {};
 let lastWork = "#/";
 function route() {
   cleanup(); cleanup = () => {};
+  if (!linkNav) linkTrail = []; // gone somewhere by other means: no way back along links
+  linkNav = false;
   $("#ftr").hidden = true;
   delete document.body.dataset.nobar;
   if (location.hash === "#/pack") history.replaceState(null, "", "#/"); // PACK is WORK's home now
@@ -1251,6 +1279,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     const menu = document.querySelector(".menu-pop");
     if (menu) { menu.closest(".filt")?.dispatchEvent(new Event("closefilt")); menu.remove(); return; }
+    if (linkTrail.length && !typingIn(t)) { e.preventDefault(); linkBack(); return; } // back along an agent link
     if (PANEL) { if (typingIn(t)) t.blur(); e.preventDefault(); parent.postMessage({ rux: "panel-esc" }, location.origin); return; }
     if (typingIn(t)) { t.blur(); e.preventDefault(); return; } // a way out of an autofocused composer; a second esc leaves
     if (document.body.dataset.view !== "pack") { e.preventDefault(); location.hash = "#/"; }
@@ -2605,15 +2634,18 @@ function showThread(id, proj = null, sub = null) {
   // The details card: project, status, guest, last activity, and the workspace once it's checked out.
   const card = h("div", { class: "scard2", hidden: true }), wsRow = h("div", { class: "wsrow", hidden: true });
   const txEmpty = h("div", { class: "tx-empty", hidden: true }, "nothing in this thread's transcript yet");
-  main.replaceChildren(h("div", { class: "col" }, panel?.el, proj || sub ? null : card, txEmpty, tx, working));
+  // Opened from an agent link: the way back to the conversation it was in.
+  const from = linkTrail[linkTrail.length - 1];
+  const fromBar = from ? h("button", { type: "button", class: "linkback", onclick: () => linkBack() }, "‹ back to ", h("b", {}, from.title || "the conversation"), wide.matches ? h("kbd", {}, "esc") : null) : null;
+  main.replaceChildren(h("div", { class: "col" }, fromBar, panel?.el, proj || sub ? null : card, txEmpty, tx, working));
 
   const titleEl = h("span", { class: "title" }, proj ? proj.name : "");
   setFoot(["work", proj ? proj.name : "thread"], [["enter", "send"], ["esc", "leave composer"]]);
   const statusHolder = h("span", { style: "display:contents" }), projEl = h("span", { class: "tproj" });
   let commit = ""; // the commit it last pushed, when the transcript says
   const menu = h("div", { class: "menu" }, h("button", { class: "icon-btn", "aria-label": "More", onclick: (e) => { e.stopPropagation(); toggleMenu(); } }, ico(["M5 12h.01", "M12 12h.01", "M19 12h.01"], 18, { "stroke-width": 3 })));
-  const back = BAR ? h("button", { type: "button", class: "back", "aria-label": "Back", onclick: () => parent.postMessage({ rux: "panel-back" }, location.origin) }, "‹")
-    : h("a", { class: "back", href: "#/", "aria-label": "Back" }, "‹");
+  const back = BAR ? h("button", { type: "button", class: "back", "aria-label": "Back", onclick: () => { if (!linkBack()) parent.postMessage({ rux: "panel-back" }, location.origin); } }, "‹")
+    : h("a", { class: "back", href: "#/", "aria-label": "Back", onclick: (e) => { if (linkBack()) e.preventDefault(); } }, "‹");
   $("#hdr").replaceChildren(h("div", { class: "thdr" }, ...[back, titleEl, statusHolder, projEl,
     BAR ? h("button", { type: "button", class: "go", title: "full screen (f)", onclick: () => parent.postMessage({ rux: "panel-full" }, location.origin) }, ico(ICON_FULL, 13), " full screen") : null,
     proj ? h("a", { class: "btn", href: "#/new/p/" + encodeURIComponent(proj.id) }, "+ thread") : null, menu].filter(Boolean)));
@@ -2797,7 +2829,7 @@ function showThread(id, proj = null, sub = null) {
     // The reply is the last text; it and anything shown to the user stay out.
     const texts = kids.filter(k => k.classList.contains("text"));
     const final = texts[texts.length - 1];
-    const keep = kids.filter(k => k === final || k.classList.contains("asset") || k.classList.contains("ui-block") || k.classList.contains("err-line") || k.classList.contains("tool-run") || k.classList.contains("diffcard"));
+    const keep = kids.filter(k => k === final || k.classList.contains("asset") || k.classList.contains("ui-block") || k.classList.contains("err-line") || k.classList.contains("tool-run") || k.classList.contains("diffcard") || k.classList.contains("alinks"));
     const steps = kids.filter(k => !keep.includes(k));
     // The reply: who said it, the text, then its time, turns and model with a copy button.
     for (const k of keep) t.el.append(k === final ? replyBlock(final, summary) : k);
@@ -3001,7 +3033,10 @@ function showThread(id, proj = null, sub = null) {
           const tm = ev.text.match(/^\[rux\] Action run \S+ \((.*?)\) ended: (\w+)/);
           if (m && !tm) { // a worker's news: one row; a click shows the whole message
             const det = h("pre", { class: "wake-d", hidden: true }, ev.text.slice(6));
-            startTurn(h("div", {}, h("button", { type: "button", class: "wrow", onclick: () => { det.hidden = !det.hidden; } }, h("span", { class: "dot running", style: "animation:none;background:var(--accent)" }), h("span", { class: "w" }, "worker"), h("b", {}, m[1]), "· " + m[2]), det));
+            // ...and its card: what it said last is the quote, and opening it marks that message.
+            const wid = ev.text.match(/^\[rux\] worker (\S+) /)?.[1], last = ev.text.match(/Its last message:\n\n([\s\S]*?)(?:\n\nUse read_thread|$)/)?.[1] || "";
+            const card = wid ? agentLink("thread/" + wid, { text: m[1], quote: last.length > 220 ? last.slice(0, 220).trimEnd() + "…" : last }) : null;
+            startTurn(h("div", { class: "wnews" }, h("button", { type: "button", class: "wrow", onclick: () => { det.hidden = !det.hidden; } }, h("span", { class: "dot running", style: "animation:none;background:var(--accent)" }), h("span", { class: "w" }, "worker"), h("b", {}, m[1]), "· " + m[2]), det, card));
             break;
           }
           const s = tm ? step("tool", `${tm[1]} · ${tm[2]}`, [h("pre", {}, ev.text.slice(6))], "⚙")
@@ -3050,6 +3085,10 @@ function showThread(id, proj = null, sub = null) {
           if (text.trim()) s.det.append(h("pre", {}, clip(text)));
           if (s.diffCmd && !p.is_error && text.includes("diff --git")) { const dc = diffCard(s.diffCmd, text); if (dc) add(dc); }
           if (s.nameEl.textContent === "Bash") noteCommit(text);
+          if (/^(start|read)_thread$/.test(s.nameEl.textContent) && !p.is_error) { // the worker it's about
+            const wid = text.match(/^Started worker (\S+) /)?.[1] || text.match(/\(rux:thread\/([^\s)"]+)/)?.[1];
+            if (wid) add(h("div", { class: "alinks" }, agentLink("thread/" + wid)));
+          }
         }
         break;
       case "result": {
@@ -3126,6 +3165,7 @@ function showThread(id, proj = null, sub = null) {
       const first = [...unseen].filter(el => el.isConnected).sort((a, b) => +a.dataset.ev - +b.dataset.ev)[0];
       // Land on the first thing you haven't seen, or at the bottom.
       if (first) first.scrollIntoView({ block: "start" }); else { main.scrollTop = main.scrollHeight; saveSeen(lastId); if (meta) markSeen(meta.id, meta.replied); }
+      linkMark(tx, id, sub || "");
       syncPill();
       if (!earlier.hidden && main.scrollTop < 800) loadOlder();
     });
@@ -3185,11 +3225,130 @@ function showMonitor() {
   cleanup = () => { stopped = true; clearInterval(tick); };
   setFoot([], [["esc", "back"]]);
 }
+// ---------- agent links ----------
+// A parent agent points at a child's conversation with [text](rux:REF "quote") in its reply, or a
+// rux ui AgentLink. Each is a card: the agent's kind, title, project, live status, the quote, its
+// last activity and "open ›". GET /api/links resolves refs (batched); the cards on screen refresh
+// every 15s. Opening one keeps the way back: the back button and esc return to the conversation
+// the link was in, and the quoted message is marked when it's found.
+const linkCache = new Map(); // ref -> AgentLink
+let linkWant = new Map(), linkSoon = 0, linkTrail = [], linkNav = false, linkFocus = null;
+const LINK_RE = /\[([^\]\n]+)\]\(rux:([^\s)]+?)[.,;]*(?:\s+"([^"\n]*)")?\)/;
+const LINK_KIND = { // each kind's icon: a crown, layers, a terminal, a branch off
+  lead: ["M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"], manager: ["M12 3l9 5-9 5-9-5z", "M3 13l9 5 9-5"],
+  worker: ["M4 6l6 6-6 6", "M12 18h8"], "sub-agent": ["M6 4v7a4 4 0 0 0 4 4h10", "M15 10l5 5-5 5"] };
+function resolveLinks(refs) {
+  return new Promise((res) => {
+    for (const r of refs) { if (!linkWant.has(r)) linkWant.set(r, []); linkWant.get(r).push(res); }
+    clearTimeout(linkSoon);
+    linkSoon = setTimeout(async () => {
+      const want = linkWant; linkWant = new Map();
+      const keys = [...want.keys()];
+      let got = [];
+      try { got = FIXTURE ? keys.map(fixtureLink) : await api("GET", "/api/links?" + keys.map(r => "ref=" + encodeURIComponent(r)).join("&")); }
+      catch { got = keys.map(ref => ({ ref, state: "unknown" })); }
+      keys.forEach((r, i) => { if (got[i]) linkCache.set(r, got[i]); });
+      for (const cbs of want.values()) for (const cb of cbs) cb();
+    }, 20);
+  });
+}
+// fixtureLink resolves a ref against fixture.json's threads, for ?fixture.
+function fixtureLink(ref) {
+  const [, kind = "", a = "", b = ""] = ref.match(/^(lead|project|thread)\/?([^/]*)\/?(.*)$/) || [];
+  const ts = allThreads(packState);
+  if (kind === "project") { const m = ts.find(t => t.kind === "manager" && t.project === a); return m ? { ref, state: "ok", kind: "manager", thread: m.id, title: projName(a) + " manager", project: a, project_name: projName(a), status: m.status, updated: m.updated } : { ref, state: "missing" }; }
+  const t = ts.find(t => t.id === a);
+  if (!t) return { ref, state: "missing" };
+  const s = b && (t.subagents || []).find(x => x.id === b || x.name === b);
+  return { ref, state: t.archived || t.status === "archived" ? "archived" : "ok", kind: s ? "sub-agent" : t.kind === "manager" ? "manager" : "worker", thread: t.id, sub: s?.id || "",
+    title: s ? s.name : t.title, project: t.project, project_name: projName(t.project), status: s ? s.status : t.status, updated: t.updated };
+}
+// linkTarget is the hash a resolved link opens.
+const linkTarget = (l) => l.kind === "manager" && l.project ? "#/p/" + encodeURIComponent(l.project) // the project page, its manager's conversation
+  : l.thread ? "#/t/" + encodeURIComponent(l.thread) + (l.sub ? "/s/" + encodeURIComponent(l.sub) : "") : l.kind === "lead" ? "#/lead" : null;
+function openLink(l, quote, card) {
+  const to = l && l.state === "ok" && linkTarget(l);
+  if (!to) return;
+  linkTrail.push({ hash: location.hash, title: document.querySelector("#hdr .title")?.textContent || "", card: card ? [...document.querySelectorAll(".alink")].indexOf(card) : -1 });
+  linkFocus = { thread: l.thread, sub: l.sub || "", quote: (quote || "").trim() };
+  linkNav = true; location.hash = to;
+}
+// linkBack goes back to the conversation the last link was opened from, where the card that was
+// opened gets the focus again (linkMark); false when there's no way back.
+function linkBack() {
+  const st = linkTrail.pop();
+  if (!st) return false;
+  linkFocus = { back: st.hash, card: st.card };
+  linkNav = true; location.hash = st.hash || "#/";
+  return true;
+}
+function agentLink(ref, { text = "", quote = "" } = {}) {
+  const el = h("div", { class: "alink", role: "link", tabindex: "0", "data-ref": ref });
+  el._ref = ref; el._text = text; el._quote = quote;
+  const go = (e) => { e?.preventDefault(); e?.stopPropagation(); openLink(linkCache.get(ref), quote, el); };
+  el.addEventListener("click", go);
+  el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
+  drawLink(el);
+  if (!linkCache.has(ref)) resolveLinks([ref]).then(() => drawLink(el));
+  return el;
+}
+function drawLink(el) {
+  const l = linkCache.get(el._ref), known = !!l && l.state !== "unknown";
+  const dead = known && l.state !== "ok", kind = l?.kind || "agent";
+  const title = el._text || l?.title || el._ref;
+  const st = !l ? "…" : !known ? "?" : l.state === "missing" ? "not found" : l.state === "archived" ? "archived" : l.thread ? statusText({ status: l.status, connected: true }) : l.status;
+  const pill = h("span", { class: "pill " + (dead ? "" : /failed|lost|destroyed/.test(l?.status) ? "bad" : /running|idle/.test(l?.status) ? "ok" : l ? "warn" : "") },
+    known && !dead ? h("span", { class: "dot " + (l.status || "") }) : null, st);
+  const meta = [l?.project_name || l?.project, l?.title && l.title !== title ? l.title : "", !dead && l?.updated ? ago(l.updated) + " ago" : "", l?.state === "missing" ? el._ref : ""].filter(Boolean).join(" · ");
+  el.classList.toggle("dead", dead);
+  el.setAttribute("aria-disabled", dead || !known ? "true" : "false");
+  el.title = dead ? (l.state === "missing" ? "nothing matches " + el._ref : "archived") : "open " + kind + "'s conversation";
+  el.replaceChildren(...[
+    h("div", { class: "al-h" }, h("span", { class: "al-k" }, ico(LINK_KIND[kind] || LINK_KIND.worker, 13), kind), h("b", { class: "al-t" }, title), pill),
+    el._quote ? h("div", { class: "al-q" }, el._quote) : null,
+    h("div", { class: "al-f" }, h("span", { class: "al-m" }, meta), dead ? null : h("span", { class: "al-o" }, known && !linkTarget(l) ? "not started" : "open ›"))].filter(Boolean));
+}
+// The cards on screen keep their status live.
+setInterval(() => {
+  const els = [...document.querySelectorAll(".alink")];
+  if (!els.length || document.hidden) return;
+  const refs = [...new Set(els.map(e => e._ref))];
+  resolveLinks(refs).then(() => els.forEach(drawLink));
+}, 15000);
+// linkMark marks the message a link pointed at (its quote), once the conversation shows it.
+function linkMark(root, id, sub) {
+  const f = linkFocus;
+  if (f?.back != null && f.back === location.hash) { // back from a link: to the card that was opened
+    linkFocus = null;
+    const c = root.ownerDocument.querySelectorAll(".alink")[f.card];
+    if (c) { c.scrollIntoView({ block: "center" }); c.focus({ preventScroll: true }); }
+    return;
+  }
+  if (!f || f.thread !== id || (f.sub || "") !== (sub || "")) return;
+  linkFocus = null;
+  if (!f.quote) return;
+  const norm = (s) => s.replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  const q = norm(f.quote).slice(0, 80);
+  const hit = [...root.querySelectorAll(".amsg .text, .work > .text, .ub, .wrow")].reverse().find(e => norm(e.textContent).includes(q));
+  if (!hit) return;
+  const box = hit.closest(".amsg, .ubub, .turn > div") || hit;
+  box.classList.add("linkhl");
+  box.scrollIntoView({ block: "center" });
+}
 function md(src) {
   const frag = document.createDocumentFragment();
-  const inline = (el, line) => line.split(/(`[^`]+`|\*\*[^*]+\*\*)/).forEach((s, j) => {
+  // Agent links ([text](rux:REF "quote")) read as their text, accented, and their cards follow the
+  // paragraph or list they're in.
+  let cards = [];
+  const flush = () => { if (cards.length) frag.append(h("div", { class: "alinks" }, ...cards)); cards = []; };
+  const inline = (el, line) => line.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]\n]+\]\(rux:[^\s)]+?[.,;]*(?:\s+"[^"\n]*")?\))/).forEach((s, j) => {
     if (!(j % 2)) el.append(s);
     else if (s[0] === "`") el.append(h("code", {}, s.slice(1, -1)));
+    else if (s[0] === "[") {
+      const m = s.match(LINK_RE), card = agentLink(m[2], { text: m[1], quote: m[3] || "" });
+      cards.push(card);
+      el.append(h("a", { class: "alink-t", href: "#", onclick: (e) => { e.preventDefault(); card.click(); } }, m[1]));
+    }
     else el.append(h("strong", {}, s.slice(2, -2)));
   });
   src.split(/```[^\n]*\n?/).forEach((chunk, i) => {
@@ -3201,16 +3360,18 @@ function md(src) {
       for (const line of para.split("\n")) {
         const item = line.match(/^\s{0,3}(?:[-*+]|\d+[.)])\s+(.*)$/);
         if (item) {
-          if (!ul) { ul = h("ul"); frag.append(ul); p = null; }
+          if (!ul) { flush(); ul = h("ul"); frag.append(ul); p = null; }
           li = h("li"); inline(li, item[1]); ul.append(li);
           continue;
         }
         if (li && /^\s+\S/.test(line)) { li.append(" "); inline(li, line.trim()); continue; }
+        if (ul) flush();
         ul = li = null;
         const head = line.match(/^#{1,6}\s+(.*)$/);
         if (!p) { p = h("p"); frag.append(p); } else p.append(h("br"));
         if (head) p.append(h("strong", {}, head[1])); else inline(p, line);
       }
+      flush();
     }
   });
   return frag;
