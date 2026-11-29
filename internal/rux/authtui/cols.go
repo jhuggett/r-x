@@ -316,7 +316,13 @@ func (m *Model) selected(c int) *node {
 }
 
 // current is the node under the cursor: the selection of the focused column.
-func (m *Model) current() *node { return m.selected(m.focus) }
+// In the daily view it's the selected row's.
+func (m *Model) current() *node {
+	if m.dailyOn() {
+		return m.dayNode()
+	}
+	return m.selected(m.focus)
+}
 
 func (m *Model) clamp() {
 	for c := 0; c < numCols; c++ {

@@ -26,7 +26,16 @@ func (m *Model) convW() int {
 }
 
 // dockTarget is the conversation the selection has: a thread's, or its project manager's.
+// In the daily view the lead's is only there once it's opened: the Today pane comes first.
 func (m *Model) dockTarget() string {
+	if m.dailyOn() {
+		if r := m.daySel(); r != nil && r.kind == rowLead {
+			if l := m.leadThread(); l != nil && m.day.leadConv {
+				return l.ID
+			}
+			return ""
+		}
+	}
 	if n := m.current(); n != nil && n.th != nil {
 		return n.th.ID
 	}
@@ -80,11 +89,18 @@ func (m *Model) dockKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m *Model) dockView(h int) []string {
 	lw := m.dockListW()
 	rw := m.w - lw - 1
-	left := m.listView(h, lw)
-	var right []string
-	if m.dockTarget() != "" {
-		right = m.threadView(h) // the footer has the keys
+	var left, right []string
+	if m.dailyOn() {
+		left, right = m.dailyListView(h, lw), m.dailyPane(h, rw)
 	} else {
+		left = m.listView(h, lw)
+	}
+	left = m.withFilter(left, lw)
+	switch {
+	case right != nil:
+	case m.dockTarget() != "":
+		right = m.threadView(h) // the footer has the keys
+	default:
 		hint := "nothing to talk to here"
 		if n := m.current(); n != nil {
 			switch {
@@ -122,11 +138,14 @@ func (m *Model) dockChips() []string {
 		}
 		return []string{chip("enter", "send"), esc, chip("ctrl+e", "expand"), chip("↑↓", "scroll"), chip("ctrl+c", "quit")}
 	}
+	if m.dailyOn() {
+		return m.dailyChips()
+	}
 	chips := []string{chip("↑↓", "move")}
 	if m.dockTarget() != "" {
 		chips = append(chips, chip("enter", "talk"), chip("f", "full screen"))
 	} else {
 		chips = append(chips, chip("enter", "open"))
 	}
-	return append(chips, chip("←→", "fold"), chip("v", "tree"), chip("z", map[bool]string{true: "show all", false: "focus"}[m.focusedTree()]), chip("n", "new thread"), chip("m", "monitor"), chip(",", "settings"), chip("q", "quit"))
+	return append(chips, chip("←→", "fold"), chip("y", m.filterLabel()), chip("v", "tree"), chip("z", map[bool]string{true: "show all", false: "focus"}[m.focusedTree()]), chip("n", "new thread"), chip("m", "monitor"), chip(",", "settings"), chip("q", "quit"))
 }

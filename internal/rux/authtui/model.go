@@ -130,6 +130,7 @@ type Model struct {
 	theme   authapi.ThemeInfo // the authority's theme, once fetched
 	prefs   authapi.Prefs     // the authority's display preferences (the tree's rendering), once fetched
 	set     *settings         // the SETTINGS tab
+	day     dailyState        // the daily view (days.go)
 	setup   *setup            // the first-run screen, until the authority has a name
 
 	feed   chan tea.Msg
@@ -170,6 +171,7 @@ func New(c *Client, o Options) *Model {
 		chat:     chatview.New(), zones: map[string]func(){},
 		feed: make(chan tea.Msg, 256), set: newSettings(), folded: map[string]bool{},
 		packList: true, // the list unless v picks the tree
+		day:      newDaily(),
 	}
 }
 
@@ -192,7 +194,7 @@ func (m *Model) Init() tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
 	go m.follow_(ctx)
-	return tea.Batch(m.fetchPack(), m.fetchPersona(), m.fetchTheme(), m.fetchPrefs(), m.fetchProjects(), m.waitFeed(), tick(), m.chat.Init())
+	return tea.Batch(m.fetchPack(), m.fetchPersona(), m.fetchTheme(), m.fetchPrefs(), m.fetchDays(), m.fetchProjects(), m.waitFeed(), tick(), m.chat.Init())
 }
 
 func tick() tea.Cmd {
@@ -293,6 +295,7 @@ func (m *Model) applyFeed(e SSE) tea.Cmd {
 		if json.Unmarshal(data, &p) == nil {
 			m.setPack(p)
 			m.noteUpdates()
+			m.day.stale = true
 		}
 	case authapi.EventPackDelta:
 		var a authapi.AuthorityInfo
@@ -320,6 +323,8 @@ func (m *Model) applyFeed(e SSE) tea.Cmd {
 		if json.Unmarshal(data, &p) == nil {
 			m.applyPrefs(p)
 		}
+	case authapi.EventDay:
+		m.applyDayEvent(data)
 	case authapi.EventPersona:
 		var p authapi.Persona
 		if json.Unmarshal(data, &p) == nil && p.Setup {
@@ -335,6 +340,7 @@ func (m *Model) applyFeed(e SSE) tea.Cmd {
 		if json.Unmarshal(data, &t) == nil {
 			m.upsertThread(t)
 			m.bump(t.ID)
+			m.day.stale = true
 			if t.ID == m.convID {
 				m.repaint()
 			}
@@ -352,7 +358,7 @@ func (m *Model) applyFeed(e SSE) tea.Cmd {
 		}
 	}
 	m.clamp()
-	return nil
+	return m.adoptLead()
 }
 
 // noteUpdates counts threads whose Updated changed as activity.

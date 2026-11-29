@@ -151,6 +151,9 @@ func (m *Model) breadcrumb() string {
 		}
 		return stDim.Render("monitor") + stText.Render(strings.Join(append([]string{""}, parts...), " › "))
 	}
+	if m.dailyOn() {
+		return m.dailyCrumb()
+	}
 	var parts []string
 	for c := 0; c <= m.focus && c < numCols; c++ {
 		if n := m.selected(c); n != nil {
@@ -202,7 +205,7 @@ func (m *Model) footer() string {
 			open = []string{chip("enter", "open"), chip("N", "native")}
 		}
 		chips = append([]string{chip("←↑↓→", "move")}, open...)
-		chips = append(chips, chip("v", map[bool]string{true: "tree", false: "list"}[m.listMode()]), chip("z", map[bool]string{true: "show all", false: "focus"}[m.focusedTree()]), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"),
+		chips = append(chips, chip("v", map[bool]string{true: "tree", false: "list"}[m.listMode()]), chip("y", m.filterLabel()), chip("z", map[bool]string{true: "show all", false: "focus"}[m.focusedTree()]), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"),
 			chip("a", map[bool]string{true: "hide archived", false: "archived"}[m.archived]), chip("?", "help"), chip("q", "quit"))
 	}
 	left := m.breadcrumb()
@@ -327,6 +330,8 @@ func (m *Model) helpView() string {
 		{"enter  o", "on a MONITOR guest or host: enter opens a shell on it (a new Rex pane when inside Rex); o opens the guest's thread"},
 		{"s  d", "on a MONITOR guest: s sleeps it (stops it, keeps its disk) or wakes it if it's asleep; d downs it (removes it) after a y/n"},
 		{"v", "WORK as a tree or a list"},
+		{"y", "the list's filter: daily (today's lead, projects and threads, earlier days one row each) or all time. Saved on the authority"},
+		{"tab", "daily, docked: on the lead, the Today pane (talk to the lead, suggestions, pick up yesterday); on an earlier day, its pane (ask about it, bring it into today)"},
 		{"z", "tree rendering: all (every branch open) or focused (only the selected branch's threads; the rest show +N). Saved on the authority, for every screen"},
 		{"a", "show or hide archived threads"},
 		{"esc", "back to the pack"},

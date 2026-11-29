@@ -262,13 +262,19 @@ func (m *Model) packView(h int) []string {
 	}
 	l := m.plan(h)
 	var rows []string
-	if m.listMode() {
+	switch {
+	case m.dailyOn():
+		rows = m.dailyListView(h, l.avail)
+	case m.listMode():
 		rows = m.listView(h, l.avail)
-	} else {
+	default:
 		rows = m.treeView(h, l)
 	}
 	for y := range rows {
 		rows[y] = fit(rows[y], m.w)
+	}
+	if m.listMode() || m.day.pick != nil { // the tree has no filter: only y's choice shows over it
+		rows = m.withFilter(rows, m.w)
 	}
 	return rows
 }
