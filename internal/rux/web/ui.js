@@ -115,13 +115,13 @@ select.ui-input { appearance: none; -webkit-appearance: none; color: var(--text)
 .ui-lines { font: 12px/1.55 var(--mono); border-collapse: collapse; min-width: 100%; }
 .ui-lines td { padding: 0 10px; white-space: pre; vertical-align: top; }
 .ui-lines td.ln { color: var(--faint); text-align: right; user-select: none; padding-right: 8px; border-right: 1px solid var(--line); width: 1%; }
-.ui-lines tr.hl td { background: rgba(229, 192, 123, .08); }
-.ui-lines tr.add td.c { background: rgba(119, 219, 137, .1); } .ui-lines tr.add td.sg { color: var(--green); }
-.ui-lines tr.del td.c { background: rgba(231, 121, 117, .1); } .ui-lines tr.del td.sg { color: var(--err); }
-.ui-lines tr.hunk td { color: #61afef; background: rgba(97, 175, 239, .06); }
+.ui-lines tr.hl td { background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.ui-lines tr.add td.c, .ui-lines td.c.add { background: color-mix(in srgb, var(--ok) 10%, transparent); } .ui-lines tr.add td.sg { color: var(--green); }
+.ui-lines tr.del td.c, .ui-lines td.c.del { background: color-mix(in srgb, var(--err) 10%, transparent); } .ui-lines tr.del td.sg { color: var(--err); }
+.ui-lines tr.hunk td { color: var(--accent2); background: color-mix(in srgb, var(--accent2) 7%, transparent); }
 .ui-lines td.sg { width: 1%; padding: 0 2px 0 6px; color: var(--faint); user-select: none; }
-.ui-lines td.e { background: rgba(255,255,255,.015); }
-.tk-c { color: #5c6f5d; font-style: italic; } .tk-s { color: #e5c07b; } .tk-n { color: #d19a66; } .tk-k { color: #56b6c2; } .tk-f { color: #61afef; }
+.ui-lines td.e { background: color-mix(in srgb, var(--text) 3%, transparent); }
+.tk-c { color: var(--faint); font-style: italic; } .tk-s { color: var(--ok); } .tk-n { color: var(--warn); } .tk-k { color: var(--accent2); } .tk-f { color: var(--accent); }
 .ui-diff { display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--line); border-radius: 5px; background: var(--bg); overflow: hidden; min-width: 0; }
 .ui-diff-h { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .ui-diff-h b { font-weight: 400; color: var(--text); flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -151,7 +151,14 @@ select.ui-input { appearance: none; -webkit-appearance: none; color: var(--text)
   style.textContent = css;
   document.head.append(style);
 
-  const PALETTE = ["#e378b3", "#ea8d79", "#77db89", "#61afef", "#e77975", "#56b6c2", "#d19a66"];
+  // Series colors come from the theme's CSS variables, read when a chart is drawn, so a theme
+  // change recolors the next render. Repeats (two tokens with one color) are dropped.
+  const PALETTE_VARS = ["--accent", "--ok", "--accent2", "--warn", "--err"];
+  function palette() {
+    const cs = getComputedStyle(document.documentElement), out = [];
+    for (const v of PALETTE_VARS) { const c = cs.getPropertyValue(v).trim(); if (c && !out.includes(c)) out.push(c); }
+    return out.length ? out : ["#e378b3"];
+  }
   const SVGNS = "http://www.w3.org/2000/svg";
 
   function h(tag, attrs = {}, ...kids) {
@@ -438,7 +445,8 @@ select.ui-input { appearance: none; -webkit-appearance: none; color: var(--text)
     const field = (label, control) => label ? h("div", { class: "ui-field" }, h("label", {}, str(label)), control) : control;
 
     function chart(p) {
-      const kind = p.kind || "line", series = (p.series || []).map((se, i) => ({ name: str(se.name || ""), data: (se.data || []).map(d => num(typeof d === "object" ? d.y : d)), color: se.color && /^#[0-9a-f]{3,8}$/i.test(se.color) ? se.color : PALETTE[i % PALETTE.length] }));
+      const pal = palette();
+      const kind = p.kind || "line", series = (p.series || []).map((se, i) => ({ name: str(se.name || ""), data: (se.data || []).map(d => num(typeof d === "object" ? d.y : d)), color: se.color && /^#[0-9a-f]{3,8}$/i.test(se.color) ? se.color : pal[i % pal.length] }));
       const n = Math.max(0, ...series.map(s => s.data.length));
       if (!n) return h("div", { class: "tone-faint" }, "no data");
       const spark = kind === "sparkline", W = 600, H = spark ? 40 : Math.max(80, Math.min(400, num(p.height, 180)));
@@ -597,8 +605,8 @@ select.ui-input { appearance: none; -webkit-appearance: none; color: var(--text)
                 for (let k = 0; k < Math.max(dels.length, adds.length); k++) {
                   const d = dels[k], a = adds[k];
                   const tr = h("tr", {});
-                  tr.append(h("td", { class: "ln" }, d ? d.o : ""), h("td", { class: "c " + (d ? "" : "e"), style: d ? "background:rgba(255,97,89,.09)" : "" }, d ? highlight(d.text, lang, sOld) : ""),
-                    h("td", { class: "ln" }, a ? a.n : ""), h("td", { class: "c " + (a ? "" : "e"), style: a ? "background:rgba(62,230,122,.09)" : "" }, a ? highlight(a.text, lang, sNew) : ""));
+                  tr.append(h("td", { class: "ln" }, d ? d.o : ""), h("td", { class: "c " + (d ? "del" : "e") }, d ? highlight(d.text, lang, sOld) : ""),
+                    h("td", { class: "ln" }, a ? a.n : ""), h("td", { class: "c " + (a ? "add" : "e") }, a ? highlight(a.text, lang, sNew) : ""));
                   rows.push(tr); count++;
                 }
               }

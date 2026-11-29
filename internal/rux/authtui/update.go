@@ -427,10 +427,23 @@ func (m *Model) openConv(id, sub string) tea.Cmd {
 	if sub != "" {
 		m.chat.Blur()
 	}
+	if sub == "" {
+		cmd = tea.Batch(cmd, m.wakeSoon(id))
+	}
 	if len(m.events[m.convSlot()]) > 0 {
 		return cmd
 	}
 	return tea.Batch(m.fetchEvents(id, sub), cmd)
+}
+
+// wakeSoon starts waking a sleeping thread as it's opened, so it's usually up by the time
+// the message is typed.
+func (m *Model) wakeSoon(id string) tea.Cmd {
+	t := m.threadByID(id)
+	if t == nil || (t.Status != "asleep" && t.Status != "sleeping") {
+		return nil
+	}
+	return func() tea.Msg { m.c.Wake(id); return nil }
 }
 
 // convKey takes the open conversation's keys: tab goes back to the nav view without

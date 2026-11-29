@@ -105,7 +105,8 @@ func (s *server) handleUIAnswer(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 409, errGuestGone.Error())
 		return
 	}
-	if t.send == nil && !lost {
+	asleep := t.send == nil && asleepStatus(t.meta.Status)
+	if t.send == nil && !lost && !asleep {
 		httpErr(w, 409, "the thread's runner isn't connected")
 		return
 	}
@@ -126,8 +127,11 @@ func (s *server) handleUIAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.appendLocked("rux", 0, ruxEv("rux_ui_answer", "ui", ui, "action", req.Action, "params", req.Params, "state", req.State))
-	if lost {
+	switch {
+	case lost:
 		go s.reprovision(t) // waits for t.mu
+	case asleep:
+		go s.wakeIfAsleep(t) // the answer is queued for when the runner connects
 	}
 	writeJSONResp(w, 202, map[string]bool{"ok": true})
 }

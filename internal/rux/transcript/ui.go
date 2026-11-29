@@ -3,6 +3,7 @@ package transcript
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -619,7 +620,16 @@ func spark(data []float64, w int, mx float64, c lipgloss.TerminalColor) string {
 	return lipgloss.NewStyle().Foreground(c).Render(b.String())
 }
 
-var chartColors = []lipgloss.Color{"#f472b6", "#4ade80", "#a78bfa", "#facc15", "#38bdf8", "#fb923c"}
+// chartColors are the series colors, from the theme (ApplyTheme), without repeats.
+func chartColors() []lipgloss.Color {
+	var out []lipgloss.Color
+	for _, c := range []lipgloss.Color{Accent, Green, Violet, Yellow, Red, Orange} {
+		if !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
 
 func (r *uiRender) chart(p map[string]any, w int) []string {
 	type series struct {
@@ -629,6 +639,7 @@ func (r *uiRender) chart(p map[string]any, w int) []string {
 	}
 	var ss []series
 	n := 0
+	palette := chartColors()
 	for i, se := range list(p["series"]) {
 		m, _ := se.(map[string]any)
 		var data []float64
@@ -638,7 +649,7 @@ func (r *uiRender) chart(p map[string]any, w int) []string {
 			}
 			data = append(data, num(d, 0))
 		}
-		ss = append(ss, series{name: str(m["name"]), data: data, c: chartColors[i%len(chartColors)]})
+		ss = append(ss, series{name: str(m["name"]), data: data, c: palette[i%len(palette)]})
 		n = max(n, len(data))
 	}
 	if n == 0 {

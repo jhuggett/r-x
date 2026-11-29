@@ -28,6 +28,7 @@ var workerName = regexp.MustCompile(`^worker \S+ \("(.*?)"\)`)
 func Decode(evs []json.RawMessage) Data {
 	var d Data
 	var r harness.Replay
+	announced := map[string]bool{} // message ids the runner has handed to the agent
 	for _, raw := range evs {
 		var ev map[string]any
 		if json.Unmarshal(raw, &ev) != nil {
@@ -36,7 +37,21 @@ func Decode(evs []json.RawMessage) Data {
 		str := func(k string) string { s, _ := ev[k].(string); return s }
 		num := func(k string) float64 { f, _ := ev[k].(float64); return f }
 		switch str("type") {
+		case "rux_queued":
+			// Sent, not yet handed to the agent (a wake or a turn away): shown until its rux_user.
+			if mid := str("mid"); mid != "" && !announced[mid] {
+				r.Add(harness.Entry{Kind: "user", From: "you", Text: str("text"), UI: mid, Queued: true})
+			}
 		case "rux_user":
+			if mid := str("mid"); mid != "" {
+				announced[mid] = true
+				for i, e := range r.Entries {
+					if e.Kind == "user" && e.Queued && e.UI == mid {
+						r.Entries = append(r.Entries[:i:i], r.Entries[i+1:]...)
+						break
+					}
+				}
+			}
 			text, from := str("text"), "you"
 			if rest, ok := strings.CutPrefix(text, "[rux] "); ok {
 				text, from = rest, "rux"

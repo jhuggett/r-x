@@ -162,6 +162,9 @@ func (t *Renderer) entry(snap harness.Snapshot, i int, e harness.Entry, w int, o
 		from := cmp.Or(e.From, "you")
 		body := WrapText(e.Text, w-4)
 		if from == "you" {
+			if e.Queued { // sent, not yet handed to the agent
+				return StDim.Render(HangIndent(body, "❯ ", "  ")) + "\n" + StFaint.Render("  sent · waiting for the agent")
+			}
 			return StText.Render(HangIndent(body, StAccent.Render("❯ "), "  "))
 		}
 		if workerRef.MatchString(e.Text) && !open { // a worker's news: one line, then its card; a click opens the rest
