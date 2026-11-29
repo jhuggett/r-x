@@ -152,13 +152,19 @@ type thread struct {
 	kick         chan struct{} // wakes the current connection to send the outbox
 }
 
-func runServe(args []string) {
-	flags := flag.NewFlagSet("serve", flag.ExitOnError)
-	exe, _ := os.Executable()
-	s := &server{threads: map[string]*thread{}, selfBin: exe}
-	listen := flags.String("listen", "127.0.0.1:7700", "web app listen address (front it with `tailscale serve`)")
-	runnerListen := flags.String("runner-listen", "0.0.0.0:7701", "listen address for guest runners")
-	cidrs := flags.String("guest-cidrs", "", "comma-separated networks allowed to reach the runner listener (default: Apple container's default network; loopback always allowed)")
+// serveFlags are rux serve's flags that aren't fields of the server.
+type serveFlags struct {
+	listen, runnerListen, cidrs, claudeBin, quorumListen, quorumURL, vault *string
+	github, modelProxy                                                     *bool
+}
+
+// defineServeFlags defines rux serve's flags on flags, setting s's fields; rux authority start
+// --help lists them too.
+func defineServeFlags(flags *flag.FlagSet, s *server) serveFlags {
+	var o serveFlags
+	o.listen = flags.String("listen", "127.0.0.1:7700", "web app listen address (front it with `tailscale serve`)")
+	o.runnerListen = flags.String("runner-listen", "0.0.0.0:7701", "listen address for guest runners")
+	o.cidrs = flags.String("guest-cidrs", "", "comma-separated networks allowed to reach the runner listener (default: Apple container's default network; loopback always allowed)")
 	flags.StringVar(&s.advertise, "advertise", "", "host:port guests use to reach the runner listener (default: Apple container's gateway, runner port)")
 	flags.StringVar(&s.dataDir, "data", authorityHome(), "data directory")
 	flags.StringVar(&s.runnerBin, "runner-bin", "", "Linux rux binary served to guests (default: rux-linux-ARCH beside rux, or this version's release)")
@@ -168,12 +174,22 @@ func runServe(args []string) {
 	flags.StringVar(&s.backend, "backend", "rox", `"rox", or "local" to run threads unsandboxed on this host (testing only)`)
 	flags.StringVar(&s.allowUser, "allow-user", "", "only allow this Tailscale login through `tailscale serve` (recommended)")
 	flags.StringVar(&s.agent, "agent", "claude", "agent CLI new threads run in their guests when no model is chosen: claude or codex (a thread's model 'codex[/MODEL]' or 'claude-code[/MODEL]' picks one)")
-	claudeBin := flags.String("claude", "claude", "claude binary on this host, used only to list the models Claude Code offers")
-	ghOn := flags.Bool("github", true, "give guests GitHub access and list repos with the token from rix credential github")
-	proxyOn := flags.Bool("model-proxy", true, "give guests the model proxy instead of model keys")
-	quorumListen := flags.String("quorum-listen", "0.0.0.0:7710", "listen address for other authorities in a pack")
-	quorumURLFlag := flags.String("quorum-url", "", "where other authorities reach the quorum listener (default: the tailnet address, port 7710)")
-	vaultDef := flags.String("vault", "", `default vault source for model keys: "local" (this host's rix) or "leader" (default: authority.json, else local)`)
+	o.claudeBin = flags.String("claude", "claude", "claude binary on this host, used only to list the models Claude Code offers")
+	o.github = flags.Bool("github", true, "give guests GitHub access and list repos with the token from rix credential github")
+	o.modelProxy = flags.Bool("model-proxy", true, "give guests the model proxy instead of model keys")
+	o.quorumListen = flags.String("quorum-listen", "0.0.0.0:7710", "listen address for other authorities in a pack")
+	o.quorumURL = flags.String("quorum-url", "", "where other authorities reach the quorum listener (default: the tailnet address, port 7710)")
+	o.vault = flags.String("vault", "", `default vault source for model keys: "local" (this host's rix) or "leader" (default: authority.json, else local)`)
+	return o
+}
+
+func runServe(args []string) {
+	flags := flag.NewFlagSet("serve", flag.ExitOnError)
+	exe, _ := os.Executable()
+	s := &server{threads: map[string]*thread{}, selfBin: exe}
+	o := defineServeFlags(flags, s)
+	listen, runnerListen, cidrs, claudeBin, ghOn, proxyOn := o.listen, o.runnerListen, o.cidrs, o.claudeBin, o.github, o.modelProxy
+	quorumListen, quorumURLFlag, vaultDef := o.quorumListen, o.quorumURL, o.vault
 	flags.Parse(args)
 	if s.agent != "claude" && s.agent != "codex" {
 		log.Fatal("rux serve: --agent must be claude or codex")
@@ -598,7 +614,7 @@ type createReq struct {
 	Kind, Parent                                 string
 	ParentAuthority                              string
 	Depth                                        int
-	Title                                        string            `json:"-"` // set by managers; otherwise the prompt's first line
+	Title                                        string            `json:"title,omitempty"` // set by managers and rux thread start --title; otherwise the prompt's first line
 	Placement                                    authapi.Placement `json:"placement"`
 	Vault                                        string            `json:"vault"`    // "local" or "leader"; default: authority.json, else local
 	Engine                                       string            `json:"engine"`   // "claude-code" (default) or "harness", which takes a provider/model such as anthropic/claude-sonnet-5-5
