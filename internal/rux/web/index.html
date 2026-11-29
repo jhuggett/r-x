@@ -3009,7 +3009,7 @@ function showThread(id, proj = null, sub = null) {
           s.el.classList.add("wake"); startTurn(s.el);
         } else {
           const imgs = (ev.images || []).length ? h("div", { class: "imgs" }, ...ev.images.map(u => h("img", { src: u, loading: "lazy", onclick: () => openImage(u) }))) : null;
-          startTurn(userBubble(imgs ? h("div", {}, ev.text ? h("div", {}, ev.text) : null, imgs) : ev.text));
+          startTurn(ev.text?.trim() || imgs ? userBubble(imgs ? h("div", {}, ev.text ? h("div", {}, ev.text) : null, imgs) : ev.text) : h("div", { hidden: true }));
         }
         break;
       case "rux_interrupt": add(h("div", { class: "done" }, "stopped")); break;
