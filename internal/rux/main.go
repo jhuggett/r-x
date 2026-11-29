@@ -58,6 +58,14 @@ func Main(version string, args []string) int {
 		runAuthority(os.Args[2:])
 	case "serve":
 		runServe(os.Args[2:])
+	case "tui":
+		tuiFn()
+	case "open":
+		runOpen(os.Args[2:])
+	case "rex":
+		runRex(os.Args[2:])
+	case "__attach":
+		runAttach(os.Args[2:])
 	case "runner":
 		runRunner(os.Args[2:])
 	case "codex-bridge":
@@ -156,7 +164,12 @@ func help(w io.Writer) {
 		cmds  []cmd
 	}{
 		{"The authority", []cmd{
-			{"rux", "open the authority TUI: the pack's hosts, projects, threads and sub-agents (starts the local authority)"},
+			{"rux", "open the authority TUI: the pack's hosts, projects, threads and sub-agents (starts the local authority; alias: tui)"},
+			{"rux open [AGENT] [--native] [--pane]", "one agent (lead, a project's manager, a thread or sub-agent): its rux conversation, or its own harness (Claude Code, Codex) on its session"},
+			{"rux open --list [--json]", "the agents rux open takes"},
+		}},
+		{"Rex", []cmd{
+			{"rux rex install|uninstall|lua", "rux as Rex actions: pick an agent and open it in a Rex pane, as rux shows it or in its own harness"},
 		}},
 		{"The harness", []cmd{
 			{"rux agent [PROMPT]", "talk to a lead agent that runs sub-agents in rox guests, all in one window, in this context"},

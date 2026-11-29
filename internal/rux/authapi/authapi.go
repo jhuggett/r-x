@@ -181,3 +181,22 @@ type MascotRequest struct {
 	Prompt string `json:"prompt"`
 	Save   bool   `json:"save,omitempty"`
 }
+
+// NativeHandoff is the answer to POST /api/threads/{id}/native, which hands the thread's
+// session from rux's runner to its native harness (Claude Code or Codex) for an interactive
+// terminal, and to POST /api/threads/{id}/native/release, which hands it back.
+type NativeHandoff struct {
+	State   string   `json:"state"`             // handed_off, busy, error; released or attached for a release
+	Error   string   `json:"error,omitempty"`   // why it isn't handed off
+	Harness string   `json:"harness,omitempty"` // claude or codex
+	Session string   `json:"session,omitempty"` // Claude Code's session id or Codex's thread id
+	Attach  []string `json:"attach,omitempty"`  // run this where the runner runs (in Guest, or on the host) to attach
+	Dir     string   `json:"dir,omitempty"`
+	Thread  string   `json:"thread"`
+	Guest   string   `json:"guest,omitempty"`
+	Backend string   `json:"backend,omitempty"` // "local" for a thread on the host itself
+	// Authority is the authority that runs the thread, and so the rox host its guest is on.
+	Authority string `json:"authority"`
+	Already   bool   `json:"already,omitempty"`
+	Imported  int    `json:"imported,omitempty"` // turns taken natively, added to the thread's events
+}

@@ -294,18 +294,26 @@ func downCommand() *cobra.Command {
 func shellCommandCLI() *cobra.Command {
 	var host string
 	c := &cobra.Command{
-		Use:   "shell NAME [PROJECT]",
-		Short: "open an interactive shell in a guest",
-		Args:  cobra.RangeArgs(1, 2),
-		RunE: func(_ *cobra.Command, args []string) error {
+		Use:   "shell NAME [PROJECT] [-- COMMAND...]",
+		Short: "open an interactive shell in a guest, or run a command there with a terminal",
+		Long: "Open an interactive shell in a guest. With a command after --, run that instead, with a terminal,\n" +
+			"from the same directory and through the guest's login shell: rox shell NAME -- claude --resume ID",
+		RunE: func(c *cobra.Command, args []string) error {
+			args, command, err := commandAfterDash(c, args)
+			if err != nil {
+				return err
+			}
+			if len(args) < 1 || len(args) > 2 {
+				return errors.New("Usage: rox shell NAME [PROJECT] [-- COMMAND...]")
+			}
 			key := ""
 			if len(args) == 2 {
 				key = args[1]
 			}
-			if handled, err := Route("shell", args[0], host, func(h string, e contract.Entry) error { return RouteShell(h, e, key) }); handled {
+			if handled, err := Route("shell", args[0], host, func(h string, e contract.Entry) error { return RouteShell(h, e, key, command...) }); handled {
 				return err
 			}
-			return Shell(args[0], key)
+			return ShellCommand(args[0], key, command)
 		},
 	}
 	c.Flags().StringVarP(&host, "host", "S", "", hostHelp)

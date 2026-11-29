@@ -79,8 +79,13 @@ func (m *Model) onThisMachine(name string) bool {
 
 // shellCmd runs argv: in a new Rex pane beside the TUI when it's inside Rex, else in this terminal.
 func (m *Model) shellCmd(argv []string, label string) tea.Cmd {
-	if sess, blk := lookEnv("REX_SESSION"), lookEnv("REX_BLOCK"); sess != "" && blk != "" {
-		args := append([]string{"split", "-s", sess, "-b", blk, "--split=right", "--label", label, "--"}, argv...)
+	// REX_BLOCK names the pane, and its session too; newer Rex doesn't set REX_SESSION.
+	if blk := lookEnv("REX_BLOCK"); blk != "" {
+		args := []string{"split"}
+		if sess := lookEnv("REX_SESSION"); sess != "" {
+			args = append(args, "-s", sess)
+		}
+		args = append(append(args, "-b", blk, "--split=right", "--label", label, "--"), argv...)
 		return func() tea.Msg { return shellDoneMsg{runRex(args)} }
 	}
 	return execProc(exec.Command(argv[0], argv[1:]...), func(err error) tea.Msg { return shellDoneMsg{err} })

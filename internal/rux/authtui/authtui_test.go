@@ -1415,3 +1415,108 @@ func TestListIsTheDefault(t *testing.T) {
 		t.Fatal("the nav view should start as the list")
 	}
 }
+
+func TestOpenAgentInARexPane(t *testing.T) {
+	f := newFake(t)
+	m := boot(t, f, 160, 50)
+	m.opts.Self = "/opt/rux"
+	env := map[string]string{}
+	oldEnv, oldRex, oldExec := lookEnv, runRex, execProc
+	defer func() { lookEnv, runRex, execProc = oldEnv, oldRex, oldExec }()
+	lookEnv = func(k string) string { return env[k] }
+	var rex [][]string
+	var execd []string
+	runRex = func(a []string) error { rex = append(rex, a); return nil }
+	execProc = func(c *exec.Cmd, done func(error) tea.Msg) tea.Cmd {
+		execd = append(execd, strings.Join(c.Args, " "))
+		return func() tea.Msg { return done(nil) }
+	}
+	m.focus = colThread
+	id := m.agentTarget()
+	if id == "" {
+		t.Fatal("no thread selected")
+	}
+	base := m.c.Base
+
+	// Outside Rex: o opens the conversation here, O runs the native harness in this terminal.
+	press(m, "O")
+	if len(execd) != 1 || execd[0] != "/opt/rux open "+id+" --authority "+base+" --native" || len(rex) != 0 {
+		t.Fatalf("O outside Rex: exec %v rex %v", execd, rex)
+	}
+	press(m, "o")
+	if m.tab != tabThread || m.convID != id {
+		t.Fatalf("o outside Rex: tab %v conv %q", m.tab, m.convID)
+	}
+	m.closeConv()
+
+	// In Rex (REX_BLOCK alone, as newer Rex sets it), both open a pane beside the TUI.
+	env["REX_BLOCK"] = "block:b7"
+	m.focus = colThread
+	press(m, "o", "O")
+	want := []string{
+		"split -b block:b7 --split=right --label " + id + " · rux -- /opt/rux open " + id + " --authority " + base,
+		"split -b block:b7 --split=right --label " + id + " · native -- /opt/rux open " + id + " --authority " + base + " --native",
+	}
+	if len(rex) != 2 || strings.Join(rex[0], " ") != want[0] || strings.Join(rex[1], " ") != want[1] {
+		t.Errorf("rex %q\nwant %q", rex, want)
+	}
+	// ctrl+n in a conversation opens it natively too.
+	m.openThread(id)
+	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlN}); cmd != nil {
+		cmd()
+	}
+	m.flash = ""
+	if len(rex) != 3 || !strings.HasSuffix(strings.Join(rex[2], " "), "--native") {
+		t.Errorf("ctrl+n: %v", rex)
+	}
+	if v := plain(m.View()); !strings.Contains(v, "ctrl+n  native") {
+		t.Error("the conversation's footer doesn't offer ctrl+n")
+	}
+}
+
+func TestSingleThreadQuitsInsteadOfGoingBack(t *testing.T) {
+	f := newFake(t)
+	m := boot(t, f, 120, 40)
+	var idle string
+	for _, a := range m.pack.Authorities {
+		for _, th := range a.Threads {
+			if !isWorking(th.Status) && idle == "" {
+				idle = th.ID
+			}
+		}
+	}
+	if idle == "" {
+		t.Skip("the fixture has no idle thread")
+	}
+	m.opts.Thread = idle
+	m.openThread(idle)
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if cmd == nil {
+		t.Fatal("esc did nothing")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Errorf("esc in rux open didn't quit (tab %v)", m.tab)
+	}
+	if v := plain(m.View()); !strings.Contains(v, "esc  quit") {
+		t.Error("the footer doesn't say esc quits")
+	}
+}
+
+func TestNativeNotes(t *testing.T) {
+	d := decodeThread([]StoredEvent{
+		{ID: 1, Ev: []byte(`{"type":"rux_native","id":"n1","state":"handed_off","harness":"claude","session":"s1","attach":["x"]}`)},
+		{ID: 2, Ev: []byte(`{"type":"rux_native_held","id":"m1"}`)},
+		{ID: 3, Ev: []byte(`{"type":"rux_native","id":"n1","state":"released","imported":3}`)},
+		{ID: 4, Ev: []byte(`{"type":"rux_native","id":"n2","state":"busy","error":"mid-turn"}`)},
+	})
+	var notes []string
+	for _, e := range d.entries {
+		if e.Kind == "note" {
+			notes = append(notes, e.Text)
+		}
+	}
+	want := "⇄ opened in Claude Code (session s1); messages wait until it's handed back|⇄ message held until the native session is handed back|⇄ handed back to rux · 3 native messages above|⇄ not opened natively: mid-turn"
+	if strings.Join(notes, "|") != want {
+		t.Errorf("notes %q", notes)
+	}
+}

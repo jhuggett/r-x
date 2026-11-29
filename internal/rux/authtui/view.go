@@ -186,7 +186,10 @@ func (m *Model) footer() string {
 		if m.working() {
 			esc = chip("esc", "interrupt") + "  " + chip("tab", "back")
 		}
-		chips = []string{chip("enter", "send"), esc, chip("ctrl+e", "expand"), chip("↑↓", "scroll"), chip("ctrl+c", "quit")}
+		if m.single() && !m.working() {
+			esc = chip("esc", "quit")
+		}
+		chips = []string{chip("enter", "send"), esc, chip("ctrl+n", "native"), chip("ctrl+e", "expand"), chip("↑↓", "scroll"), chip("ctrl+c", "quit")}
 	case m.tab == tabMonitor && !m.monCols:
 		chips = m.dashboardChips()
 	case m.tab == tabMonitor:
@@ -196,7 +199,7 @@ func (m *Model) footer() string {
 	case m.docked():
 		chips = m.dockChips()
 	default:
-		chips = []string{chip("←↑↓→", "move"), chip("enter", "open"), chip("v", map[bool]string{true: "tree", false: "list"}[m.listMode()]), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"),
+		chips = []string{chip("←↑↓→", "move"), chip("enter", "open"), chip("o/O", "rex pane/native"), chip("v", map[bool]string{true: "tree", false: "list"}[m.listMode()]), chip("n", "new thread"), chip("p", "new project"), chip("m", "monitor"), chip(",", "settings"),
 			chip("a", map[bool]string{true: "hide archived", false: "archived"}[m.archived]), chip("?", "help"), chip("q", "quit")}
 	}
 	left := m.breadcrumb()

@@ -25,6 +25,11 @@ type Options struct {
 	Mascot MascotRenderer
 	// Now is the clock (tests set it).
 	Now func() time.Time
+	// Thread opens the TUI on this thread's conversation alone (rux open THREAD): esc, tab and
+	// q-less quitting leave the TUI instead of going back to the pack.
+	Thread string
+	// Self is the rux binary, for opening an agent in a Rex pane (o, O; ctrl+n in a conversation).
+	Self string
 }
 
 type tab int
@@ -196,7 +201,11 @@ func (m *Model) Init() tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
 	go m.follow_(ctx)
-	return tea.Batch(m.fetchPack(), m.fetchPersona(), m.fetchTheme(), m.fetchProjects(), m.waitFeed(), tick(), m.tr.Spin.Tick)
+	cmds := []tea.Cmd{m.fetchPack(), m.fetchPersona(), m.fetchTheme(), m.fetchProjects(), m.waitFeed(), tick(), m.tr.Spin.Tick}
+	if m.opts.Thread != "" {
+		cmds = append(cmds, m.openThread(m.opts.Thread))
+	}
+	return tea.Batch(cmds...)
 }
 
 func tick() tea.Cmd {

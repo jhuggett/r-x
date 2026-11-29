@@ -27,6 +27,7 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 | Page | What it covers |
 | --- | --- |
 | [Authority TUI](authority-tui.md) | Bare `rux`: keys, views, creating threads, and the web app's matching pack view. |
+| [rux in Rex](rex.md) | `rux open` and `rux rex install`: any agent in a Rex pane, as rux shows it or in its own harness (Claude Code, Codex) on its session. |
 | [Lead and sub-agents](lead-and-sub-agents.md) | The `rux agent` window, keys and commands, the lead's tools, a sub-agent's life. |
 | [Models](models.md) | `provider/model` names, Claude Code, Codex, built-in providers, `harness.json`. |
 | [Remote hosts](remote-hosts.md) | Starting guests on Rex remote hosts. |

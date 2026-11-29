@@ -39,7 +39,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case personaMsg:
 		if msg.err == nil {
 			m.persona = msg.p
-			if !msg.p.Setup {
+			if !msg.p.Setup && !m.single() { // one conversation (rux open) isn't the place for first-run setup
 				m.setup = newSetup(m.c, m.opts, msg.p)
 				return m, m.setup.Init()
 			}
@@ -246,6 +246,10 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if id := m.dockTarget(); m.docked() && id != "" {
 			return m, m.openConv(id, "")
 		}
+	case "o", "O": // the selected agent in a Rex pane: as rux shows it (o) or in its own harness (O)
+		if id := m.agentTarget(); id != "" {
+			return m, m.openAgentPane(id, s == "O")
+		}
 	case "enter":
 		if m.docked() && m.dockTarget() != "" {
 			return m, m.dockTalk()
@@ -275,7 +279,7 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	default:
 		// Typing on a project that has no manager starts one with what's typed.
-		if n := m.current(); len(k.Runes) > 0 && m.focus == colProject && n != nil && n.noMgr && !n.scratch && !strings.ContainsRune("q?anvm,f", k.Runes[0]) {
+		if n := m.current(); len(k.Runes) > 0 && m.focus == colProject && n != nil && n.noMgr && !n.scratch && !strings.ContainsRune("q?anvm,foO", k.Runes[0]) {
 			m.openManagerConv(n, string(k.Runes))
 			return m, textinput.Blink
 		}
@@ -374,11 +378,24 @@ func (m *Model) convKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.flash = "Interrupted " + id
 			return m, func() tea.Msg { return sentMsg{m.c.Interrupt(id)} }
 		}
+		if m.single() {
+			m.Close()
+			return m, tea.Quit
+		}
 		m.tab = tabPack
 		m.input.Blur()
 		return m, nil
 	case "tab": // back to the nav view without interrupting a working agent
+		if m.single() {
+			m.Close()
+			return m, tea.Quit
+		}
 		m.closeConv()
+		return m, nil
+	case "ctrl+n": // this agent in its own harness, in a Rex pane
+		if m.convID != "" && m.convSub == "" {
+			return m, m.openAgentPane(m.convID, true)
+		}
 		return m, nil
 	case "ctrl+e":
 		m.expandAll = !m.expandAll

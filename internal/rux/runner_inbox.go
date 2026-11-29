@@ -2,6 +2,7 @@ package rux
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -193,6 +194,11 @@ func (r *runner) deliverLoop() {
 		for !r.waitReady() {
 		}
 		if err := r.sendUser(im.msg.ID, im.msg.Text, im.msg.Files...); err != nil {
+			if errors.Is(err, errNative) {
+				r.emit(ruxEv("rux_native_held", "id", im.msg.ID))
+				r.nativeHeld()
+				continue
+			}
 			// Keep it, at the head so order holds, and try again later without spinning.
 			r.emit(ruxEv("rux_error", "text", "delivering a message: "+err.Error()+"; will retry"))
 			time.Sleep(backoff)
