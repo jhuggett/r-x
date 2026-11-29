@@ -289,7 +289,7 @@ func (g *Guest) Entry() contract.Entry {
 	}
 	e := contract.Entry{Name: g.Name, Backend: g.Backend, Engine: g.Engine, Phase: phase, IP: guestIP(g), Tailnet: g.TailnetName,
 		Projects: g.ProjectSummary(), Socket: g.GuestSocket, User: g.User, Agents: g.Agents,
-		Checkouts: []contract.Checkout{}, Funnels: []contract.FunnelEntry{}, Sessions: map[string]string{}}
+		Checkouts: []contract.Checkout{}, Funnels: []contract.FunnelEntry{}, Serves: []contract.FunnelEntry{}, Sessions: map[string]string{}}
 	if g.GuestSocket != "" {
 		e.Home = g.Home()
 	}
@@ -306,6 +306,9 @@ func (g *Guest) Entry() contract.Entry {
 	}
 	for _, f := range g.Funnels {
 		e.Funnels = append(e.Funnels, contract.FunnelEntry{URL: f.URL, Port: f.Port})
+	}
+	for _, s := range g.Serves {
+		e.Serves = append(e.Serves, contract.FunnelEntry{URL: s.URL, Port: s.Port})
 	}
 	return e
 }

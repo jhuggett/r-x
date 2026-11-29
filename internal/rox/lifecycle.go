@@ -872,19 +872,17 @@ func resume(g *Guest, boot time.Duration, force bool) (bool, error) {
 		s.Done("Started %s", g.Name)
 	default:
 		if !force && guestReachable(g) {
-			restored := restoreFunnels(g)
+			restored := restoreExposures(g)
 			return restoreGitAccess(g) || restored, nil
 		}
 	}
 	// A tunnel to the old address can pass its check until SSH notices the guest went away.
-	for _, f := range g.Funnels {
-		closeFunnelTunnel(g, f)
-	}
+	closeExposureTunnels(g)
 	closeGitForward(g)
 	if err := refreshAddress(g); err != nil {
 		return false, err
 	}
-	restoreFunnels(g)
+	restoreExposures(g)
 	restoreGitAccess(g)
 	return true, nil
 }
@@ -1008,7 +1006,7 @@ func Stop(name string) error {
 		}
 		g.Stopped = true
 		g.MustSave()
-		stopFunnels(g, nil)
+		stopAllExposures(g)
 		closeGitForward(g)
 		return nil
 	})
@@ -1020,7 +1018,7 @@ func Down(name string) error {
 	return withGuest(name, false, func(g *Guest) error {
 		g.Phase = "removing"
 		g.MustSave()
-		stopFunnels(g, nil)
+		stopAllExposures(g)
 		runHook(contract.Down, g, nil)
 		closeGitForward(g)
 		b := backendFor(g)

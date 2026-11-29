@@ -145,6 +145,7 @@ type Entry struct {
 	Agents    map[string]string `json:"agents,omitempty"`
 	Checkouts []Checkout        `json:"checkouts"`
 	Funnels   []FunnelEntry     `json:"funnels"`
+	Serves    []FunnelEntry     `json:"serves,omitempty"`
 	Sessions  map[string]string `json:"sessions"`
 }
 
@@ -156,7 +157,7 @@ type Checkout struct {
 	Workspace string `json:"workspace"`
 }
 
-// FunnelEntry is a public URL in an Entry.
+// FunnelEntry is a URL in an Entry: public in Funnels, tailnet-only in Serves.
 type FunnelEntry struct {
 	URL  string `json:"url"`
 	Port int    `json:"port"`
