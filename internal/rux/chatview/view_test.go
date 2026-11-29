@@ -176,3 +176,18 @@ func TestNativeNotes(t *testing.T) {
 		t.Errorf("notes %q", notes)
 	}
 }
+
+// A friend's feedback shows as a note, marked once it's sent to the agent.
+func TestDecodeFeedback(t *testing.T) {
+	evs := []json.RawMessage{
+		json.RawMessage(`{"type":"rux_feedback","fid":"fb-1","name":"Sam","text":"bigger logo","about":"the file shot.png"}`),
+	}
+	d := Decode(evs)
+	if len(d.Entries) != 1 || !strings.Contains(d.Entries[0].Text, "💬 Sam (on the file shot.png): bigger logo") || !strings.Contains(d.Entries[0].Text, "web app") {
+		t.Fatalf("entries %+v", d.Entries)
+	}
+	d = Decode(append(evs, json.RawMessage(`{"type":"rux_feedback_sent","fid":"fb-1"}`)))
+	if !strings.HasSuffix(d.Entries[0].Text, "✓ sent to the agent") {
+		t.Fatalf("after send %q", d.Entries[0].Text)
+	}
+}
