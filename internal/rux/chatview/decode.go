@@ -1,0 +1,179 @@
+package chatview
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/rex-agents/r-x/internal/harness"
+)
+
+// Data is a thread's stored events decoded into transcript entries, with the totals the
+// title line uses.
+type Data struct {
+	Entries []harness.Entry
+	Files   []string
+	MS      int64
+	Turns   int64
+	Cost    float64
+}
+
+// workerName names the agent a "[rux] worker ID ("name") ..." message comes from.
+var workerName = regexp.MustCompile(`^worker \S+ \("(.*?)"\)`)
+
+// Decode turns a thread's stored events (the "ev" of each record of GET
+// /api/threads/{id}/events) into transcript entries. Claude Code's stream-json goes through
+// the harness's parser; rux's own events become user, note, ui and error entries.
+func Decode(evs []json.RawMessage) Data {
+	var d Data
+	var r harness.Replay
+	for _, raw := range evs {
+		var ev map[string]any
+		if json.Unmarshal(raw, &ev) != nil {
+			continue
+		}
+		str := func(k string) string { s, _ := ev[k].(string); return s }
+		num := func(k string) float64 { f, _ := ev[k].(float64); return f }
+		switch str("type") {
+		case "rux_user":
+			text, from := str("text"), "you"
+			if rest, ok := strings.CutPrefix(text, "[rux] "); ok {
+				text, from = rest, "rux"
+				if m := workerName.FindStringSubmatch(rest); m != nil {
+					from = m[1]
+				}
+			}
+			r.Add(harness.Entry{Kind: "user", From: from, Text: text})
+		case "rux_error":
+			r.Add(harness.Entry{Kind: "error", Text: str("text")})
+		case "rux_asset":
+			if quiet, _ := ev["quiet"].(bool); !quiet {
+				d.Files = append(d.Files, str("name"))
+				r.Add(harness.Entry{Kind: "note", Text: "▤ " + cmpOr(str("caption"), str("name"))})
+			}
+		case "rux_ui":
+			spec, _ := json.Marshal(ev["spec"])
+			ask, _ := ev["ask"].(bool)
+			r.Add(harness.Entry{Kind: "ui", UI: str("ui"), Label: str("title"), Text: string(spec), Ask: ask})
+		case "rux_ui_answer":
+			for i := len(r.Entries) - 1; i >= 0; i-- {
+				if r.Entries[i].Kind == "ui" && r.Entries[i].UI == str("ui") {
+					r.Entries[i].Result = cmpOr(str("action"), "submit")
+					break
+				}
+			}
+		case "rux_interrupt":
+			r.Add(harness.Entry{Kind: "note", Text: "Interrupted"})
+		case "rux_native":
+			if note := nativeNote(ev); note != "" {
+				r.Add(harness.Entry{Kind: "note", Text: note})
+			}
+		case "rux_native_held":
+			r.Add(harness.Entry{Kind: "note", Text: "⇄ message held until the native session is handed back"})
+		case "rux_guest_lost":
+			r.Add(harness.Entry{Kind: "note", Text: "guest gone · the next message starts a new one"})
+		case "rux_asleep":
+			r.Add(harness.Entry{Kind: "note", Text: "asleep · the guest is stopped until the next message"})
+		case "result":
+			d.MS += int64(num("duration_ms"))
+			d.Turns += int64(num("num_turns"))
+			d.Cost += num("total_cost_usd")
+		default:
+			r.Event(ev)
+		}
+	}
+	d.Entries = r.Entries
+	return d
+}
+
+// StatusOf maps an authority thread status to the harness status the view draws.
+func StatusOf(status string) harness.Status {
+	switch status {
+	case "running":
+		return harness.Working
+	case "starting", "waking":
+		return harness.Starting
+	case "failed":
+		return harness.Failed
+	case "asleep", "sleeping", "lost", "destroyed", "archived":
+		return harness.Stopped
+	}
+	return harness.Waiting
+}
+
+// Snapshot is what the transcript renderer draws for a thread (or sub-agent) with the given
+// authority status.
+func (d Data) Snapshot(status string) harness.Snapshot {
+	snap := harness.Snapshot{Entries: append([]harness.Entry(nil), d.Entries...), Status: StatusOf(status)}
+	switch snap.Status {
+	case harness.Working:
+		snap.Detail = "thinking"
+		for _, e := range snap.Entries {
+			if e.Kind == "tool" && e.Running {
+				snap.Detail = e.Tool + " " + e.Label
+			}
+		}
+	case harness.Starting:
+		snap.Detail = status
+	}
+	if snap.Status != harness.Working {
+		for i := range snap.Entries {
+			snap.Entries[i].Running = false // no result is coming for these
+		}
+	}
+	return snap
+}
+
+// StatsLine is the totals shown next to the title: "3 turns · 12s".
+func (d Data) StatsLine() string {
+	var bits []string
+	if d.Turns > 0 {
+		bits = append(bits, fmt.Sprintf("%d turns", d.Turns))
+	}
+	if d.MS > 0 {
+		bits = append(bits, fmt.Sprintf("%ds", d.MS/1000))
+	}
+	return strings.Join(bits, " · ")
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// nativeNote describes a native handoff event (rux agent --native), or "" for none worth showing.
+func nativeNote(ev map[string]any) string {
+	str := func(k string) string { s, _ := ev[k].(string); return s }
+	switch str("state") {
+	case "handed_off":
+		if already, _ := ev["already"].(bool); already {
+			return ""
+		}
+		return "⇄ opened in " + harnessName(str("harness")) + " (session " + str("session") + "); messages wait until it's handed back"
+	case "released":
+		if already, _ := ev["already"].(bool); already {
+			return ""
+		}
+		note := "⇄ handed back to rux"
+		if n, _ := ev["imported"].(float64); n > 0 {
+			note += fmt.Sprintf(" · %d native messages above", int(n))
+		}
+		return note
+	case "busy", "error", "attached":
+		return "⇄ not opened natively: " + str("error")
+	}
+	return ""
+}
+
+func harnessName(h string) string {
+	switch h {
+	case "claude":
+		return "Claude Code"
+	case "codex":
+		return "Codex"
+	}
+	return cmpOr(h, "its harness")
+}

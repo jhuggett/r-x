@@ -26,10 +26,11 @@ branch needs to change here must be called out in its report.
 | --- | --- |
 | `rux` | Starts the local authority if it isn't running (detached, `~/.rux/authority.sock` + HTTP), then opens the **authority TUI** attached to the pack leader (or the local authority when not in a pack). |
 | `rux agent [PROMPT]` | Today's harness TUI (`runHarness`), in the current context: on the host, or inside a VM. Flags unchanged (`--model`, `--agent-model`, `--effort`). |
-| `rux agent spawn\|ls\|read\|send\|wait\|focus\|stop` | Unchanged subcommands. A first argument that is one of these is a subcommand; anything else is a prompt. |
+| `rux agent spawn\|ls\|read\|send\|wait\|focus\|stop` | Deprecated (hidden from `rux help`, still run for one release with a notice): see [the replacements](threads-cli.md#deprecated-the-rex-pane-commands). |
+| `rux thread ls\|open\|start\|archive` | The authority's threads by id or name: see [`rux thread`](threads-cli.md#rux-thread). |
 | `rux authority [start\|stop\|status\|logs\|rename\|mascot\|tree\|caps]` | Manage the daemon, name it (`rename NAME`), draw its mascot (`mascot "DESCRIPTION"`, `mascot --reset`) and set the [tree rendering](theming.md#tree-rendering) (`tree all\|focused`). `start --foreground` is what `rux serve` used to be. `rux serve` stays as a hidden alias of `rux authority start --foreground`. |
 | `rux quorum create\|join HOST\|leave\|status\|promote HOST\|policy` | Pack membership (see below). |
-| `rux PROMPT...` | Deprecated: prints a one-line notice and runs `rux agent PROMPT...`. |
+| `rux PROMPT...` | Gone: an unknown command (exit 2). Use `rux agent` or `rux claude`. |
 
 ## Where work runs
 
@@ -129,9 +130,9 @@ T-rex. Both come from the first-run setup, which the TUI and the web app run thr
 
 The TUI's setup is a screen with a name field (default: the host name), a "Describe your agent (blank
 keeps the T-rex)" field, a spinner while the model draws, then a preview you accept, regenerate or drop.
-The web app shows the same steps full-screen. `rux agent` runs the same screen before the harness opens
-when the authority has no name and there is a terminal. The name shows in the TUI header and the web
-app's header, and is what the harness lead calls itself; see [serve](serve.md#your-authoritys-name-and-mascot-first-run).
+The web app shows the same steps full-screen. `rux agent` runs the same screen before the conversation opens
+when the authority has no name and there is a terminal. The name shows in the TUI header, the web
+app's header and `rux agent`'s welcome, and is what the lead calls itself; see [serve](serve.md#your-authoritys-name-and-mascot-first-run).
 
 Settings change all of this later, along with the **theme** (`GET|PUT|DELETE /api/theme`, saved in
 `theme.json`, published as `theme` and `persona` events on the pack feed); see [settings and themes](theming.md).
@@ -152,7 +153,7 @@ protocol (`docs/rox/rix-contract.md`) as a second provider:
 - rox core uses plain SSH (and the tailnet for guests on other hosts) for `exec`, `shell` and the
   remote host path; remote hosts become authorities (`rox up --host NAME` goes through that host's
   authority when rux is present, else SSH over the tailnet). It never needs Rex.
-- rux uses Rex panes only for `rux claude` / `rux agent spawn` when `REX_SESSION` is set; nothing in a
+- rux uses Rex panes only for `rux agent spawn` when `REX_SESSION` is set; nothing in a
   guest or an authority requires Rex.
 
 Implemented as: `"hooks": ["rix", "rox-rex"]` (the provider is named `rox-rex`, not `rex`), `ROX_HOOKS`, the

@@ -33,36 +33,6 @@ func (l *Local) Run(ctx context.Context, script string, stdin []byte, timeout ti
 	return run(ctx, cmd, stdin, timeout)
 }
 
-// Guest runs in a rox guest over rox exec, in the guest's checkout. AgentSock, when set,
-// is rix's Git agent for the guest, forwarded so git can fetch and push with the user's key.
-type Guest struct {
-	Rox       string
-	Name      string
-	Host      string
-	WorkDir   string
-	AgentSock string
-}
-
-func (g *Guest) Where() string { return "guest " + g.Name }
-func (g *Guest) Dir() string   { return g.WorkDir }
-
-func (g *Guest) Run(ctx context.Context, script string, stdin []byte, timeout time.Duration) (string, int, error) {
-	args := []string{"exec", g.Name}
-	if stdin != nil {
-		args = append(args, "--stdin")
-	}
-	if g.AgentSock != "" {
-		args = append(args, "--agent-sock", g.AgentSock)
-	}
-	full := script
-	if g.WorkDir != "" {
-		full = "cd " + ShellQuote(g.WorkDir) + " && " + script
-	}
-	// A login shell picks up the PATH the guest's tools were installed with.
-	args = append(args, "--", "bash", "-lc", full)
-	return run(ctx, exec.Command(firstNonEmpty(g.Rox, "rox"), args...), stdin, timeout)
-}
-
 func run(ctx context.Context, cmd *exec.Cmd, stdin []byte, timeout time.Duration) (string, int, error) {
 	if timeout <= 0 {
 		timeout = 2 * time.Minute

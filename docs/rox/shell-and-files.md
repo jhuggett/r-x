@@ -12,6 +12,7 @@ Get into a guest, show it in the Rex app, forward its ports and copy files to it
 
 ```
 rox shell NAME [PROJECT]       # interactive shell in a guest, attached to its Rex session
+rox shell NAME [PROJECT] -- COMMAND...   # run COMMAND there instead, with a terminal
 rox open  NAME [PROJECT]       # show the guest's Rex session in the Rex app
 rox add-remote-host NAME       # add the guest to the Rex app's host list
 ```
@@ -21,6 +22,11 @@ id or name, or you get the guest's home. `open` and `add-remote-host` need the R
 machine, and for a guest on another host that guest must be on the [tailnet](funnels-and-tailscale.md)
 (otherwise use `rox shell`, which works through the host). After a launch inside the Rex app,
 `--open-shell` does the same as `open`.
+
+With a command after `--`, `rox shell` runs it instead of the shell, with a terminal, from the same
+directory and through the guest's login shell, so it finds what the profile puts on `PATH`:
+`rox shell NAME -- claude --resume ID`. rux uses it to open an agent's own harness in its guest
+([rux in Rex](../rux/rex.md)). `rox exec` is the non-interactive counterpart.
 
 ## rox forward
 

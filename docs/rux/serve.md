@@ -136,6 +136,31 @@ authority. A reverse proxy of your own on the same machine that sets no forwardi
 don't put one in front of rux. [Adding a project](projects-and-managers.md#adding-a-project) says what the
 project's threads do.
 
+### Local sessions
+
+[`rux claude` and `rux codex`](rux-claude.md) run an agent CLI on this machine as the lead or a project's
+manager, with the same MCP tools a lead or manager thread has. Threads authenticate to the guest listener's
+`/mcp` with their thread's token; a local session gets a token of its own from the web app:
+
+- `POST /api/local/sessions {"project","lead","dir","repo","client"}` mints one. The scope is the lead with
+  `lead`, the project named by `project` (an id or a name; 404 if there's none), else the project whose local
+  directory holds `dir` (the deepest), else the one whose repo is `repo` (an origin URL), else the lead. It
+  returns `{"token","id","kind","project","project_name","name","mcp_path","system_prompt","tools"}`: the
+  system prompt is the lead's or the manager's, for a local session, with the project's notes.
+- `POST /api/local/mcp` with `Authorization: Bearer TOKEN` is the same MCP server as `/mcp`, scoped like a
+  lead (every thread) or that project's manager (its workers). Workers it starts have the session as their
+  parent; nothing wakes the session when they finish.
+- `DELETE /api/local/sessions` with the token ends it. `rux claude` and `rux codex` do this when the CLI exits.
+
+All three are **local-only**, with the same check as `/api/fs/dirs`: over `~/.rux/authority.sock` or straight
+from loopback, and 403 for anything through `tailscale serve` or another proxy that sets forwarding headers,
+from the tailnet, or from another authority (the pack proxy only forwards `/api/threads/…` and
+`/api/guests/…`). Requiring a local caller for the MCP calls too, not just for minting, means a token that
+leaks can't be used from elsewhere. Tokens are 256-bit random, kept only in memory (an authority restart ends
+every session), lapse after 12 hours unused, and aren't thread tokens, so the guest listener's `/mcp`
+refuses them. `rux claude` mints over the unix socket (mode 0600) and hands Claude Code the token in a
+temporary 0600 file, `rux codex` in an environment variable, never on a command line.
+
 ### Placement
 
 `POST /api/threads` takes two more fields:
@@ -309,7 +334,7 @@ A thread's **engine** is chosen with `"engine"` on `POST /api/threads`:
 
 `rux headless` speaks claude's stream-json on stdin and stdout, so the runner, the thread store and the
 app need no changes. It has the harness's coding tools in the thread's directory plus the authority's MCP
-tools. It's what `rux agent --headless` should run too (the command is hidden for now).
+tools. (`rux agent --headless`, its old alias, went with the in-process harness.)
 Limits: a restarted harness agent replays only the text of its last 20 turns, not its tool history;
 cost isn't tracked (`cost` stays 0); a model change on a running harness thread takes effect only on
 restart; other providers (OpenRouter, Ollama, …) aren't served by the proxy yet.

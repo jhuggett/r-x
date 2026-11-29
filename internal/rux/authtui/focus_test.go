@@ -2,6 +2,7 @@ package authtui
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -219,4 +220,41 @@ func TestFocusedRenderDump(t *testing.T) {
 	t.Log("list: focused\n" + plain(m.View()))
 	press(m, ",")
 	t.Log("settings\n" + plain(m.View()))
+}
+
+// The tree focus setting works in --simple too, and the footer carries both features' keys:
+// z (focus) beside the openers (o/O normally, N in --simple).
+func TestFocusedTreeNormalAndSimple(t *testing.T) {
+	for _, simple := range []bool{false, true} {
+		f := newFake(t)
+		m := boot(t, f, 160, 45)
+		m.opts.Simple = simple
+		press(m, "z")
+		if !m.focusedTree() || f.prefs.Tree != authapi.TreeFocused {
+			t.Fatalf("simple=%v: z didn't focus the tree", simple)
+		}
+		press(m, "right")
+		for m.selected(colProject).name != "web app" {
+			press(m, "down")
+		}
+		if got := openBranches(m); strings.Join(got, ",") != "web app" {
+			t.Fatalf("simple=%v: open = %v", simple, got)
+		}
+		v := plain(m.View())
+		opener := "o/O  pane/native"
+		if simple {
+			opener = "N  native"
+		}
+		for _, want := range []string{"z  show all", opener, "n  new thread"} {
+			if !strings.Contains(v, want) {
+				t.Errorf("simple=%v: footer lacks %q:\n%s", simple, want, v)
+			}
+		}
+		if p := os.Getenv("AUTHTUI_DUMP"); p != "" {
+			name := map[bool]string{false: "normal", true: "simple"}[simple]
+			if err := os.WriteFile(p+"-"+name+".txt", []byte(v), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 }

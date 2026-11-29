@@ -7,12 +7,11 @@ import (
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	zone "github.com/lrstanley/bubblezone"
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
-	"github.com/rex-agents/r-x/internal/rux/transcript"
+	"github.com/rex-agents/r-x/internal/rux/chatview"
 )
 
 // Options configure the TUI.
@@ -25,6 +24,14 @@ type Options struct {
 	Mascot MascotRenderer
 	// Now is the clock (tests set it).
 	Now func() time.Time
+	// Simple is `rux --simple`: the nav view, monitor and settings with no chat at all. There's
+	// no docked agent panel, and enter on a thread, a manager or the lead shows how to talk to
+	// it with `rux agent` instead of opening its conversation.
+	Simple bool
+	// Run runs the program (rux passes one that reports shift+enter); nil: tea's own.
+	Run func(m tea.Model, opts ...tea.ProgramOption) (tea.Model, error)
+	// Self is the rux binary, for opening an agent outside the TUI (a Rex pane or a terminal window).
+	Self string
 }
 
 type tab int
@@ -108,16 +115,10 @@ type Model struct {
 
 	// conversation
 	convID  string
-	convSub string // a sub-agent of convID: read-only
-	vp      viewport.Model
-	input   textinput.Model
-	follow  bool
-	conv    threadData // the open conversation, decoded
-	tr      *transcript.Renderer
-	// expandAll opens every tool call; expanded opens single ones, by conversation slot.
-	expandAll bool
-	expanded  map[string]map[int]bool
-	zones     map[string]func() // clickable entries of the frame
+	convSub string            // a sub-agent of convID: read-only
+	chat    *chatview.View    // the open conversation's view (chatview: the same as rux agent's)
+	conv    chatview.Data     // the open conversation, decoded
+	zones   map[string]func() // clickable crumbs of the frame
 
 	mgr     *mgrConv // a project's manager conversation that has no thread yet
 	form    *newForm
@@ -161,17 +162,12 @@ func New(c *Client, o Options) *Model {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	in := textinput.New()
-	in.Prompt = ""
-	in.Placeholder = "Message this thread"
-	in.PlaceholderStyle = stFaint
 	return &Model{
 		c: c, opts: o, w: 120, h: 40, mfocus: mcHost,
 		projects: map[string]Project{},
 		act:      map[string][]int{},
 		events:   map[string][]StoredEvent{},
-		input:    in, vp: viewport.New(80, 20), follow: true,
-		tr: transcript.New(), expanded: map[string]map[int]bool{}, zones: map[string]func(){},
+		chat:     chatview.New(), zones: map[string]func(){},
 		feed: make(chan tea.Msg, 256), set: newSettings(), folded: map[string]bool{},
 		packList: true, // the list unless v picks the tree
 	}
@@ -180,8 +176,7 @@ func New(c *Client, o Options) *Model {
 // Run opens the TUI on the authority at baseURL.
 func Run(baseURL string, o Options) error {
 	m := New(NewClient(baseURL), o)
-	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion())
-	_, err := p.Run()
+	_, err := runProgram(o, m)
 	m.Close()
 	return err
 }
@@ -197,7 +192,7 @@ func (m *Model) Init() tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
 	go m.follow_(ctx)
-	return tea.Batch(m.fetchPack(), m.fetchPersona(), m.fetchTheme(), m.fetchPrefs(), m.fetchProjects(), m.waitFeed(), tick(), m.tr.Spin.Tick)
+	return tea.Batch(m.fetchPack(), m.fetchPersona(), m.fetchTheme(), m.fetchPrefs(), m.fetchProjects(), m.waitFeed(), tick(), m.chat.Init())
 }
 
 func tick() tea.Cmd {
@@ -450,4 +445,13 @@ func (m *Model) setPack(p authapi.Pack) {
 type guestAsk struct {
 	authority, name, thread string
 	working                 bool // its thread is mid-turn
+}
+
+// runProgram runs m full screen with the mouse, through o.Run when rux gave one.
+func runProgram(o Options, m tea.Model) (tea.Model, error) {
+	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion()}
+	if o.Run != nil {
+		return o.Run(m, opts...)
+	}
+	return tea.NewProgram(m, opts...).Run()
 }

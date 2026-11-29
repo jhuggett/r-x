@@ -23,8 +23,7 @@ import (
 // The headless engine is rux's own harness (internal/harness) run without a UI, as a drop-in
 // for `claude -p --input-format stream-json --output-format stream-json`: `rux runner` starts it
 // in a thread's guest instead of claude, and the thread's events, status and cost reach the
-// authority exactly as before. It's `rux headless` here; the harness's `rux agent --headless`
-// is this same function.
+// authority exactly as before. It's `rux headless`.
 //
 // Its model calls go to the authority's model proxy (the thread token is its API key), so the
 // guest holds no model keys. Its tools are the harness's coding tools in the thread's working
@@ -362,23 +361,4 @@ func mcpTools(ctx context.Context, url, token string) ([]harness.Tool, error) {
 		})
 	}
 	return out, nil
-}
-
-func hasFlag(args []string, name string) bool {
-	for _, a := range args {
-		if a == name {
-			return true
-		}
-	}
-	return false
-}
-
-func without(args []string, name string) []string {
-	var out []string
-	for _, a := range args {
-		if a != name {
-			out = append(out, a)
-		}
-	}
-	return out
 }

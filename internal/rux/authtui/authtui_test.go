@@ -479,7 +479,7 @@ func TestStartAMissingManager(t *testing.T) {
 	// Typing on the card seeds the input; esc goes back to the pack; scratch has no manager.
 	m = boot(t, f, 140, 40)
 	press(m, "right", "up", "x")
-	if m.mgr == nil || m.input.Value() != "x" {
+	if m.mgr == nil || m.chat.Value() != "x" {
 		t.Fatalf("typing did not seed the conversation: %+v", m.mgr)
 	}
 	press(m, "esc")
@@ -496,13 +496,13 @@ func TestStartManagerErrorKeepsTheText(t *testing.T) {
 	m := boot(t, newFake(t), 140, 40)
 	press(m, "right", "up", "enter")
 	g := m.mgr
-	m.input.SetValue("do the thing")
+	m.chat.SetValue("do the thing")
 	g.text, g.starting = "do the thing", true
-	m.input.SetValue("")
+	m.chat.SetValue("")
 	m.Update(mgrStartedMsg{g, "", errors.New("boom")})
 	v := plain(m.View())
-	if m.input.Value() != "do the thing" || m.mgr != g || m.convID != "" {
-		t.Errorf("text %q mgr %v conv %q", m.input.Value(), m.mgr, m.convID)
+	if m.chat.Value() != "do the thing" || m.mgr != g || m.convID != "" {
+		t.Errorf("text %q mgr %v conv %q", m.chat.Value(), m.mgr, m.convID)
 	}
 	if !strings.Contains(v, "boom") || !strings.Contains(v, "❯ do the thing") {
 		t.Errorf("error not shown\n%s", v)
@@ -854,7 +854,7 @@ func TestThreadRendersMarkdownToolResultsAndErrors(t *testing.T) {
 func TestThreadBodyIsTheSharedRenderer(t *testing.T) {
 	m := boot(t, newFake(t), 120, 40)
 	press(m, "right", "right", "up", "enter")
-	want := plain(transcript.New().Render(m.conv.snapshot("running"), m.vp.Width, false, nil, "tool:t1:"))
+	want := plain(transcript.New().Render(m.conv.Snapshot("running"), m.chat.VP.Width, false, nil, "tool:t1:"))
 	got := plain(m.View())
 	for _, l := range strings.Split(want, "\n") {
 		if l = strings.TrimRight(l, " "); l != "" && !strings.Contains(got, l) {
@@ -870,16 +870,16 @@ func TestThreadToolsOpenWithKeyAndClick(t *testing.T) {
 	if strings.Contains(plain(m.View()), "└ FAIL") == false {
 		t.Fatal("short result should show")
 	}
-	m.toggleEntry(2) // the Read call
-	if !m.expanded["t1"][2] {
+	m.chat.Toggle(2) // the Read call
+	if !m.chat.Expanded["t1"][2] {
 		t.Error("entry not opened")
 	}
 	press(m, "ctrl+e")
-	if !m.expandAll {
+	if !m.chat.ExpandAll {
 		t.Error("ctrl+e did not expand all")
 	}
 	// A click on a tool line opens it: find it on screen.
-	m.expandAll, m.expanded = false, map[string]map[int]bool{}
+	m.chat.ExpandAll, m.chat.Expanded = false, map[string]map[int]bool{}
 	m.repaint()
 	lines := strings.Split(plain(m.View()), "\n")
 	for y, l := range lines {
@@ -888,7 +888,7 @@ func TestThreadToolsOpenWithKeyAndClick(t *testing.T) {
 			break
 		}
 	}
-	if !m.expanded["t1"][2] {
+	if !m.chat.Expanded["t1"][2] {
 		t.Error("a click did not open the tool call")
 	}
 }
@@ -1353,11 +1353,11 @@ func TestConversationShowsUI(t *testing.T) {
 		{ID: 1, Ev: json.RawMessage(`{"type":"rux_ui","ui":"ui-1","title":"plan","ask":true,"spec":` + spec + `}`)},
 	}
 	d := decodeThread(evs)
-	if len(d.entries) != 1 || d.entries[0].Kind != "ui" || !d.entries[0].Ask || d.entries[0].Result != "" {
-		t.Fatalf("entries %+v", d.entries)
+	if len(d.Entries) != 1 || d.Entries[0].Kind != "ui" || !d.Entries[0].Ask || d.Entries[0].Result != "" {
+		t.Fatalf("entries %+v", d.Entries)
 	}
 	r := transcript.New()
-	out := plain(r.Render(d.snapshot("idle"), 80, false, nil, "c"))
+	out := plain(r.Render(d.Snapshot("idle"), 80, false, nil, "c"))
 	for _, want := range []string{"◆ plan", "waiting for your answer", "Pick a plan", "412"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %q:\n%s", want, out)
@@ -1365,8 +1365,8 @@ func TestConversationShowsUI(t *testing.T) {
 	}
 	evs = append(evs, StoredEvent{ID: 2, Ev: json.RawMessage(`{"type":"rux_ui_answer","ui":"ui-1","action":"approve"}`)})
 	d = decodeThread(evs)
-	if d.entries[0].Result != "approve" || !strings.Contains(plain(r.Render(d.snapshot("idle"), 80, false, nil, "c")), "✓ answered: approve") {
-		t.Fatalf("answer not shown: %+v", d.entries[0])
+	if d.Entries[0].Result != "approve" || !strings.Contains(plain(r.Render(d.Snapshot("idle"), 80, false, nil, "c")), "✓ answered: approve") {
+		t.Fatalf("answer not shown: %+v", d.Entries[0])
 	}
 }
 
@@ -1383,12 +1383,12 @@ func TestListDocksTheConversation(t *testing.T) {
 		t.Fatalf("the panel doesn't show the conversation:\n%s", v)
 	}
 	press(m, "enter")
-	if !m.dockFocus || !m.input.Focused() {
+	if !m.dockFocus || !m.chat.Focused() {
 		t.Fatal("enter didn't give the panel the keys")
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("hi")})
-	if m.input.Value() != "hi" || m.tab != tabPack {
-		t.Fatalf("typing: %q tab %v", m.input.Value(), m.tab)
+	if m.chat.Value() != "hi" || m.tab != tabPack {
+		t.Fatalf("typing: %q tab %v", m.chat.Value(), m.tab)
 	}
 	press(m, "tab") // t1 is working, so esc would interrupt: tab goes back
 	if m.dockFocus {

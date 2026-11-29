@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/rex-agents/r-x/internal/rux/authtui"
 )
 
 // Shift+Enter and Enter both send "\r" in legacy terminal encoding, and
@@ -24,8 +25,8 @@ const (
 	kittyPop  = "\x1b[<u"
 )
 
-// shiftEnterMsg is sent when Shift+Enter is pressed: insert a newline.
-type shiftEnterMsg struct{}
+// shiftEnterMsg is sent when Shift+Enter is pressed: insert a newline (rux agent's input takes it).
+type shiftEnterMsg = authtui.ShiftEnterMsg
 
 // kittyKeys turns kitty keyboard protocol on and off for one program.
 type kittyKeys struct {

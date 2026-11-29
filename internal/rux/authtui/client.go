@@ -341,3 +341,34 @@ func (c *Client) GuestAction(authority, name, action string, force bool) error {
 	}
 	return c.do("POST", p, nil, nil)
 }
+
+// Native is POST /api/threads/{id}/native: the runner hands the thread's session to its native
+// harness and says how to attach. A thread that is busy (mid-turn, unless force) or has no
+// native harness answers with the reason in State and Error, and a non-nil error.
+func (c *Client) Native(id string, force bool) (authapi.NativeHandoff, error) {
+	return c.native("/api/threads/"+url.PathEscape(id)+"/native", map[string]bool{"force": force})
+}
+
+// NativeRelease is POST /api/threads/{id}/native/release: hand the session back to rux now,
+// unless a native harness still has it.
+func (c *Client) NativeRelease(id string) (authapi.NativeHandoff, error) {
+	return c.native("/api/threads/"+url.PathEscape(id)+"/native/release", nil)
+}
+
+func (c *Client) native(path string, in any) (authapi.NativeHandoff, error) {
+	var out authapi.NativeHandoff
+	slow := *c // the runner may finish a turn first
+	hc := *c.HTTP
+	hc.Timeout = 2 * time.Minute
+	slow.HTTP = &hc
+	err := slow.do("POST", path, in, &out)
+	var ae *APIError
+	if errors.As(err, &ae) {
+		json.Unmarshal([]byte(ae.Body), &out)
+		if out.Error != "" {
+			return out, errors.New(out.Error)
+		}
+		return out, errors.New(ae.Message())
+	}
+	return out, err
+}

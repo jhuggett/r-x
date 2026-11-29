@@ -1,5 +1,5 @@
-// Package transcript draws an agent's transcript: the one look shared by the rux agent harness
-// and the threads of the authority TUI. It holds the palette, the transcript renderer and a
+// Package transcript draws an agent's transcript: the look chatview gives rux agent and the
+// authority TUI's threads. It holds the palette, the transcript renderer and a
 // few text helpers.
 package transcript
 
@@ -36,7 +36,7 @@ var (
 	StText   = lipgloss.NewStyle().Foreground(Text)
 )
 
-// Renderer draws an agent's transcript, for rux, rux view and the authority TUI's threads.
+// Renderer draws an agent's transcript, for chatview: rux agent and the authority TUI's threads.
 type Renderer struct {
 	Spin spinner.Model
 	// ReadOnly leaves out the hint that esc interrupts a working agent.

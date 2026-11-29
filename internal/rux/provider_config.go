@@ -3,12 +3,8 @@ package rux
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"sort"
 	"strings"
-
-	"github.com/rex-agents/r-x/internal/harness"
 )
 
 // rux's harness talks to models through providers. Each is the Anthropic API or an
@@ -84,24 +80,6 @@ func agentCLI(spec string) (cli, model string, ok bool) {
 	return "", "", false
 }
 
-// defaultLead is the lead's model: the configured one, else Claude through the API when
-// there's a key, else Claude Code when it's installed.
-func (c harnessConfig) defaultLead() string {
-	if c.LeadModel != "" {
-		return c.LeadModel
-	}
-	if key, _ := apiKey("ANTHROPIC_API_KEY"); key != "" {
-		return defaultModel
-	}
-	if _, err := exec.LookPath("claude"); err == nil {
-		return claudeCode
-	}
-	if _, err := exec.LookPath("codex"); err == nil {
-		return codexEngine
-	}
-	return defaultModel
-}
-
 func harnessConfigPath() string {
 	if p := os.Getenv("RUX_HARNESS_CONFIG"); p != "" {
 		return p
@@ -131,22 +109,6 @@ func (c harnessConfig) provider(name string) (providerConf, bool) {
 	return p, ok
 }
 
-func (c harnessConfig) providerNames() []string {
-	seen := map[string]bool{}
-	for n := range builtinProviders {
-		seen[n] = true
-	}
-	for n := range c.Providers {
-		seen[n] = true
-	}
-	var out []string
-	for n := range seen {
-		out = append(out, n)
-	}
-	sort.Strings(out)
-	return out
-}
-
 // splitModel turns "provider/model" into its parts. A bare claude-* model is Anthropic's.
 func splitModel(spec string) (string, string, error) {
 	spec = strings.TrimSpace(spec)
@@ -168,36 +130,4 @@ func apiKey(name string) (string, error) {
 		return vals[name], nil
 	}
 	return os.Getenv(name), nil
-}
-
-// newProvider resolves a model to a provider with its key.
-func (c harnessConfig) newProvider(spec string) (harness.Provider, error) {
-	return c.newProviderEffort(spec, c.Effort)
-}
-
-// newProviderEffort is newProvider with an effort for this agent.
-func (c harnessConfig) newProviderEffort(spec, effort string) (harness.Provider, error) {
-	name, model, err := splitModel(spec)
-	if err != nil {
-		return nil, err
-	}
-	pc, ok := c.provider(name)
-	if !ok {
-		return nil, fmt.Errorf("no provider named %s. Known: %s; add others to %s", name, strings.Join(c.providerNames(), ", "), harnessConfigPath())
-	}
-	key, err := apiKey(pc.Key)
-	if err != nil {
-		return nil, err
-	}
-	switch pc.Kind {
-	case "anthropic":
-		// Without a key, the SDK falls back to ANTHROPIC_AUTH_TOKEN or an ant auth login profile.
-		return &harness.Anthropic{Model: model, APIKey: key, BaseURL: pc.BaseURL, Effort: effort}, nil
-	case "openai":
-		if pc.Key != "" && key == "" {
-			return nil, fmt.Errorf("%s needs an API key. Store it with rix: rix secret set %s", name, pc.Key)
-		}
-		return &harness.OpenAI{Label: name, Model: model, BaseURL: pc.BaseURL, APIKey: key, Headers: pc.Headers, Effort: effort}, nil
-	}
-	return nil, fmt.Errorf("provider %s has kind %q; use anthropic or openai", name, pc.Kind)
 }

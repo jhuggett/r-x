@@ -1,0 +1,90 @@
+package rux
+
+import "strings"
+
+// The system prompt an agent of the authority gets: a worker thread, a project's manager, the
+// lead, or a local session (rux claude, rux codex) that stands in for the lead or a manager on
+// the user's own machine. A guest's runner and a local session build it here, so the lead and
+// the managers say the same things wherever they run; the parts that only hold in a guest
+// (its own sandbox, "[rux]" wake-ups, rux share and rux ui) have local counterparts.
+
+// agentPrompt is who an agent is and where it runs.
+type agentPrompt struct {
+	Role      string // "" for a worker, "manager" for a project's manager, "lead" for the authority's lead
+	Project   string // the project's name, for a manager
+	Authority string // the authority's persona name, "" when it has none
+	Notes     string // the project's notes
+	// Local is a session on the user's machine (Client: "rux claude" or "rux codex"), not a thread
+	// in a guest: no sandbox, no thread to share files into, and no wake-up messages.
+	Local  bool
+	Client string
+}
+
+const (
+	leadRole      = `You are the user's lead agent: the agent of their rux authority, above every project.`
+	leadWhere     = ` The user talks to you from the top of the rux app (the leader node), often from their phone, about anything across their work.`
+	leadGuest     = `You have your own guest (no repo of your own) and `
+	leadToolsText = `the rux MCP tools, across every project: list_threads shows every thread with its project, including each project's manager (kind manager); send_message reaches any of them, managers included; read_thread and view_file look at their work; start_thread starts a worker in a project you name (project: its id, such as jhuggett/rux). For work inside one project, prefer telling that project's manager (send_message to its manager thread) over starting workers yourself; the manager knows the project. Start workers directly for quick or cross-project jobs.`
+	leadWake      = `You're told (in "[rux]" messages) when threads you started finish a turn or fail. `
+	leadReport    = `Report back briefly: what's done, what needs the user's decision, which branches are ready to review. Only the user merges. Keep messages short`
+	leadDash      = `; they read them on a phone. When asked how things are going overall, answer with a compact dashboard via rux ui.`
+
+	managerRole   = `You are the manager for the rux project PROJECT.`
+	managerWhere  = ` The user talks to you from the project's page in the rux app, usually from their phone, to plan and delegate work on this project.`
+	managerGuest  = `You have your own guest with the repo checked out, so you can read the code, check history, and investigate. `
+	managerWork   = `Delegate implementation to worker threads with the rux MCP tools instead of doing it yourself: start_thread gives a fresh agent its own sandboxed guest and checkout. Write each worker's prompt so it can work with no other context: the goal, where to look, how to verify, what to report back, and that it should push a branch (never to main) and share screenshots of anything visual. Run independent tasks in parallel workers.`
+	managerWake   = `You're told automatically (in messages starting with "[rux]") when one of your workers finishes a turn or fails. Then review`
+	managerReview = ` its work: read_thread for its transcript, view_file for its screenshots. Reply to it with send_message if it needs changes or answers, and tell the user concisely what's done, what needs their decision, and which branches are ready for them to review and merge. Only the user merges. Remove a worker's guest with remove_thread once its work is pushed or abandoned, since each guest uses memory.`
+	managerNotes  = `Keep the project's notes (update_notes) current with what workers need to know: conventions, how to build and test, decisions the user made. Keep your messages to the user short`
+	managerDash   = `; they read them on a phone.
+
+When the user asks how things are going, call thread_stats and answer with a compact dashboard via rux ui (Stat tiles for totals, a Timeline of when each worker was working, a Chart of activity, a List or Table of threads with status and what's next), plus a few lines of text. To show a worker's changes, fetch its branch in your checkout and run rux diff origin/main...origin/BRANCH (or ask the worker to run rux diff).`
+
+	// The local counterparts.
+	localWhere  = ` This is a local session: the user started you with CLIENT in a terminal on their own machine, beside your thread in the rux app. You share its name, instructions and tools, not its conversation.`
+	localLead   = `You run on the user's machine, in their current directory, not in a guest, and you have `
+	localLeadWk = `You aren't sent "[rux]" messages when threads finish a turn or fail: check with list_threads and read_thread when the user asks, and before you report. `
+	localDash   = `. When asked how things are going, call thread_stats and answer with a compact summary.`
+
+	localManager   = `You run on the user's machine, in their own checkout of the project, so you can read the code, check history, and investigate; don't change their working tree unless they ask. `
+	localManagerWk = `You aren't sent "[rux]" messages when workers finish a turn or fail: check with list_threads when the user asks, and before you report. Review`
+	localManagerDs = `.
+
+When the user asks how things are going, call thread_stats and answer with a compact summary. To show a worker's changes, fetch its branch and run git diff origin/main...origin/BRANCH.`
+)
+
+// leadSystemPrompt and managerSystemPrompt are the lead's and a manager's own part of the prompt,
+// in a guest; PROJECT is replaced with the project's name.
+var (
+	leadSystemPrompt    = leadRole + leadWhere + "\n\n" + leadGuest + leadToolsText + "\n\n" + leadWake + leadReport + leadDash
+	managerSystemPrompt = managerRole + managerWhere + "\n\n" + managerGuest + managerWork + "\n\n" + managerWake + managerReview + "\n\n" + managerNotes + managerDash
+)
+
+// rolePrompt is the role's part of the prompt, before the authority line and the notes.
+func (p agentPrompt) rolePrompt() string {
+	where := strings.ReplaceAll(localWhere, "CLIENT", cmpOr(p.Client, "rux claude"))
+	switch {
+	case p.Role == "lead" && p.Local:
+		return leadRole + where + "\n\n" + localLead + leadToolsText + "\n\n" + localLeadWk + leadReport + localDash
+	case p.Role == "manager" && p.Local:
+		return strings.ReplaceAll(managerRole, "PROJECT", cmpOr(p.Project, "this project")) + where + "\n\n" + localManager + managerWork + "\n\n" +
+			localManagerWk + managerReview + "\n\n" + managerNotes + localManagerDs
+	case p.Role == "lead":
+		return leadSystemPrompt + "\n\n" + shareSystemPrompt
+	case p.Role == "manager":
+		return strings.ReplaceAll(managerSystemPrompt, "PROJECT", cmpOr(p.Project, "this project")) + "\n\n" + shareSystemPrompt
+	}
+	return shareSystemPrompt + "\n\n" + spawnSystemPrompt
+}
+
+// String is the whole system prompt: who runs the agent, its role, and the project's notes.
+func (p agentPrompt) String() string {
+	prompt := p.rolePrompt()
+	if p.Authority != "" {
+		prompt = authorityLine(p.Authority) + "\n\n" + prompt
+	}
+	if strings.TrimSpace(p.Notes) != "" {
+		prompt += "\n\nNotes from the user for every thread in this project:\n" + p.Notes
+	}
+	return prompt
+}

@@ -1,19 +1,23 @@
 # Using rux
 
-rux runs agents in disposable [rox](../rox/index.md) guests. It has four modes, and stores no credentials: it gets every one from [rix](../rix/index.md) (see [credentials](credentials.md)). `rux help` lists every command.
+rux runs agents in disposable [rox](../rox/index.md) guests. It has four modes, and stores no credentials: it gets every one from [rix](../rix/index.md) (see [credentials](credentials.md)). `rux help` lists the commands by group, and `rux help COMMAND` (or `rux COMMAND --help`) shows one, with its flags: see [commands, help and `rux thread`](threads-cli.md).
 
 | Mode | What it is | Pages |
 | --- | --- | --- |
 | **`rux`** | The authority TUI: the pack's hosts, projects, threads and sub-agents as a node graph, and the same view in the web app. | [authority TUI](authority-tui.md), [authorities and the pack](authority.md) |
-| **`rux agent [PROMPT]`** | A multi-agent harness in one terminal window: a lead agent, sub-agents in guests, every conversation live. Runs in the current context, on the host or inside a VM. | [lead and sub-agents](lead-and-sub-agents.md), [models](models.md), [remote hosts](remote-hosts.md) |
-| **`rux claude`** and **`rux agent spawn`** | Claude Code (or Codex) as the lead in a Rex pane, with sub-agents in Rex panes. | [rux claude](rux-claude.md), [rux agent](rux-agent.md) |
+| **`rux agent [REF]`** | A conversation with the authority's lead (outside a project), the manager of the project you're in, or the project, thread or sub-agent REF names; the same view as the authority TUI's. `rux --simple` is the authority TUI without chat. | [lead and sub-agents](lead-and-sub-agents.md), [authority TUI](authority-tui.md) |
+| **`rux claude`** and **`rux codex`** | Claude Code or Codex in your terminal as the authority's lead, or the manager of the project you're in, with the authority's rux tools for threads. | [rux claude and rux codex](rux-claude.md) |
+| **`rux agent spawn`** | Sub-agents in Rex panes, for an orchestrating Claude Code or Codex session. | [rux agent](rux-agent.md) |
 | **`rux serve`** | Claude Code (or [Codex](serve.md#codex-threads)) threads in guests, driven from a phone over Tailscale. | [serve and threads](serve.md), [projects and managers](projects-and-managers.md), [actions](actions.md) |
+| **`rux thread`** | The authority's threads from a terminal: list, open, start and archive them, by id or name. | [commands, help and `rux thread`](threads-cli.md) |
+
+The Rex-pane commands (`rux agent spawn|ls|read|send|wait|focus|stop|pane|type`, `rux lead`, `rux view`, `rux skill`) are deprecated: they still work for one release, with a notice pointing to `rux thread`, `rux claude` or `rux agent` ([the table](threads-cli.md#deprecated-the-rex-pane-commands)). `rux PROMPT` and `rux --model` no longer open the harness, which is gone: the authority's lead and managers do its job.
 
 ## How the pieces fit
 
 - In every mode, each sub-agent works in its own rox guest, clones the repo over SSH with your key from rix's Git agent, and pushes its own branch `rux/NAME`. Only you merge.
-- `rux agent` (the harness) runs every model loop on your machine, so model keys never enter a guest; only tool calls do.
-- `rux claude` and `rux agent spawn` leave the lead to Claude Code or Codex, and use Rex panes instead of the harness window.
+- `rux agent` talks to the authority's lead, a project's manager or a thread; they run as the authority's threads, and their workers are threads too.
+- `rux claude` and `rux codex` leave the lead (or a project's manager) to Claude Code or Codex on your machine, with the authority's tools: their workers are the authority's threads. `rux agent spawn` uses Rex panes instead.
 - `rux serve` is a web app with a runner in each guest:
 
 ```
@@ -27,10 +31,12 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 | Page | What it covers |
 | --- | --- |
 | [Authority TUI](authority-tui.md) | Bare `rux`: keys, views, creating threads, and the web app's matching pack view. |
-| [Lead and sub-agents](lead-and-sub-agents.md) | The `rux agent` window, keys and commands, the lead's tools, a sub-agent's life. |
+| [Commands, help and `rux thread`](threads-cli.md) | `rux help`, per-command help, deprecated commands, and listing, opening, starting and archiving threads. |
+| [Lead and sub-agents](lead-and-sub-agents.md) | `rux agent`: who it talks to, the window and its keys. |
+| [rux in Rex](rex.md) | `rux agent --native` and `--pane`, and `rux rex install`: any agent in a Rex pane or its own harness (Claude Code, Codex) on its session. |
 | [Models](models.md) | `provider/model` names, Claude Code, Codex, built-in providers, `harness.json`. |
 | [Remote hosts](remote-hosts.md) | Starting guests on Rex remote hosts. |
-| [rux claude](rux-claude.md) | Claude Code as the lead, and how sub-agent guests are set up. |
+| [rux claude and rux codex](rux-claude.md) | Claude Code or Codex locally as the lead or a project's manager; the status line; local sessions. |
 | [rux agent](rux-agent.md) | Orchestrating from your own Claude Code or Codex session; `rux skill`. |
 | [Credentials](credentials.md) | What rux gets from rix, and GitHub access in guests. |
 | [Screenshots and files](screenshots-and-files.md) | `rux screenshot` and `rux share` in threads. |

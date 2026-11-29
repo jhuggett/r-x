@@ -195,10 +195,13 @@ func action(p Program, c *cobra.Command, path []string) Action {
 	return a
 }
 
-// Lua writes the module that defines the actions.
-func Lua(programs []Program, actions []Action) string {
+// Lua writes the module that defines rox's and rix's actions.
+func Lua(programs []Program, actions []Action) string { return LuaWith(header, programs, actions) }
+
+// LuaWith writes a module that defines the actions, under its own header comment.
+func LuaWith(head string, programs []Program, actions []Action) string {
 	var b strings.Builder
-	b.WriteString(header)
+	b.WriteString(head)
 	b.WriteString("local BIN = {\n")
 	for _, p := range programs {
 		fmt.Fprintf(&b, "  %s = %s,\n", p.Name, luaString(firstNonEmpty(p.Bin, p.Name)))

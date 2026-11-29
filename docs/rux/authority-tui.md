@@ -7,7 +7,18 @@ sidebar:
 
 Bare `rux` opens the authority TUI: a node graph of your pack, **leader → project agents → threads**, with a preview of whatever is selected, and a monitor of who is connected and what is running where. It starts the local [authority](authority.md) if it isn't running, then attaches to it (the pack leader when you're in a pack). The web app has the same view at **pack**, from the same data.
 
-For the single-window lead-and-sub-agents harness, use [`rux agent`](lead-and-sub-agents.md).
+To talk to one agent full screen without the nav view, use [`rux agent`](lead-and-sub-agents.md): the same conversation view, on its own.
+
+## rux --simple
+
+`rux --simple` is the authority TUI with no chat at all: the nav view (list or tree), MONITOR and SETTINGS. There is no agent panel beside the list, and typing on a project doesn't start its manager. Instead, `enter` on a thread, a project (its manager), the leader or a sub-agent opens that agent **outside the TUI**, running `rux agent REF` (`rux agent t-8f2c1a`, `rux agent api`, `rux agent lead`, `rux agent t-8f2c1a/s-1`). `N` (or `O`) does the same with `--native`: the agent's own harness on its session ([rux in Rex](rex.md)). `o` is `enter`. rux tries these in order, and the footer says which worked ("opened t-8f2c1a · rux in a Rex pane", "… in iTerm"):
+
+1. **A Rex pane** beside the TUI, when the TUI runs in Rex (`REX_BLOCK` is set).
+2. **A new Rex tab** (`rex run`), when the [rux Rex actions](rex.md#rex-actions) are installed (`rux rex install`) and `rex` is on `PATH`.
+3. **A new terminal window.** On macOS that's the terminal the TUI runs in, from `$TERM_PROGRAM`: iTerm (`iTerm.app`), Ghostty, WezTerm or kitty (`KITTY_WINDOW_ID`), else Terminal (through `osascript`), which is also the fallback when the others fail. On Linux it's the first of `$TERMINAL`, `x-terminal-emulator`, `gnome-terminal`, `konsole`, `kitty`, `alacritty` and `wezterm` on `PATH`, when there's a display (`DISPLAY` or `WAYLAND_DISPLAY`). Over ssh there's no window, except on Linux with a forwarded display, because a window would open on the machine's own screen.
+4. **Nothing.** The footer shows the command to run and why nothing opened, for example *rux agent t-8f2c1a opens it · over ssh, a new window would open on the Mac's own screen*.
+
+The command carries `--authority URL`, so the new pane or window talks to the same authority. Everything else (new threads and projects, the monitor, shells into guests, settings) works as usual.
 
 ## The window
 
@@ -50,6 +61,7 @@ The columns:
 | `v` | tree or list |
 | `z` | tree rendering: `all` or `focused` (saved on the authority, so the web app follows) |
 | `enter` | on a thread or a project's manager: open its conversation; on a project with no manager: open its empty conversation, where `enter` starts one; elsewhere: step into the next column |
+| `o` / `O` | open the selected agent (thread, manager, lead or sub-agent) outside the TUI: as rux shows it (`o`, `rux agent REF`), or in its own harness on its session (`O`, `--native`). In Rex, in a pane beside the TUI; elsewhere `o` opens the conversation here and `O` runs the harness in this terminal (in `rux --simple`, see above). See [rux in Rex](rex.md) |
 | `n` | new thread in the selected project |
 | `p` | new project, from GitHub or a local directory |
 | `m` / `,` | open MONITOR / SETTINGS over the nav view; `esc` goes back |
@@ -60,9 +72,9 @@ The columns:
 
 ### Conversation
 
-`enter` on a thread opens it. It looks and works like a thread in `rux agent`, with the same renderer: markdown text, tool calls with their results under `└`, a spinner and a "working… esc to interrupt" line, messages from other agents as `◂ name`, and errors in red. Type in the box at the bottom and press `enter` to send a message (`POST /api/threads/{id}/messages`). Click a tool call (or press `ctrl+e` for all of them) to open it. `↑`/`↓`/`pgup`/`pgdown`/`home`/`end` and the mouse wheel scroll. The header shows the path as `‹ project › thread` (click `‹` to go back). `esc` interrupts a working thread (`POST /api/threads/{id}/interrupt`) and, otherwise, returns to the nav view; `tab` returns without interrupting. A sub-agent's conversation is read-only.
+`enter` on a thread opens it. It is the view [`rux agent`](lead-and-sub-agents.md#the-window) draws, from the same package (`internal/rux/chatview`): a status line, markdown text, tool calls with their results under `└`, rux ui cards, a spinner and a "working… esc to interrupt" line, messages from other agents as `◂ name`, errors in red, the thread's sub-agents in a strip above the prompt (`ctrl+n` / `ctrl+p` or a click switch to one, read-only), and the prompt in a rounded box. `ctrl+o` opens its commands and `?` (on an empty prompt) its shortcuts. Type in the box at the bottom and press `enter` to send a message (`POST /api/threads/{id}/messages`). Click a tool call (or press `ctrl+e` for all of them) to open it. `↑`/`↓`/`pgup`/`pgdown`/`home`/`end` and the mouse wheel scroll. The header shows the path as `‹ project › thread` (click `‹` to go back). `esc` interrupts a working thread (`POST /api/threads/{id}/interrupt`) and, otherwise, returns to the nav view; `tab` returns without interrupting. A sub-agent's conversation is read-only. `ctrl+t` opens the agent in its own harness (Claude Code or Codex, on its session) outside the TUI: in a Rex pane, or a new terminal window ([rux in Rex](rex.md)).
 
-A project with no manager opens the same view, titled *manager · project · not started*, with a hint and the box "Tell the manager what to do". `enter` sends the first message: it shows as your message with the starting spinner, and when the API returns the manager's thread the view switches to it and its events stream in. If starting fails, the text goes back into the box and the error shows in the transcript. `esc` returns to the graph.
+A project with no manager (or the leader, with no lead yet) opens the same view, titled *project › manager* with the status *not started*, showing the welcome (the mascot, and what the manager or lead does) and the box "Tell the manager what to do". `enter` sends the first message: it shows as your message with the starting spinner, and when the API returns the manager's thread the view switches to it and its events stream in. If starting fails, the text goes back into the box and the error shows in the transcript. `esc` returns to the graph.
 
 ### New thread
 
@@ -102,7 +114,7 @@ MONITOR has three columns in the same card style, from the same feed. `←` `→
 - **HOSTS**: every authority: up, down or joining, a ★ for the leader, OS, CPUs, load, guest slots used and maximum, working threads, uptime.
 - **GUESTS**: the rox VMs (`guests`) on the selected host, or on every host while CLIENTS is focused: phase, backend, CPU %, memory used and limit, and the thread using it.
 
-**Shell.** On a guest, `enter` runs `rox shell GUEST` (with `-S HOST` for a guest on another authority; rux's guests have no project checkout, so no directory is added). On the host this machine runs, it opens your `$SHELL`; on another host of the pack it runs `ssh <the authority URL's hostname>`, or says there's no address when the URL is only loopback. Inside Rex (`REX_SESSION` and `REX_BLOCK` set) the shell opens in a new pane to the right of the TUI with `rex split`, so the TUI stays live; otherwise the TUI suspends until the shell exits.
+**Shell.** On a guest, `enter` runs `rox shell GUEST` (with `-S HOST` for a guest on another authority; rux's guests have no project checkout, so no directory is added). On the host this machine runs, it opens your `$SHELL`; on another host of the pack it runs `ssh <the authority URL's hostname>`, or says there's no address when the URL is only loopback. Inside Rex (`REX_BLOCK` set) the shell opens in a new pane to the right of the TUI with `rex split`, so the TUI stays live; otherwise the TUI suspends until the shell exits.
 
 With a guest selected, `s` sleeps it and `d` downs it (after a `down NAME (thread ID)? y/n` prompt in the footer). *Sleep* stops the guest and keeps its disk, like `rox stop` and the server's idle sleep; on a stopped guest `s` wakes it (`rox start`). *Down* removes the guest, like `rox down`. A guest that a thread uses goes through the thread's own sleep, wake and destroy path, so the thread's status stays right; a spare guest with no thread goes straight to rox. Downing a guest whose thread is mid-turn says so in the prompt. The web app's monitor has the same buttons on each guest card.
 

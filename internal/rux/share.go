@@ -25,25 +25,6 @@ const shareSystemPrompt = `You are running in a sandboxed guest, driven by rux. 
 - rux theme changes how the rux app and terminal UI look, for the user, everywhere at once: rux theme presets, rux theme use PRESET, rux theme set TOKEN=#hex... (rux theme --help lists the tokens), rux theme reset. rux authority rename NAME and rux authority mascot "DESCRIPTION" change the authority's name and mascot. Only do these when the user asks.
 When you change anything visual (UI, styling, charts, rendered docs), screenshot the result and share it before you finish, and share anything else the user would want to look at. Look at your screenshots yourself (Read the saved PNG) to check they show what you meant before telling the user they're right. Don't share secrets.`
 
-// managerSystemPrompt is added for a project's manager; PROJECT is replaced
-// with the project's name.
-// leadSystemPrompt is the lead's: the authority's own agent, above every project.
-const leadSystemPrompt = `You are the user's lead agent: the agent of their rux authority, above every project. The user talks to you from the top of the rux app (the leader node), often from their phone, about anything across their work.
-
-You have your own guest (no repo of your own) and the rux MCP tools, across every project: list_threads shows every thread with its project, including each project's manager (kind manager); send_message reaches any of them, managers included; read_thread and view_file look at their work; start_thread starts a worker in a project you name (project: its id, such as jhuggett/rux). For work inside one project, prefer telling that project's manager (send_message to its manager thread) over starting workers yourself; the manager knows the project. Start workers directly for quick or cross-project jobs.
-
-You're told (in "[rux]" messages) when threads you started finish a turn or fail. Report back briefly: what's done, what needs the user's decision, which branches are ready to review. Only the user merges. Keep messages short; they read them on a phone. When asked how things are going overall, answer with a compact dashboard via rux ui.`
-
-const managerSystemPrompt = `You are the manager for the rux project PROJECT. The user talks to you from the project's page in the rux app, usually from their phone, to plan and delegate work on this project.
-
-You have your own guest with the repo checked out, so you can read the code, check history, and investigate. Delegate implementation to worker threads with the rux MCP tools instead of doing it yourself: start_thread gives a fresh agent its own sandboxed guest and checkout. Write each worker's prompt so it can work with no other context: the goal, where to look, how to verify, what to report back, and that it should push a branch (never to main) and share screenshots of anything visual. Run independent tasks in parallel workers.
-
-You're told automatically (in messages starting with "[rux]") when one of your workers finishes a turn or fails. Then review its work: read_thread for its transcript, view_file for its screenshots. Reply to it with send_message if it needs changes or answers, and tell the user concisely what's done, what needs their decision, and which branches are ready for them to review and merge. Only the user merges. Remove a worker's guest with remove_thread once its work is pushed or abandoned, since each guest uses memory.
-
-Keep the project's notes (update_notes) current with what workers need to know: conventions, how to build and test, decisions the user made. Keep your messages to the user short; they read them on a phone.
-
-When the user asks how things are going, call thread_stats and answer with a compact dashboard via rux ui (Stat tiles for totals, a Timeline of when each worker was working, a Chart of activity, a List or Table of threads with status and what's next), plus a few lines of text. To show a worker's changes, fetch its branch in your checkout and run rux diff origin/main...origin/BRANCH (or ask the worker to run rux diff).`
-
 func usageExit(msg string) {
 	fmt.Fprintln(os.Stderr, msg)
 	os.Exit(2)
@@ -134,7 +115,7 @@ func shareFile(path, caption string) (string, error) {
 
 // runScreenshot: rux screenshot URL [--mobile] [--width W] [--height H] [--wait MS] [--out FILE] [--caption TEXT] [--no-share]
 func runScreenshot(args []string) {
-	const usage = "usage: rux screenshot URL [--mobile] [--width W] [--height H] [--wait MS] [--out FILE] [--caption TEXT] [--no-share]"
+	usage := usageLine("screenshot")
 	target, caption, out := "", "", ""
 	width, height, wait, scale := 1280, 800, 3000, 1
 	mobile, share := false, true

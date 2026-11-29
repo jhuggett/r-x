@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/rex-agents/r-x/internal/rux/authapi"
 	"github.com/rex-agents/r-x/internal/rux/transcript"
@@ -83,8 +82,7 @@ func authorityTree(args []string) {
 		return
 	case len(args) == 1 && (args[0] == authapi.TreeAll || args[0] == authapi.TreeFocused):
 	default:
-		fmt.Fprintf(os.Stderr, "usage: rux authority tree [%s]\n", strings.Join(authapi.TreeModes, "|"))
-		os.Exit(2)
+		helpExit("authority", "tree")
 	}
 	if err := callAuthority("PUT", "/api/prefs", authapi.PrefsUpdate{Tree: args[0]}, &p); err != nil {
 		fmt.Fprintln(os.Stderr, "rux:", err)

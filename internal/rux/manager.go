@@ -253,6 +253,16 @@ func (s *server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", 403)
 		return
 	}
+	s.serveMCP(w, r, mgr)
+}
+
+// serveMCP answers one MCP request for mgr: a thread, or a local session's stand-in.
+func (s *server) serveMCP(w http.ResponseWriter, r *http.Request, mgr *thread) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		http.Error(w, "method not allowed", 405)
+		return
+	}
 	var req rpcReq
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&req); err != nil {
 		writeJSONResp(w, 400, map[string]any{"jsonrpc": "2.0", "id": nil, "error": map[string]any{"code": -32700, "message": "parse error"}})

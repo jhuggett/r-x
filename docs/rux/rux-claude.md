@@ -3,33 +3,96 @@ sidebar:
   order: 4
 ---
 
-# rux claude
+# rux claude and rux codex
 
-`rux claude` makes your Rex pane Claude Code itself, as the lead agent, with sub-agents in their own guests and Rex panes. Use it for your Claude subscription and Claude Code's own UI.
+`rux claude` runs Claude Code, and `rux codex` runs Codex, in your terminal on this machine, as your
+authority's agent: its **lead**, or the **manager** of the project you're in. Use them for your Claude or
+ChatGPT subscription and the CLI's own UI, with the same name, instructions and tools the lead and the
+managers have in the rux app. Neither needs Rex.
 
-## rux claude: Claude Code as the lead
+```
+rux claude [PROMPT] [--model M] [--project ID | --lead]
+rux codex  [PROMPT] [--model M] [--project ID | --lead]
+```
 
-`rux claude [--model M] [PROMPT]` (alias `rux lead`) runs in a Rex terminal, and needs `claude` installed.
-The sub-agents are Claude Code or Codex, each in its own guest and Rex pane. The lead delegates with [`rux agent spawn`](rux-agent.md), follows the
-sub-agents with `rux agent wait`, `read` and `send`, and reports back.
+## Lead or manager
 
-Before starting sub-agents, the lead settles anything you didn't say, in one question with its defaults: the repo (this checkout's origin), the branch (the repo's default), where they run (a new Apple container guest; or a Linux VM, macOS VM, Fly.io or Railway guest; or an existing guest from `rox ls`), and the agent (Claude Code or Codex).
+`rux claude` and `rux codex` start the local authority if it isn't running, then pick who to be from the
+current directory:
 
-`rux claude` also:
+- **A project's manager** when the directory is inside a project's [local directory](projects-and-managers.md#adding-a-project),
+  or its checkout's `origin` remote is a project's repo. `--project ID` (an id or a name from
+  `rux project ls`) picks one by hand.
+- **The lead** anywhere else, or with `--lead`.
 
-- shows the sub-agents' states in Claude Code's status line (`rux statusline`: working, waiting for you, starting, done, failed),
-- lets the lead run `rux agent`, `rox ls`, `rox inspect`, `rix status`, `rex hosts`, `git remote`, `git status`
-  and `git log` without asking, and
-- keeps the lead's rux skill current with this rux.
+It's a separate session from the lead or manager thread in the app: it shares their identity and tools, not
+their conversation. It gets:
 
-The lead runs on your machine with Claude Code's normal permissions; only the sub-agents run in sandboxes.
+- the authority's name (`rux authority rename`), as the session name and in the system prompt;
+- the lead's or the manager's instructions, the same ones their threads get (built by `agentPrompt` in
+  `agentprompt.go`), with the parts that only hold in a guest replaced: it runs in your directory, not a
+  sandbox; it can't `rux share` or `rux ui` into a thread; and it isn't woken by `[rux]` messages, so it
+  checks `list_threads` and `read_thread` instead;
+- the project's notes, for a manager;
+- the rux MCP tools (server name `rux`): `start_thread`, `list_threads`, `read_thread`, `send_message`,
+  `interrupt_thread`, `remove_thread`, `thread_stats`, `get_project`, `update_notes` and `view_file`, scoped
+  like the thread's: the lead reaches every thread, a manager its project's workers.
 
-## Sub-agent guests
+Workers a local session starts are ordinary threads in guests; they push branches, and only you merge. The
+agent itself runs on your machine with the CLI's normal permissions.
 
-These apply to guests started by `rux agent spawn` (and so by `rux claude`):
+## Claude Code
 
-- GitHub repos are cloned over SSH, with your key from rix's Git agent, so private repos work and agents can push.
-- Without a branch, rox uses the repo's default branch.
-- New container guests get 4 GB of memory (`rux agent spawn --memory` changes it; the harness always uses 4 GB): an agent and a project's installs need more than Apple container's 1 GB default.
+`rux claude` runs `claude` with:
 
-See [rox](../rox/index.md) for guest types and [rix](../rix/index.md) for the Git agent.
+- `--append-system-prompt` with the instructions above, and `-n NAME` (`NAME · PROJECT` for a manager);
+- `--mcp-config FILE`: a temporary file, readable only by you, with the MCP server's URL and token (the
+  token never goes on the command line), removed when Claude Code exits;
+- `--allowedTools mcp__rux__start_thread,…`, so the rux tools run without asking;
+- a status line, `rux statusline`, and `--model M` when given.
+
+### The status line
+
+`rux statusline [--lead | --project ID --label NAME]` is what Claude Code runs for its status line. It reads
+and ignores Claude Code's JSON on stdin, asks the authority for `GET /api/threads` (giving up after 800 ms,
+since it runs often), and shows the authority's name, the scope (`lead` or the project) and that scope's
+threads:
+
+```
+◆ jarvis · web  5 threads · 1 working · 1 waiting for you · 1 starting · 1 done · 1 failed
+```
+
+Working is `running`; waiting for you is `idle` (it finished its turn); starting is `provisioning`,
+`starting` or `waking`; done is `asleep` (its guest stopped); failed is `failed` or `lost`. Archived and
+removed threads aren't counted, nor is the lead's own thread; a manager counts its project's workers. When the
+authority doesn't answer, it shows a dim `authority offline`.
+
+## Codex
+
+`rux codex` runs `codex` with `-c` overrides:
+
+| Override | Value |
+| --- | --- |
+| `mcp_servers.rux.url` | the authority's local MCP URL |
+| `mcp_servers.rux.bearer_token_env_var` | `RUX_MCP_TOKEN`, set in Codex's environment only |
+| `mcp_servers.rux.enabled_tools` | the rux tools |
+| `developer_instructions` | the instructions above, on top of Codex's own |
+
+and `--model M` when given. It needs a Codex CLI that speaks streamable HTTP MCP servers and has
+`developer_instructions`. Codex asks before MCP tool calls as its approval settings say; rux doesn't change
+them. Codex has no status line hook.
+
+If `claude` or `codex` isn't installed, the command says how to install it.
+
+## How the session gets its tools
+
+Threads reach the authority's MCP server with their thread's token. A local session has no thread, so
+`rux claude` and `rux codex` ask the authority, over its unix socket, for a **local session**
+(`POST /api/local/sessions`), use its token with `POST /api/local/mcp`, and end it on exit
+(`DELETE /api/local/sessions`). All three only answer this machine, like adding a local-directory project:
+see [local sessions](serve.md#local-sessions).
+
+## rux lead
+
+`rux lead` is a deprecated alias of `rux claude`: it prints a notice and does the same. The Rex-pane commands
+for orchestrating sub-agents from your own Claude Code or Codex session are on [rux agent](rux-agent.md).
