@@ -41,13 +41,15 @@ func Main(version string, args []string) int {
 		return 0
 	}
 	switch os.Args[1] {
-	case "lead", "claude":
-		// Claude Code as the lead, with sub-agents in Rex panes.
-		runLead(os.Args[2:])
+	case "claude", "codex":
+		// Claude Code or Codex here, as the authority's lead or this project's manager.
+		runLocalAgent(os.Args[1], os.Args[2:])
+	case "lead":
+		runLeadAlias(os.Args[2:]) // deprecated: rux claude
 	case "view":
 		runView(os.Args[2:])
 	case "statusline":
-		runStatusLine()
+		runStatusLine(os.Args[2:])
 	case "--version", "version":
 		fmt.Println("rux", Version)
 	case "quorum":
