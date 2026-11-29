@@ -28,7 +28,7 @@ opens the same conversation (see [`rux thread`](threads-cli.md)).
 
 `rux agent` starts the local authority first if it isn't running (`RUX_AUTHORITY_URL` attaches to another). If
 the lead or the manager doesn't exist yet, the conversation opens empty, with the authority's mascot, and
-your first message starts it (`POST /api/lead`, `POST /api/projects/{id}/manager`). Either way the lead and
+your first message starts it (`POST /api/lead`, `POST /api/projects/{id}/manager`). The lead starts a fresh session every local day; earlier days' sessions stay, read-only (see [the daily view](daily-view.md)).) Either way the lead and
 managers start sub-agents for the work as threads of their own, in guests the authority places (see
 [projects and managers](projects-and-managers.md)).
 
