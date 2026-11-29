@@ -34,6 +34,7 @@ type monSample struct {
 	Load         float64
 	CPUs         int
 	Mem, MemUsed uint64
+	Disk, Free   uint64
 	Guests       int
 	Up           bool
 }
@@ -65,7 +66,7 @@ func (h *monitorHist) record(p authapi.Pack, now time.Time) {
 	t := now.UnixMilli()
 	for _, a := range p.Authorities {
 		h.hosts[a.Name] = keep(append(h.hosts[a.Name], monSample{T: t, Load: a.Host.Load, CPUs: a.Host.CPUs, Mem: a.Host.Mem,
-			MemUsed: a.Host.MemUsed, Guests: a.Host.GuestsUsed, Up: a.Status == "up"}))
+			MemUsed: a.Host.MemUsed, Disk: a.Host.Disk, Free: a.Host.DiskFree, Guests: a.Host.GuestsUsed, Up: a.Status == "up"}))
 		for _, g := range a.Guests {
 			k := a.Name + "/" + g.Name
 			h.guests[k] = keep(append(h.guests[k], monGuestSample{T: t, CPU: g.CPU, Mem: g.MemBytes}))
@@ -426,6 +427,20 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 		el("Stat", P{"label": "threads working", "value": fmt.Sprintf("%d/%d", working, total)}),
 		el("Stat", P{"label": "turns today", "value": sp.Days[len(sp.Days)-1], "sub": fmt.Sprintf("%d this week", week)}),
 	}
+	// The fullest disk: when it fills, guests can't start and their disks turn read-only.
+	var low *authapi.AuthorityInfo
+	for i, a := range p.Authorities {
+		if a.Host.Disk > 0 && (low == nil || a.Host.DiskFree < low.Host.DiskFree) {
+			low = &p.Authorities[i]
+		}
+	}
+	if low != nil {
+		sub := fmt.Sprintf("of %s", gb(low.Host.Disk))
+		if len(p.Authorities) > 1 {
+			sub += " on " + low.Name
+		}
+		tiles = append(tiles, el("Stat", P{"label": "disk free", "value": gb(low.Host.DiskFree), "sub": sub, "tone": diskTone(low.Host.Disk, low.Host.DiskFree)}))
+	}
 	if len(us.Windows) > 0 {
 		w := us.Windows[0]
 		tone := "green"
@@ -526,6 +541,12 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 					return 0
 				}
 				return 100 * float64(x.MemUsed) / float64(x.Mem)
+			},
+			func(x monSample) float64 {
+				if x.Disk == 0 {
+					return 0
+				}
+				return 100 * float64(x.Disk-x.Free) / float64(x.Disk)
 			})
 		title := a.Name
 		if a.Name == p.Leader {
@@ -536,7 +557,8 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 			upFor = " · up " + monUptime(now.Sub(t))
 		}
 		kids := []any{
-			el("Chart", P{"kind": "area", "labels": labels, "series": []any{P{"name": "CPU %", "data": data[0]}, P{"name": "memory %", "data": data[1]}}, "max": 100, "height": 120, "yUnit": "%"}),
+			el("Chart", P{"kind": "area", "labels": labels, "series": []any{P{"name": "CPU %", "data": data[0]}, P{"name": "memory %", "data": data[1]}, P{"name": "disk %", "data": data[2]}}, "max": 100, "height": 120, "yUnit": "%"}),
+			diskMeter(a.Host),
 			el("Meter", P{"label": "guest slots", "value": a.Host.GuestsUsed, "max": max(a.Host.GuestsMax, 1), "sub": fmt.Sprintf("%d of %d used", a.Host.GuestsUsed, a.Host.GuestsMax)}),
 		}
 		// What it can run: the guest types placement matches against a project's zone.
@@ -608,6 +630,21 @@ func (s *server) monitorSpec(ctx context.Context, now time.Time) (json.RawMessag
 		guestCard)
 	raw, _ := json.Marshal(root)
 	return uispec.Normalize(raw)
+}
+
+// diskMeter is a host's disk: how full, and how much is free.
+func diskMeter(h authapi.HostInfo) any {
+	if h.Disk == 0 {
+		return nil
+	}
+	sub := gb(h.DiskFree) + " free of " + gb(h.Disk)
+	switch diskTone(h.Disk, h.DiskFree) {
+	case "error":
+		sub += " · nearly full: guests can't start"
+	case "warn":
+		sub += " · getting full"
+	}
+	return el("Meter", P{"label": "disk", "value": h.Disk - h.DiskFree, "max": h.Disk, "sub": sub})
 }
 
 func round2(v float64) float64 { return float64(int(v*100+0.5)) / 100 }
