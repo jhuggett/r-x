@@ -218,6 +218,7 @@ func (s *server) localHost() authapi.HostInfo {
 		h.GuestsMax = min(h.GuestsMax, int(h.Mem>>32))
 	}
 	h.GuestsMax = max(h.GuestsMax, 1)
+	h.Caps = s.capKinds()
 	s.mu.Lock()
 	for _, t := range s.threads {
 		t.mu.Lock()
@@ -296,6 +297,7 @@ func (s *server) summarize(m threadMeta, cost float64, subs []authapi.SubAgentSu
 		Authority: s.authName(), Guest: m.Guest, Placement: authapi.Placement{Local: m.Backend == "local", Authority: s.authName()},
 		SubAgents: subs, Cost: cost, Updated: m.Updated.UTC().Format(time.RFC3339),
 		Parent: m.Parent, ParentAuthority: parentAuth, Kind: m.Kind,
+		ZoneFlag: s.zoneFlagOf(&m), CPUs: m.CPUs, Memory: m.Memory,
 	}
 }
 
@@ -418,7 +420,9 @@ type threadView struct {
 func (s *server) viewOf(t *thread) threadView {
 	sum := s.summaryOf(t)
 	sum.SubAgents = append(sum.SubAgents, s.remoteChildren(context.Background())[sum.ID]...)
-	return threadView{threadMeta: t.view(), Authority: sum.Authority, Placement: sum.Placement, SubAgents: sum.SubAgents, Cost: sum.Cost}
+	m := t.view()
+	m.ZoneFlag = sum.ZoneFlag
+	return threadView{threadMeta: m, Authority: sum.Authority, Placement: sum.Placement, SubAgents: sum.SubAgents, Cost: sum.Cost}
 }
 
 // subAgent serves a thread's sub-agent through one of the thread handlers: the sub-agent must

@@ -23,7 +23,9 @@ var codeErrors = map[string]error{
 	"not_leader":        ErrNotLeader,
 	"stale_term":        ErrStaleTerm,
 	"no_capacity":       ErrNoCapacity,
+	"incapable":         ErrIncapable,
 	"unknown_authority": ErrUnknownAuthority,
+	"too_small":         ErrTooSmall,
 	"denied":            ErrVaultDenied,
 	"missing":           ErrSecretMissing,
 	"bad_code":          ErrBadCode,
@@ -46,10 +48,12 @@ func statusFor(code string) int {
 	switch code {
 	case "not_leader":
 		return http.StatusMisdirectedRequest
-	case "stale_term":
+	case "stale_term", "incapable":
 		return http.StatusConflict
 	case "denied":
 		return http.StatusForbidden
+	case "too_small":
+		return http.StatusUnprocessableEntity
 	case "missing", "unknown_authority":
 		return http.StatusNotFound
 	case "bad_code":

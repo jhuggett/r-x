@@ -62,7 +62,7 @@ A project with no manager opens the same view, titled *manager · project · not
 
 ### New thread
 
-`n` opens a small form for the selected project: the **prompt**, **placement** (a VM by default, or `local` for the host itself; `ctrl+l` toggles) and **authority** (`auto`, where the pack leader places it, or a specific authority). `enter` creates it with `POST /api/threads`:
+`n` opens a small form for the selected project: the **prompt**, **placement** (a VM by default, or `local` for the host itself; `ctrl+l` toggles) and **authority** (`auto`, where the pack leader places it, or a specific authority). `local` needs `host` in the project's [zone](projects-and-managers.md#zoning-a-project). `enter` creates it with `POST /api/threads`:
 
 ```json
 {"project": "web", "prompt": "write docs", "placement": {"authority": "nuc", "local": true}}

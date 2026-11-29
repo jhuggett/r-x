@@ -183,11 +183,14 @@ var str = func(desc string) map[string]any { return map[string]any{"type": "stri
 
 var managerTools = []mcpTool{
 	{"list_threads", "List the worker threads in this project: id, title, status, branch, model, when it last changed, and the start of its latest message.",
-		obj(map[string]any{"include_removed": map[string]any{"type": "boolean", "description": "also list threads whose guests were removed"}})},
-	{"start_thread", "Start a worker thread: a new sandboxed guest with the project's repo cloned, running Claude Code on the prompt. It works independently; you're told when it finishes a turn. Workers can push branches; only the user merges.",
+		obj(map[string]any{"include_removed": map[string]any{"type": "boolean", "description": "also list archived threads and threads whose guests were removed"}})},
+	{"start_thread", "Start a worker thread: a new sandboxed guest with the project's repo cloned, running Claude Code on the prompt. It works independently; you're told when it finishes a turn. Workers can push branches; only the user merges. Give it cpus and memory for heavy work (big builds, many tests); each guest takes them from its host.",
 		obj(map[string]any{"prompt": str("the task, written so a fresh agent with no other context can do it"), "title": str("a short title for the thread, shown to the user (a few words)"), "branch": str("branch to start from (default: the project's)"),
 			"model": str("model alias such as opus, sonnet, haiku, fable (default: the project's)"), "effort": str("low, medium, high, xhigh or max (default: the project's)"),
-			"authority": str("run it on this authority (host) of the pack; by default the pack picks the one with the most free capacity")}, "prompt")},
+			"cpus":      map[string]any{"type": "integer", "minimum": 1, "description": "CPUs for the worker's guest (default: the project's, else rox's; railway guests take none)"},
+			"memory":    map[string]any{"type": "string", "pattern": "^[0-9]+[KMGTkmgt]$", "description": "memory for the worker's guest, such as 8G or 512M (default: the project's, else 4G for a container; railway guests take none)"},
+			"authority": str("run it on this authority (host) of the pack; by default the pack picks the one with the most free capacity"),
+			"runtime":   str("guest type: container, container:apple, container:docker, container:podman, linux, macos, fly or railway (default: a container, or the first type the project's zone allows; get_project shows the zone)")}, "prompt")},
 	{"send_message", "Send a message to a worker thread, like a reply from the user. It's queued if the worker is mid-turn.",
 		obj(map[string]any{"thread_id": str("worker thread id"), "text": str("the message")}, "thread_id", "text")},
 	{"read_thread", "Read a worker thread's transcript, condensed: messages, tool calls, errors and shared files.",
@@ -195,10 +198,10 @@ var managerTools = []mcpTool{
 	{"view_file", "View a file a worker shared (a screenshot, log, etc.). Images come back as images.",
 		obj(map[string]any{"thread_id": str("worker thread id"), "file": str("the shared file's name, as read_thread lists it")}, "thread_id", "file")},
 	{"interrupt_thread", "Stop a worker's current turn.", obj(map[string]any{"thread_id": str("worker thread id")}, "thread_id")},
-	{"remove_thread", "Remove a worker's guest (its files are deleted; the transcript stays). Do this once its work is pushed or no longer needed, since each guest uses memory.",
+	{"remove_thread", "Archive a worker thread and remove its guest (its files are deleted; the transcript stays, and the user can unarchive it in the app). Do this once its work is pushed or no longer needed, since each guest uses memory. Archived workers are left out of list_threads and thread_stats unless include_removed is set.",
 		obj(map[string]any{"thread_id": str("worker thread id")}, "thread_id")},
 	{"thread_stats", "Activity data for this project's worker threads, for answering \"how's it going\" and for charts (render them with rux ui: Timeline, Chart, Table, Stat): per thread its status, turns, cost, busy time, tool calls, when it was working (intervals), and tool calls per hour over the last 24 hours; plus project totals.",
-		obj(map[string]any{"include_removed": map[string]any{"type": "boolean", "description": "also include threads whose guests were removed"}, "hours": map[string]any{"type": "integer", "description": "how far back the hourly series goes (default 24, max 168)"}})},
+		obj(map[string]any{"include_removed": map[string]any{"type": "boolean", "description": "also include archived threads and threads whose guests were removed"}, "hours": map[string]any{"type": "integer", "description": "how far back the hourly series goes (default 24, max 168)"}})},
 	{"get_project", "The project's name, repo, defaults for new threads, and notes.", obj(map[string]any{})},
 	{"update_notes", "Replace the project's notes, which every new worker (and you) get in the system prompt. Use them as the project's memory: conventions, how to build and test, decisions. Keep them concise.",
 		obj(map[string]any{"notes": str("the full new notes")}, "notes")},
@@ -297,6 +300,9 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 		IncludeRemoved bool `json:"include_removed"`
 		Hours          int
 		Authority      string
+		Runtime        string
+		CPUs           int `json:"cpus"`
+		Memory         string
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &a); err != nil {
@@ -342,10 +348,17 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			if m.Parent == mgr.meta.ID {
 				who = "started by you"
 			}
-			fmt.Fprintf(&b, "- %s %q · %s · branch %s · model %s · %s · updated %s ago\n", m.ID, m.Title, status,
-				cmpOr(m.Branch, "default"), cmpOr(m.Model, "default"), who, time.Since(m.Updated).Round(time.Second))
+			size := ""
+			if r := resourcesText(m.CPUs, m.Memory); r != "" {
+				size = " · " + r
+			}
+			fmt.Fprintf(&b, "- %s %q · %s · branch %s · model %s%s · %s · updated %s ago\n", m.ID, m.Title, status,
+				cmpOr(m.Branch, "default"), cmpOr(m.Model, "default"), size, who, time.Since(m.Updated).Round(time.Second))
 			if last != "" {
 				fmt.Fprintf(&b, "  latest: %s\n", strings.ReplaceAll(clipText(last, 300), "\n", " "))
+			}
+			if f := s.zoneFlagOf(&m); f != "" {
+				fmt.Fprintf(&b, "  outside the zone: %s (the user may want it removed and restarted inside the zone)\n", f)
 			}
 		}
 		for _, kid := range s.remoteChildren(context.Background())[mgr.meta.ID] {
@@ -358,8 +371,8 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 
 	case "start_thread":
 		req := createReq{Project: pid, Prompt: a.Prompt, Title: a.Title, Branch: a.Branch, Model: a.Model, Effort: a.Effort,
-			Parent: mgr.meta.ID, ParentAuthority: s.authName(), Depth: s.depth(mgr) + 1, Vault: mgr.meta.Vault,
-			Placement: authapi.Placement{Authority: strings.TrimSpace(a.Authority)}}
+			Parent: mgr.meta.ID, ParentAuthority: s.authName(), Depth: s.depth(mgr) + 1, Vault: mgr.meta.Vault, CPUs: a.CPUs, Memory: a.Memory,
+			Placement: authapi.Placement{Authority: strings.TrimSpace(a.Authority)}, Runtime: a.Runtime}
 		// The repo and defaults travel with the request, since another authority may not have the project.
 		s.mu.Lock()
 		if p := s.projects[pid]; p != nil {
@@ -368,6 +381,9 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 				req.Branch = cmpOr(req.Branch, p.Branch)
 			}
 			req.Model, req.Effort = cmpOr(req.Model, p.Model), cmpOr(req.Effort, p.Effort)
+		} else {
+			// A placed thread on an authority without the project keeps to the zone it was placed with.
+			req.Zone = mgr.meta.Zone
 		}
 		s.mu.Unlock()
 		if mgr.meta.Kind != "manager" {
@@ -472,11 +488,18 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 		if err != nil {
 			return nil, err
 		}
-		if st := t.view().Status; st == "destroyed" || st == "destroying" {
-			return textContent("Already removed."), nil
+		// Archive it, as the app does: it leaves the project's lists and its guest is
+		// removed. The transcript stays, and the user can unarchive it.
+		v := t.view()
+		gone := v.Status == "destroyed" || v.Status == "destroying"
+		if v.Archived && gone {
+			return textContent("Already archived."), nil
 		}
-		s.destroyThread(t)
-		return textContent("Removing its guest."), nil
+		s.archiveThread(t)
+		if gone {
+			return textContent("Archived (its guest was already removed)."), nil
+		}
+		return textContent("Archived; removing its guest."), nil
 
 	case "thread_stats":
 		hours := a.Hours
@@ -528,7 +551,7 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			lines := make([][]byte, len(t.events))
 			copy(lines, t.events)
 			t.mu.Unlock()
-			if m.Status == "destroyed" && !a.IncludeRemoved {
+			if (m.Status == "destroyed" || m.Archived) && !a.IncludeRemoved {
 				continue
 			}
 			st := stat{ID: m.ID, Title: m.Title, Status: m.Status, Model: s.effectiveModel(m.Model), Branch: m.Branch,
@@ -610,9 +633,9 @@ func (s *server) callManagerTool(mgr *thread, name string, raw json.RawMessage) 
 			cp = *p
 		}
 		s.mu.Unlock()
-		return textContent(fmt.Sprintf("name: %s\nrepo: %s\ndefault branch: %s\ndefault model: %s\ndefault effort: %s\nnotes:\n%s",
+		return textContent(fmt.Sprintf("name: %s\nrepo: %s\ndefault branch: %s\ndefault model: %s\ndefault effort: %s\ndefault guest size: %s\nzone (guest types threads may run on): %s\nnotes:\n%s",
 			cp.Name, cmpOr(cp.Repo, "(none: blank workspaces)"), cmpOr(cp.Branch, "the repo's default"), cmpOr(cp.Model, "default"),
-			cmpOr(cp.Effort, "default"), cmpOr(cp.Notes, "(none)"))), nil
+			cmpOr(cp.Effort, "default"), cmpOr(resourcesText(cp.CPUs, cp.Memory), "default"), cmpOr(strings.Join(cp.Zone, ", "), "any"), cmpOr(cp.Notes, "(none)"))), nil
 
 	case "update_notes":
 		if a.Notes == nil {
@@ -654,7 +677,11 @@ func (t *thread) condensed(max int) string {
 	m := t.meta
 	t.mu.Unlock()
 	var b strings.Builder
-	fmt.Fprintf(&b, "thread %s %q · status %s · branch %s\n\n", m.ID, m.Title, m.Status, cmpOr(m.Branch, "default"))
+	fmt.Fprintf(&b, "thread %s %q · status %s · branch %s", m.ID, m.Title, m.Status, cmpOr(m.Branch, "default"))
+	if r := resourcesText(m.CPUs, m.Memory); r != "" {
+		fmt.Fprintf(&b, " · %s", r)
+	}
+	b.WriteString("\n\n")
 	tools := map[string]string{}
 	for _, l := range lines {
 		var se storedEvent

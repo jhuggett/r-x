@@ -435,8 +435,11 @@ func TestPackEndToEnd(t *testing.T) {
 		}
 		return false
 	})
-	if text, isErr := mcp(tokA, "remove_thread", map[string]any{"thread_id": idKid}); isErr {
-		t.Errorf("remove_thread on a remote sub-agent: %q", text)
+	if text, isErr := mcp(tokA, "remove_thread", map[string]any{"thread_id": idKid}); isErr || !strings.Contains(text, "Archived") {
+		t.Errorf("remove_thread on a remote sub-agent: %v %q", isErr, text)
+	}
+	if !b.s.get(idKid).view().Archived {
+		t.Error("remove_thread should archive the sub-agent on its own authority")
 	}
 
 	// Fencing: a placement from the leader's term is good now and stale after a failover.

@@ -27,14 +27,15 @@ branch needs to change here must be called out in its report.
 | `rux` | Starts the local authority if it isn't running (detached, `~/.rux/authority.sock` + HTTP), then opens the **authority TUI** attached to the pack leader (or the local authority when not in a pack). |
 | `rux agent [PROMPT]` | Today's harness TUI (`runHarness`), in the current context: on the host, or inside a VM. Flags unchanged (`--model`, `--agent-model`, `--effort`). |
 | `rux agent spawn\|ls\|read\|send\|wait\|focus\|stop` | Unchanged subcommands. A first argument that is one of these is a subcommand; anything else is a prompt. |
-| `rux authority [start\|stop\|status\|logs\|rename\|mascot]` | Manage the daemon, name it (`rename NAME`) and draw its mascot (`mascot "DESCRIPTION"`, `mascot --reset`). `start --foreground` is what `rux serve` used to be. `rux serve` stays as a hidden alias of `rux authority start --foreground`. |
+| `rux authority [start\|stop\|status\|logs\|rename\|mascot\|caps]` | Manage the daemon, name it (`rename NAME`) and draw its mascot (`mascot "DESCRIPTION"`, `mascot --reset`). `start --foreground` is what `rux serve` used to be. `rux serve` stays as a hidden alias of `rux authority start --foreground`. |
 | `rux quorum create\|join HOST\|leave\|status\|promote HOST\|policy` | Pack membership (see below). |
 | `rux PROMPT...` | Deprecated: prints a one-line notice and runs `rux agent PROMPT...`. |
 
 ## Where work runs
 
 - Default: every thread and every sub-agent runs in its own rox guest.
-- Opt-out: `--local` on `rux agent` / thread creation (`"placement": {"local": true}`) runs on the host itself.
+- Opt-out: `--local` on `rux agent` / thread creation (`"placement": {"local": true}`) runs on the host itself, for
+  projects whose [zone](projects-and-managers.md#zoning-a-project) lists `host` (unzoned projects don't allow it).
 - Pinning: `"placement": {"authority": "NAME"}` (CLI `--on NAME`) pins to an authority; otherwise the pack leader places it.
 - A thread in a VM runs `rux agent` under `rux runner` (the existing serve runner). It spawns sub-agents
   by calling its authority's guest MCP endpoint (`/mcp`, thread-scoped token), which forwards placement to the leader.
@@ -83,10 +84,11 @@ the other can't see. The web app's existing `/api/*` endpoints stay and gain:
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /api/pack` | `{"leader","term","vault_host","vault_ok","authorities":[{"name","url","status","host":{...},"local":bool,"guests":[...]}],"clients":[...]}` |
+| `GET /api/pack` | `{"leader","term","vault_host","vault_ok","authorities":[{"name","url","status","host":{...,"caps":[...]},"local":bool,"guests":[...]}],"clients":[...]}` |
 | `GET /api/pack/stream` | SSE: `pack` snapshots, then `pack.delta`, `pack.clients` and `thread.*` events. The single live feed both clients render from. Each open stream is a connected client (see below). |
 | `GET /api/threads?authority=NAME` | Threads across the pack (each with `authority`, `guest`, `placement`, `subagents`). |
 | `POST /api/threads` | Gains `placement` and `vault`. |
+| `GET /api/capabilities` | `{"authority","kinds":[...],"missing":{kind: why},"checked"}`: the guest types this authority can run. `POST` checks again. |
 
 The leader serves the pack-wide view; a member's `/api/pack*` proxies to the leader (or serves its local
 view, flagged `"degraded": true`, when there is none). Every mutating action in the TUI is a call to this

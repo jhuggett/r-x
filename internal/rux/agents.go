@@ -47,6 +47,7 @@ type subAgent struct {
 	GuestType string    `json:"guest_type"`
 	Shared    bool      `json:"shared_guest,omitempty"` // runs in an existing guest, which stop leaves alone
 	Project   string    `json:"project,omitempty"`      // the checkout's project name in the guest
+	CPUs      int       `json:"cpus,omitempty"`
 	Memory    string    `json:"memory,omitempty"`
 	Model     string    `json:"model,omitempty"`
 	Perm      string    `json:"permission_mode,omitempty"`
@@ -205,6 +206,7 @@ func agentSpawn(args []string) {
 	agent := fs.String("agent", "claude", "agent CLI in the guest: claude or codex")
 	model := fs.String("model", "", "model for the agent CLI")
 	memory := fs.String("memory", "", "guest memory, such as 8G (default: 4G for a container, rox's for other runtimes)")
+	cpus := fs.Int("cpus", 0, "guest CPUs (default: rox's)")
 	guestType := fs.String("guest-type", "container", "rox runtime for a new guest: container, linux, macos, fly or railway")
 	existing := fs.String("guest", "", "run in this existing rox guest instead of a new one (stop leaves it running)")
 	perm := fs.String("permission-mode", "", "claude --permission-mode (default: skip permission prompts, since the guest is a sandbox)")
@@ -232,11 +234,15 @@ func agentSpawn(args []string) {
 	if *agent != "claude" && *agent != "codex" {
 		fail("rux agent spawn: --agent must be claude or codex")
 	}
+	cpuN, mem, rerr := validResources(*cpus, *memory)
+	if rerr != nil {
+		fail("rux agent spawn: %v", rerr)
+	}
 	sess := currentSession(*session)
 	beside := cmpOr(*parent, os.Getenv("REX_BLOCK"))
 
 	a := &subAgent{Name: *name, Agent: *agent, Prompt: prompt, Branch: *branch, Host: *host, GuestType: *guestType,
-		Memory: *memory, Model: *model, Perm: *perm, Session: sess, Parent: beside, Phase: "provisioning", Created: time.Now()}
+		CPUs: cpuN, Memory: mem, Model: *model, Perm: *perm, Session: sess, Parent: beside, Phase: "provisioning", Created: time.Now()}
 	if *existing != "" {
 		if !guestNameOK.MatchString(*existing) {
 			fail("rux agent spawn: --guest: invalid guest name %q", *existing)
@@ -435,6 +441,9 @@ func agentPane(args []string) {
 		}
 		if a.Memory != "" {
 			up = append(up, "--memory", a.Memory)
+		}
+		if a.CPUs > 0 {
+			up = append(up, "--cpus", strconv.Itoa(a.CPUs))
 		}
 		// rox installs the agent's CLI, and rix signs it in through rox's hooks.
 		up = append(up, "--agents", a.Agent)

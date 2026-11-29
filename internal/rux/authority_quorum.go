@@ -2,6 +2,7 @@ package rux
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -72,7 +73,7 @@ func (s *server) startQuorum(ctx context.Context, o quorumOptions) error {
 // quorumReport is the host report this authority pushes to the leader.
 func (s *server) quorumReport(ctx context.Context) quorum.Report {
 	h := s.localHost()
-	rep := quorum.Report{Host: quorum.HostInfo{OS: h.OS, CPUs: h.CPUs, Mem: h.Mem, Load: h.Load, GuestsMax: h.GuestsMax, GuestsUsed: h.GuestsUsed},
+	rep := quorum.Report{Host: quorum.HostInfo{OS: h.OS, CPUs: h.CPUs, Mem: h.Mem, Load: h.Load, GuestsMax: h.GuestsMax, GuestsUsed: h.GuestsUsed, Caps: h.Caps},
 		Threads: []json.RawMessage{}, Subagents: []json.RawMessage{}, Started: s.started.UTC().Format(time.RFC3339)}
 	for _, g := range s.localGuests() {
 		if b, err := json.Marshal(g); err == nil {
@@ -126,7 +127,45 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 		}
 		return s.viewOf(t), nil
 	}
-	p, err := s.node.Place(ctx, quorum.PlaceRequest{Pinned: req.Placement.Authority})
+	// A zoned project's zone travels with the request, since the authority that runs it may not
+	// have the project, and the leader only places it on an authority that can run a kind of
+	// guest it allows (or the one asked for). The guest size travels too, with the project's
+	// defaults apart from the request's own, and the leader places it only on a host big enough.
+	pid := req.Project
+	if err := s.resolveProject(&req); err != nil {
+		return nil, err
+	}
+	if r, err := normalizeRepo(strings.TrimSpace(req.Repo)); pid == "" && err == nil {
+		pid = projectIDFor(r)
+	}
+	zone, ok := intersectZones(s.projectZone(pid), req.Zone)
+	if !ok {
+		return nil, &reqError{400, fmt.Sprintf("project %s's zone (%s) shares no guest type with the request's (%s)",
+			pid, strings.Join(s.projectZone(pid), ", "), strings.Join(req.Zone, ", "))}
+	}
+	if err := checkResources(&req, req.Placement.Local); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	projectResources(&req, s.projects[pid])
+	s.mu.Unlock()
+	var kinds []string
+	if req.Guest == "" {
+		// Fail before placing, with the zone in the message; capabilities are the executor's.
+		if _, err := pickRuntime(zone, nil, req.Runtime, req.Placement.Local, pid, ""); err != nil {
+			return nil, err
+		}
+		kinds = placeKinds(zone, req.Runtime, req.Placement.Local)
+		if (req.CPUs != 0 || req.Memory != "") && !takesSize(kinds) {
+			return nil, &reqError{400, fmt.Sprintf("project %s is %s, and none of those guests take cpus or memory", pid, zoneText(zone))}
+		}
+	}
+	req.Zone = zone
+	place := quorum.PlaceRequest{Pinned: req.Placement.Authority, Kinds: kinds, Zoned: len(zone) > 0}
+	if req.Guest == "" && sizedKinds(kinds, req.Runtime, req.Placement.Local) {
+		place.CPUs, place.Mem = cmp.Or(req.CPUs, req.DefaultCPUs), memoryBytes(cmp.Or(req.Memory, req.DefaultMemory))
+	}
+	p, err := s.node.Place(ctx, place)
 	if err != nil {
 		return nil, placementError(err)
 	}
@@ -142,6 +181,9 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 		return s.viewOf(t), nil
 	}
 	req.Placement.Authority = p.Authority
+	// The project id is this authority's; the one that runs the thread may not have it, so it
+	// gets the repo resolveProject filled in instead, and adopts (or makes) the repo's project.
+	req.Project = ""
 	payload, _ := json.Marshal(req)
 	res, err := s.node.Execute(ctx, p, payload)
 	if err != nil {
@@ -150,13 +192,47 @@ func (s *server) createPlaced(ctx context.Context, req createReq) (any, error) {
 	return json.RawMessage(res), nil
 }
 
+// resolveProject fills in what a request's project supplies (its repo and branch, model and
+// effort), as createThread would, so the request can run on an authority that doesn't have the
+// project. A project this authority doesn't have either is an error, unless the request is a
+// sub-agent of another authority's thread, which createThread makes the project for from its repo.
+func (s *server) resolveProject(req *createReq) error {
+	if req.Project == "" {
+		return nil
+	}
+	s.mu.Lock()
+	p := s.projects[req.Project]
+	var proj project
+	if p != nil {
+		proj = *p
+	}
+	s.mu.Unlock()
+	if p == nil {
+		if req.ParentAuthority == "" {
+			return &reqError{404, "no such project"}
+		}
+		return nil
+	}
+	req.Repo, req.Branch = strings.TrimSpace(req.Repo), strings.TrimSpace(req.Branch)
+	if req.Repo == "" {
+		req.Repo = proj.Repo
+	}
+	if req.Repo == proj.Repo {
+		req.Branch = cmp.Or(req.Branch, proj.Branch)
+	}
+	req.Model, req.Effort = cmp.Or(req.Model, proj.Model), cmp.Or(req.Effort, proj.Effort)
+	return nil
+}
+
 func placementError(err error) error {
 	code := 502
 	switch {
 	case errors.Is(err, quorum.ErrUnknownAuthority):
 		code = 404
-	case errors.Is(err, quorum.ErrStaleTerm):
+	case errors.Is(err, quorum.ErrStaleTerm), errors.Is(err, quorum.ErrIncapable):
 		code = 409
+	case errors.Is(err, quorum.ErrTooSmall):
+		code = 400
 	case errors.Is(err, quorum.ErrNoCapacity), errors.Is(err, quorum.ErrNoLeader):
 		code = 503
 	}

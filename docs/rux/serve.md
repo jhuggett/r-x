@@ -145,9 +145,49 @@ project's threads do.
 ```
 
 By default a thread runs in its own rox guest. `"local": true` runs its runner as a process on the host
-instead (unsandboxed, in `~/.rux/threads/ID/work`). `authority` pins to an authority; until the host is
+instead (unsandboxed, in `~/.rux/threads/ID/work`), which only a project whose [zone](projects-and-managers.md#zoning-a-project)
+lists `host` allows; unzoned projects can't. `authority` pins to an authority; until the host is
 in a quorum only its own name is accepted. `vault` (`local` or `leader`) picks where the thread's model
-keys come from.
+keys come from. `runtime` (`container`, `container:apple|docker|podman`, `linux`, `macos`, `fly` or `railway`)
+picks the guest type, within the project's [zone](projects-and-managers.md#zoning-a-project).
+
+### Guest size
+
+`POST /api/threads` and the `start_thread` tool take the guest's size:
+
+```json
+{"prompt": "...", "cpus": 4, "memory": "8G"}
+```
+
+`cpus` is a positive whole number and `memory` a size such as `8G` or `512M` (a number and `K`, `M`, `G`
+or `T`, as `rox up --memory` takes it). They go to `rox up` as `--cpus` and `--memory`, only when set.
+Unset, a thread gets what it got before: `--memory` from `rux serve --memory` (4G) for a container, and
+rox's own defaults (and the repo's `.rox.json`) otherwise. A [project](projects-and-managers.md) can set
+defaults for both, used where a thread leaves them unset.
+
+The size is saved with the thread (`cpus` and `memory` in `/api/threads`, the thread's `ThreadSummary` in
+the pack, and `list_threads` and `read_thread` for managers). A size doesn't apply to an existing
+`guest`, an unsandboxed `placement.local` thread, or a `railway` guest (Railway sizes sandboxes by plan),
+so asking for one there is a 400; a project's defaults are simply not used for them. A request for more
+CPUs or memory than the authority's host has is refused with a 400 that says what the host has (`fly`
+guests, which run elsewhere, aren't checked).
+
+A [zone](projects-and-managers.md#zoning-a-project) can pick the runtime, so the size is checked against
+the runtime the thread actually gets: a zone that lands it on the host or on Railway refuses a size the
+request sets itself (and a zone with only those kinds refuses it before placing), while the project's
+defaults are just left out. Within a zone the size reaches the chosen runtime as usual, next to
+`--engine` for a zoned container engine.
+
+In a pack the size travels with the request. The project's defaults travel too, apart from the
+request's own (`default_cpus`, `default_memory`), since the authority it lands on may not have the
+project, and only that authority knows which runtime the zone picks there. The leader filters by both
+zone and size: an authority must be able to run one of the guest kinds the request may use (a zoned
+project skips authorities that haven't reported what they can run) *and* have at least that many CPUs
+and that much memory (hosts that don't report their size count as big enough). Size only filters when
+one of those kinds runs on the authority's own host: a request that can only become a Fly or Railway
+guest isn't held to the host's size. If no capable authority is big enough, or the pinned one is too
+small, the answer is 400, `no authority in the pack has the CPUs and memory asked for`, with each capable
+host's CPUs and memory. One that no authority can run at all is 409, as zoning describes.
 
 ## Run it
 
@@ -230,7 +270,8 @@ the tailnet address). Without `~/.rux/quorum.json` it's a pack of one. `rux quor
   `thread.status` events too, and the status changes of other authorities' threads (their conversation events stay
   on their authority: open the thread, which is proxied).
 - `POST /api/threads` without `placement.local` asks the leader where to run (pinned by
-  `placement.authority`, else the authority with the most free guest slots). If another authority is
+  `placement.authority`, else the authority with the most free guest slots among those that can run a
+  guest type the project's [zone](projects-and-managers.md#zoning-a-project) allows, from the `caps` each reports). If another authority is
   chosen, the create is forwarded to it with the leader's term, which it checks (fencing), and its
   thread is returned.
 - Every `/api/threads/{id}/...` request for a thread on another authority (events, events/page,

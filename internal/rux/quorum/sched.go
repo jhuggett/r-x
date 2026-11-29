@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -23,19 +26,72 @@ func (c candidate) free() int {
 	return c.Host.GuestsMax - c.Host.GuestsUsed
 }
 
-// schedule picks the authority: pinned wins; otherwise the most free guest slots, then the
-// lowest load, then the requester (locality), then the name.
+// fits reports whether the host has the CPUs and memory a request asks for. A host that
+// doesn't report them is taken to fit.
+func (c candidate) fits(req PlaceRequest) bool {
+	return (req.CPUs <= 0 || c.Host.CPUs <= 0 || c.Host.CPUs >= req.CPUs) &&
+		(req.Mem == 0 || c.Host.Mem == 0 || c.Host.Mem >= req.Mem)
+}
+
+// size describes a host's CPUs and memory for an error.
+func (c candidate) size() string {
+	return fmt.Sprintf("%s has %d CPUs and %.1fG of memory", c.Name, c.Host.CPUs, float64(c.Host.Mem)/(1<<30))
+}
+
+// schedule picks the authority. A request with Kinds only goes to an authority that can run one
+// of them; one that hasn't reported its capabilities (an older rux, or before its first check) is
+// skipped for a zoned project, and assumed able for an unzoned one, whose thread it refuses itself
+// if it can't. A request with CPUs or Mem only goes to a host at least that big; a host that
+// doesn't report its size is taken to be big enough. Pinned wins if it passes both; otherwise,
+// among the hosts that pass, the most free guest slots, then the lowest load, then the requester
+// (locality), then the name.
 func schedule(cands []candidate, req PlaceRequest) (candidate, error) {
 	if req.Pinned != "" {
 		for _, c := range cands {
 			if c.Name == req.Pinned {
+				if req.Zoned && len(req.Kinds) > 0 && c.Host.Caps == nil {
+					return candidate{}, fmt.Errorf("%w: %s hasn't reported what it can run yet (an older rux, or it just started), so it can't take a zoned project's thread",
+						ErrIncapable, c.Name)
+				}
+				if !c.canRun(req.Kinds, req.Zoned) {
+					return candidate{}, fmt.Errorf("%w: %s can run %s, and this thread needs one of %s",
+						ErrIncapable, c.Name, strings.Join(c.Host.Caps, ", "), strings.Join(req.Kinds, ", "))
+				}
+				if !c.fits(req) {
+					return candidate{}, fmt.Errorf("%w: %s", ErrTooSmall, c.size())
+				}
 				return c, nil
 			}
 		}
 		return candidate{}, ErrUnknownAuthority
 	}
-	var ok []candidate
+	if len(req.Kinds) > 0 {
+		var able []candidate
+		for _, c := range cands {
+			if c.canRun(req.Kinds, req.Zoned) {
+				able = append(able, c)
+			}
+		}
+		if len(able) == 0 {
+			return candidate{}, fmt.Errorf("%w: it needs one of %s", ErrIncapable, strings.Join(req.Kinds, ", "))
+		}
+		cands = able
+	}
+	var big []candidate
 	for _, c := range cands {
+		if c.fits(req) {
+			big = append(big, c)
+		}
+	}
+	if len(big) == 0 && len(cands) > 0 {
+		var sizes []string
+		for _, c := range cands {
+			sizes = append(sizes, c.size())
+		}
+		return candidate{}, fmt.Errorf("%w: %s", ErrTooSmall, strings.Join(sizes, "; "))
+	}
+	var ok []candidate
+	for _, c := range big {
 		if c.Host.GuestsMax <= 0 || c.free() > 0 {
 			ok = append(ok, c)
 		}
@@ -133,7 +189,7 @@ func (n *Node) Place(ctx context.Context, req PlaceRequest) (Placement, error) {
 }
 
 func retryable(err error) bool {
-	if errors.Is(err, ErrNoCapacity) || errors.Is(err, ErrUnknownAuthority) || errors.Is(err, ErrNotInPack) {
+	if errors.Is(err, ErrNoCapacity) || errors.Is(err, ErrIncapable) || errors.Is(err, ErrTooSmall) || errors.Is(err, ErrUnknownAuthority) || errors.Is(err, ErrNotInPack) {
 		return false
 	}
 	return true // no leader, leader changed, network errors, errNotReady
@@ -212,3 +268,20 @@ func (n *Node) CheckTerm(term uint64) error {
 }
 
 func timeNow() time.Time { return time.Now().UTC() }
+
+// canRun reports whether the candidate can run one of kinds: any, when kinds is empty; when it
+// hasn't reported its capabilities, only for an unzoned project.
+func (c candidate) canRun(kinds []string, zoned bool) bool {
+	if len(kinds) == 0 {
+		return true
+	}
+	if c.Host.Caps == nil {
+		return !zoned
+	}
+	for _, k := range kinds {
+		if slices.Contains(c.Host.Caps, k) {
+			return true
+		}
+	}
+	return false
+}

@@ -46,6 +46,8 @@ Members push a host report to the leader every 2 seconds and whenever something 
 
 The small replicated config — members, succession, vault host, vault policy, project defaults — lives in a Raft log under `~/.rux/raft`, so every member has it.
 
+A thread that asks for a [guest size](serve.md#guest-size) (`cpus`, `memory`) is only placed on an authority whose host is at least that big.
+
 While there is no leader, work that is already running keeps running. New placements wait on the requesting authority and retry with backoff (up to 30 seconds), so a failover only delays them.
 
 Every placement carries the leader's term. An authority refuses a placement from a term older than the newest it has seen, so a leader that was cut off and comes back can't start work.

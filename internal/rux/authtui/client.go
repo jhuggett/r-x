@@ -107,6 +107,8 @@ type Project struct {
 	Threads  int    `json:"threads"`
 	Archived int    `json:"archived_threads"`
 	Closed   bool   `json:"archived"` // the project itself is archived
+	// Zone is the guest types the project's threads may run on, such as container:docker or macos; empty: any.
+	Zone []string `json:"zone,omitempty"`
 }
 
 // Projects is GET /api/projects.
@@ -219,6 +221,8 @@ type CreateReq struct {
 	Prompt    string            `json:"prompt"`
 	Placement authapi.Placement `json:"placement"`
 	Vault     string            `json:"vault,omitempty"`
+	CPUs      int               `json:"cpus,omitempty"`   // the guest's CPUs; 0: the project's default
+	Memory    string            `json:"memory,omitempty"` // the guest's memory, such as 8G; "": the project's default
 }
 
 // CreateThread is POST /api/threads. The response is a thread; only its id is used.

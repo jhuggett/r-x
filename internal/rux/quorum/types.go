@@ -22,7 +22,9 @@ var (
 	ErrNotLeader        = errors.New("this authority isn't the pack leader")
 	ErrStaleTerm        = errors.New("placement is from an older leader term")
 	ErrNoCapacity       = errors.New("no authority in the pack has a free guest slot")
+	ErrIncapable        = errors.New("no authority in the pack can run the guest types this thread may use")
 	ErrUnknownAuthority = errors.New("no such authority in the pack")
+	ErrTooSmall         = errors.New("no authority in the pack has the CPUs and memory asked for")
 	ErrVaultUnreachable = errors.New("vault unreachable")
 	ErrVaultDenied      = errors.New("the vault host's policy doesn't allow this secret")
 	ErrSecretMissing    = errors.New("the vault host doesn't have this secret")
@@ -31,12 +33,13 @@ var (
 
 // HostInfo describes a machine, as its authority reports it.
 type HostInfo struct {
-	OS         string  `json:"os"`
-	CPUs       int     `json:"cpus"`
-	Mem        uint64  `json:"mem"`
-	Load       float64 `json:"load"`
-	GuestsMax  int     `json:"guests_max"`
-	GuestsUsed int     `json:"guests_used"`
+	OS         string   `json:"os"`
+	CPUs       int      `json:"cpus"`
+	Mem        uint64   `json:"mem"`
+	Load       float64  `json:"load"`
+	GuestsMax  int      `json:"guests_max"`
+	GuestsUsed int      `json:"guests_used"`
+	Caps       []string `json:"caps,omitempty"` // kinds of guest it can run; nil: not reported
 }
 
 // Report is what a member pushes to the leader every 2s and on change. Threads and Subagents
@@ -97,8 +100,12 @@ type PackSource interface {
 
 // PlaceRequest asks the leader where new work runs.
 type PlaceRequest struct {
-	Requester string `json:"requester"`
-	Pinned    string `json:"pinned,omitempty"` // "placement": {"authority": NAME}
+	Requester string   `json:"requester"`
+	Pinned    string   `json:"pinned,omitempty"` // "placement": {"authority": NAME}
+	Kinds     []string `json:"kinds,omitempty"`  // only authorities that can run one of these guest kinds (HostInfo.Caps)
+	Zoned     bool     `json:"zoned,omitempty"`  // the project is zoned: authorities that haven't reported capabilities are skipped
+	CPUs      int      `json:"cpus,omitempty"`   // the guest's CPUs: only hosts with at least this many
+	Mem       uint64   `json:"mem,omitempty"`    // the guest's memory in bytes: only hosts with at least this much
 }
 
 // Placement is a decision, to be executed by Authority. Executors reject a Term older than

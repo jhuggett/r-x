@@ -10,7 +10,12 @@ In [`rux serve`](serve.md), threads are grouped into projects, and each project 
 ## Projects and managers
 
 Threads are grouped into projects, one per repo; blank threads go in `scratch`. A project has defaults
-for new threads (branch, model, effort) and notes that every thread in it gets in its system prompt.
+for new threads (branch, model, effort, and the guest's CPUs and memory) and notes that every thread in it
+gets in its system prompt. The guest size defaults (`PATCH /api/projects/ID {"cpus": 4, "memory": "8G"}`,
+or project settings in the app; `0` and `""` clear them) apply to each new thread that doesn't set its own;
+see [guest size](serve.md#guest-size). A project can also be [zoned](#zoning-a-project) to the kinds of
+guest its threads may run on; in a pack, a thread goes only to an authority that can run one of those
+kinds *and* is big enough for its size.
 
 The project page is a conversation with the project's **manager**: a long-lived thread, started by
 your first message, with the repo checked out. It runs worker threads through an MCP server that
@@ -54,5 +59,92 @@ Adding a local directory, and the directory browser behind the picker (`GET /api
 from the machine itself: over the authority's unix socket or from loopback. A request that came through
 `tailscale serve` (or any proxy that sets `Tailscale-User-Login`, `X-Forwarded-For` or `Forwarded`), or from
 another host, gets 403. The web app on your phone can add GitHub projects but not directories.
+
+### Zoning a project
+
+A project's **zone** limits the kinds of guest its threads run on. Each entry names a rox runtime and,
+for containers, the engine:
+
+| Zone value | Where threads run |
+| --- | --- |
+| `container` | a container on any engine |
+| `container:apple`, `container:docker`, `container:podman` | a container on that engine (rox's engine `container` is Apple's) |
+| `linux`, `macos` | a Tart VM (Apple Silicon Macs) |
+| `fly`, `railway` | a cloud guest, over Tailscale |
+| `host` | no guest: the runner runs unsandboxed on the authority's machine (`placement.local`) |
+
+**`host` is off unless a zone lists it.** An unzoned project allows every guest type but not `host`, so
+`"placement": {"local": true}` (and `local` in the TUI's new-thread form) is refused for it, with an error
+saying to add `host` to the zone. This is a change: before zoning, any project could run threads on the
+host. To keep doing that, zone the project with `host` plus the guest types it may also use, e.g.
+`rux project zone acme-web container host`. A zone of `host` alone runs every new thread on the host.
+
+Set it from the authority's machine, or in the app's project settings (the **zone** checkboxes; `host`
+is unchecked by default and carries a warning):
+
+```sh
+rux project ls                                   # projects, their zones, and how many threads are outside them
+rux project zone acme-web                        # show one, with the threads outside its zone
+rux project zone acme-web container:docker fly   # zone it (replaces the zone)
+rux project zone acme-web --clear                # unzone it
+rux project zone container:podman                # this checkout's project (from its origin remote)
+```
+
+It's stored in the project's file as `"zone": [...]` and served on `GET /api/projects` and
+`GET /api/projects/{id}`; `PATCH /api/projects/{id} {"zone": [...]}` sets it (`[]` clears it) and returns
+the project with its `flagged` threads. Unknown values are refused with the list of valid ones. Agents in
+threads can't change it: `rux project` refuses to run in a thread, and the guest settings API doesn't
+expose it.
+
+#### What each authority can run
+
+Every authority checks which of these it can run, at startup and every 10 minutes:
+
+- `macos`, `linux`: Apple Silicon, with `tart` installed and `tart list` working.
+- `container:apple`: Apple Silicon, with Apple's `container` CLI installed.
+- `container:docker`, `container:podman`: the engine installed and running (`docker info`, `podman info`).
+- `fly`, `railway`: the CLI installed, signed in (`fly auth whoami`, `railway whoami`, or `FLY_API_TOKEN`,
+  `RAILWAY_TOKEN`), and Tailscale running, which cloud guests use to reach rux.
+- `host`: always.
+
+`rux authority caps` shows the result and why the rest are missing; `--refresh` checks again now.
+`GET /api/capabilities` serves it and `POST /api/capabilities` re-checks. Each authority reports its list
+to the pack as `host.caps` in `GET /api/pack`; `rux authority status` and the app's PACK view (the
+leader's details, "can run") show every authority's.
+
+#### Where it's enforced
+
+The zone applies wherever a guest is chosen for the project's threads (workers, the manager, and
+sub-agents from `start_thread`, which takes an optional `runtime`):
+
+- **Placement.** In a pack, the leader only places a thread on an authority that can run a kind of guest
+  the zone allows (or the one asked for), the one with the most free slots among them. Pinning to an
+  authority that can't fails with 409, naming what it can run. An authority that hasn't reported its
+  capabilities yet (just started, or an older rux) is skipped for a zoned project, and pinning a zoned
+  project's thread to it fails saying so; an unzoned project can still use it. The zone travels with the placed request; the authority that runs it also applies its own project's
+  zone (the thread gets what both allow).
+- **The type.** A thread that names a `runtime` the zone doesn't allow fails with a 400 that names the zone;
+  one the authority can't run fails naming what it can. `runtime` also takes `container:ENGINE`, which runs
+  `rox up container --engine ENGINE`. A thread that doesn't name one gets a type both the zone allows and
+  the authority can run: a container if there is one (on the host's default engine when it can), else the
+  first in the order `container:*`, `linux`, `macos`, `fly`, `railway`.
+- **Existing guests.** A `guest` is checked with `rox inspect`; one of another kind is refused.
+- **The host.** `placement.local` needs `host` in the zone (above).
+
+#### Flagged threads
+
+Threads already running keep their guests. Those that no longer fit are **flagged**, not stopped: when a
+zone change leaves their guest outside it, or when their authority can no longer run their guest's type
+(Docker stopped, say: `"host demo can no longer run container:docker"`, from its latest capability check).
+The flag is worked out each time it's shown, so it clears when the zone or the capability comes back. It shows as
+`zone_flag` on the thread in `GET /api/threads`, `GET /api/threads/{id}` and the pack's thread summaries
+(e.g. `"runs on linux, outside zone container:podman"`), `flagged` on the project, a ⚠ line in the app's
+thread lists and the PACK view, `rux project ls` and `rux project zone`, and the manager's `list_threads`.
+Remove a flagged thread and start it again to move it. Threads in an unzoned project that run on the host
+(from before `host` became opt-in) are flagged as outside the zone. A thread on a container whose engine
+rox chose is flagged once rux has asked rox which engine it got.
+
+A local-directory project's zone must include `container`, `linux` or `macos`, which can take a copy of
+the checkout.
 
 Managers also have a `thread_stats` tool, and answer "how's it going?" with a [dashboard](rich-ui.md). Project settings is also where you turn [actions](actions.md) on.

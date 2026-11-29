@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -26,8 +27,12 @@ type project struct {
 	Authority string `json:"authority,omitempty"`
 	Model     string `json:"model,omitempty"`
 	Effort    string `json:"effort,omitempty"`
+	CPUs      int    `json:"cpus,omitempty"`   // default rox up --cpus for new threads' guests; 0: rox's
+	Memory    string `json:"memory,omitempty"` // default rox up --memory, such as 8G; "": the authority's
 	Notes     string `json:"notes,omitempty"`
 	Archived  bool   `json:"archived,omitempty"`
+	// Zone limits the kinds of guest its threads run on (see zone.go); empty allows all.
+	Zone []string `json:"zone,omitempty"`
 	// Host tools turned on for the project, the ones that run without asking,
 	// and per-tool settings.
 	Tools        []string                     `json:"tools,omitempty"`
@@ -39,13 +44,21 @@ type project struct {
 
 type projectView struct {
 	project
-	Threads         int       `json:"threads"`  // not removed
-	Active          int       `json:"active"`   // running, or being set up
-	Activity        time.Time `json:"activity"` // latest thread update, or the project's own
-	ArchivedThreads int       `json:"archived_threads"`
-	Manager         string    `json:"manager,omitempty"` // the live manager thread's ID
-	ManagerStatus   string    `json:"manager_status,omitempty"`
-	ManagerReplied  time.Time `json:"manager_replied,omitempty"`
+	Threads         int           `json:"threads"`  // not removed
+	Active          int           `json:"active"`   // running, or being set up
+	Activity        time.Time     `json:"activity"` // latest thread update, or the project's own
+	ArchivedThreads int           `json:"archived_threads"`
+	Manager         string        `json:"manager,omitempty"` // the live manager thread's ID
+	ManagerStatus   string        `json:"manager_status,omitempty"`
+	ManagerReplied  time.Time     `json:"manager_replied,omitempty"`
+	Flagged         []zoneFlagged `json:"flagged,omitempty"` // threads outside the zone, or on a guest type their host can no longer run
+}
+
+// zoneFlagged is a live thread running outside its project's zone.
+type zoneFlagged struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Flag  string `json:"flag"`
 }
 
 const scratchID = "scratch"
@@ -178,6 +191,9 @@ func (s *server) projectViews() []projectView {
 		if v == nil || m.Status == "destroyed" || m.Status == "destroying" {
 			continue
 		}
+		if f := s.threadFlag(&m, v.Zone); f != "" {
+			v.Flagged = append(v.Flagged, zoneFlagged{ID: m.ID, Title: m.Title, Flag: f})
+		}
 		if m.Kind == "manager" {
 			if v.Manager == "" {
 				v.Manager, v.ManagerStatus, v.ManagerReplied = m.ID, m.Status, m.Replied
@@ -257,15 +273,18 @@ func (s *server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 	writeJSONResp(w, 200, p)
 }
 
-// handleProjectUpdate changes a project's name, thread defaults or notes.
+// handleProjectUpdate changes a project's name, thread defaults, notes or zone.
 // Notes go to the project's connected threads; claude picks them up the next
 // time it starts.
 func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name, Branch, Model, Effort, Notes *string
+		CPUs                               *int `json:"cpus"`
+		Memory                             *string
 		Tools                              *[]string
 		ToolsAllowed                       *[]string                    `json:"tools_allowed"`
 		ToolSettings                       map[string]map[string]string `json:"tool_settings"`
+		Zone                               *[]string                    `json:"zone"` // [] clears it
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpErr(w, 400, "bad JSON")
@@ -300,6 +319,21 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if req.CPUs != nil || req.Memory != nil {
+		c, m := next.CPUs, next.Memory
+		if req.CPUs != nil {
+			c = *req.CPUs
+		}
+		if req.Memory != nil {
+			m = *req.Memory
+		}
+		var err error
+		if next.CPUs, next.Memory, err = validResources(c, m); err != nil {
+			s.mu.Unlock()
+			httpErr(w, 400, err.Error())
+			return
+		}
+	}
 	if req.Notes != nil {
 		if len(*req.Notes) > 20000 {
 			s.mu.Unlock()
@@ -317,12 +351,22 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 	if req.ToolSettings != nil {
 		next.ToolSettings = req.ToolSettings
 	}
+	if req.Zone != nil {
+		zone, err := projectZoneFor(&next, *req.Zone)
+		if err != nil {
+			s.mu.Unlock()
+			httpErr(w, 400, err.Error())
+			return
+		}
+		next.Zone = zone
+	}
 	if strings.HasPrefix(next.Branch, "-") || strings.ContainsAny(next.Branch, " \t\n~^:?*[\\") {
 		s.mu.Unlock()
 		httpErr(w, 400, "invalid branch")
 		return
 	}
 	notesChanged := next.Notes != p.Notes
+	zoneChanged := !slices.Equal(next.Zone, p.Zone)
 	next.Updated = time.Now()
 	*p = next
 	s.saveProjectLocked(p)
@@ -341,6 +385,19 @@ func (s *server) handleProjectUpdate(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			t.mu.Unlock()
+		}
+	}
+	if zoneChanged {
+		for _, t := range ts {
+			if t.view().Project == next.ID {
+				go s.learnGuestKind(t) // threads from before guest kinds were recorded
+			}
+		}
+	}
+	for _, v := range s.projectViews() {
+		if v.ID == next.ID {
+			writeJSONResp(w, 200, v) // with the threads the zone now flags
+			return
 		}
 	}
 	writeJSONResp(w, 200, next)
