@@ -77,6 +77,7 @@ type server struct {
 	projects map[string]*project
 	caps     capsState // what this machine can run (caps.go)
 	viewers  viewers
+	local    localSessions // rux claude and rux codex sessions on this machine (localsession.go)
 }
 
 type threadMeta struct {
@@ -1573,6 +1574,9 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("DELETE /api/projects/{id}", s.handleProjectDelete)
 	app.HandleFunc("GET /api/repos", s.handleRepos)
 	app.HandleFunc("GET /api/fs/dirs", s.handleFsDirs)
+	app.HandleFunc("POST /api/local/sessions", s.handleLocalSessionCreate)
+	app.HandleFunc("DELETE /api/local/sessions", s.handleLocalSessionDelete)
+	app.HandleFunc("POST /api/local/mcp", s.handleLocalMCP)
 	app.HandleFunc("GET /api/projects", s.handleProjects)
 	app.HandleFunc("POST /api/projects", s.handleProjectCreate)
 	app.HandleFunc("GET /api/projects/{id}", s.handleProjectGet)

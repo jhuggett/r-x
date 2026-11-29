@@ -153,7 +153,7 @@ protocol (`docs/rox/rix-contract.md`) as a second provider:
 - rox core uses plain SSH (and the tailnet for guests on other hosts) for `exec`, `shell` and the
   remote host path; remote hosts become authorities (`rox up --host NAME` goes through that host's
   authority when rux is present, else SSH over the tailnet). It never needs Rex.
-- rux uses Rex panes only for `rux claude` / `rux agent spawn` when `REX_SESSION` is set; nothing in a
+- rux uses Rex panes only for `rux agent spawn` when `REX_SESSION` is set; nothing in a
   guest or an authority requires Rex.
 
 Implemented as: `"hooks": ["rix", "rox-rex"]` (the provider is named `rox-rex`, not `rex`), `ROX_HOOKS`, the

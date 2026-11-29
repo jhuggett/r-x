@@ -14,7 +14,7 @@ Common rux problems and what to do about them.
 - **A model needs a key**: rux names the secret, such as `rix secret set OPENAI_API_KEY`.
 - **Codex in a guest isn't signed in**: `rix auth codex`, then `rix apply GUEST`. For Claude Code, `rix auth claude`.
 - **"GUEST has no claude" (or codex)** in an existing guest: `rox add GUEST --agents claude` (or `codex`).
-- **Panes don't open**: `/pane`, `/shell`, `rux claude` and `rux agent` need a Rex terminal. `/pane` also needs the control
+- **Panes don't open**: `/pane`, `/shell` and `rux agent` need a Rex terminal. `/pane` also needs the control
   socket; if rux printed "no control socket", `~/.rux/run` isn't writable.
 - **A sub-agent ignores messages**: if it's `stopped` or `failed` that's final, and `message_agent` says so. Start a new one.
 - **A guest is left over** (after a crash, or `n` on quit): `rox ls`, then `rox down NAME`.

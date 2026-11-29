@@ -149,10 +149,4 @@ func TestThreadsKnowTheirAuthority(t *testing.T) {
 	if l := authorityLine("jarvis"); !strings.Contains(l, "jarvis") {
 		t.Errorf("authority line = %q", l)
 	}
-	if p := leadPrompt("jarvis"); !strings.HasPrefix(p, "You are jarvis,") || !strings.Contains(p, "lead agent in rux") {
-		t.Errorf("lead brief: %.120s", p)
-	}
-	if leadPrompt("") != leadBrief {
-		t.Error("an unnamed lead's brief changed")
-	}
 }

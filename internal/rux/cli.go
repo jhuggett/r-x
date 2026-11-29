@@ -421,14 +421,14 @@ inside one. PROJECT is a project's id or name: chat with its manager. THREAD is 
 				}},
 			{name: "claude", group: groupTalk, synopsis: "rux claude [PROMPT]", args: true,
 				summary: "Claude Code on this machine as the authority's lead, or this directory's project manager",
-				usage:   "rux claude [--model MODEL] [PROMPT]",
-				long:    "In a project directory, Claude Code is the project's manager; elsewhere it's the lead.",
-				run:     func(args []string) { runLead(args) }},
+				usage:   "rux claude [--model MODEL] [--project ID | --lead] [PROMPT]",
+				long:    "In a project directory, Claude Code is the project's manager; elsewhere it's the lead.\n\nFlags:\n  --model MODEL   the model\n  --project ID    be this project's manager (id or name; default: this directory's project)\n  --lead          be the lead, even in a project's checkout",
+				run:     func(args []string) { runLocalAgent("claude", args) }},
 			{name: "codex", group: groupTalk, synopsis: "rux codex [PROMPT]", args: true,
 				summary: "Codex on this machine as the authority's lead, or this directory's project manager",
-				usage:   "rux codex [PROMPT]",
-				long:    "In a project directory, Codex is the project's manager; elsewhere it's the lead.",
-				run:     func([]string) { fail("rux codex isn't available in this build yet; use rux claude") }},
+				usage:   "rux codex [--model MODEL] [--project ID | --lead] [PROMPT]",
+				long:    "In a project directory, Codex is the project's manager; elsewhere it's the lead.\n\nFlags:\n  --model MODEL   the model\n  --project ID    be this project's manager (id or name; default: this directory's project)\n  --lead          be the lead, even in a project's checkout",
+				run:     func(args []string) { runLocalAgent("codex", args) }},
 
 			// Threads & projects
 			threadCommand(),
@@ -555,7 +555,7 @@ The first run installs Chromium, which takes about a minute.`,
 
 			// Deprecated: the Rex-pane lead and its tools.
 			{name: "lead", hidden: true, replacement: "rux claude", args: true, help: helpNone, group: groupTalk,
-				summary: "Claude Code as the lead in a Rex pane", run: func(args []string) { runLead(args) }},
+				summary: "Claude Code as the lead", run: func(args []string) { runLocalAgent("claude", args) }},
 			{name: "view", hidden: true, replacement: "rux agent", args: true, help: helpNone, group: groupTalk,
 				summary: "show an agent of the running harness", run: func(args []string) { runView(args) }},
 			{name: "skill", hidden: true, replacement: "rux claude", args: true, help: helpNone, group: groupTalk,
@@ -567,7 +567,7 @@ The first run installs Chromium, which takes about a minute.`,
 			internal("git-credential", "the Git credential helper guests use", func(a []string) { runGitCredential(a) }),
 			internal("codex-bridge", "Codex's bridge to a thread", func(a []string) { runCodexBridge(a) }),
 			internal("headless", "an agent without a UI, in stream-json", func(a []string) { runHeadless(a) }),
-			internal("statusline", "Claude Code's status line", func([]string) { runStatusLine() }),
+			internal("statusline", "Claude Code's status line", func(a []string) { runStatusLine(a) }),
 		},
 	}
 	// rux help is answered by the registry.

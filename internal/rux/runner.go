@@ -434,19 +434,7 @@ func (r *runner) startClaude() error {
 	if r.effort != "" {
 		args = append(args, "--effort", r.effort)
 	}
-	prompt := shareSystemPrompt + "\n\n" + spawnSystemPrompt
-	switch r.role {
-	case "manager":
-		prompt = strings.ReplaceAll(managerSystemPrompt, "PROJECT", cmpOr(r.project, "this project")) + "\n\n" + shareSystemPrompt
-	case "lead":
-		prompt = leadSystemPrompt + "\n\n" + shareSystemPrompt
-	}
-	if r.authority != "" {
-		prompt = authorityLine(r.authority) + "\n\n" + prompt
-	}
-	if strings.TrimSpace(r.notes) != "" {
-		prompt += "\n\nNotes from the user for every thread in this project:\n" + r.notes
-	}
+	prompt := agentPrompt{Role: r.role, Project: r.project, Authority: r.authority, Notes: r.notes}.String()
 	args = append(args, "--append-system-prompt", prompt)
 	if r.started.Load() {
 		args = append(args, "--resume", r.sessionID)
