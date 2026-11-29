@@ -34,6 +34,7 @@ type fake struct {
 	made       []map[string]string // POST /api/projects bodies
 	fsPaths    []string            // GET /api/fs/dirs queries (path + hidden)
 	headers    []http.Header       // of each pack stream request
+	prefs      authapi.Prefs       // GET/PUT /api/prefs
 	sse        chan string
 	srv        *httptest.Server
 }
@@ -219,6 +220,25 @@ func newFake(t *testing.T) *fake {
 		f.created = append(f.created, b)
 		f.mu.Unlock()
 		fmt.Fprint(w, `{"id":"t9"}`)
+	})
+	mux.HandleFunc("GET /api/prefs", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		json.NewEncoder(w).Encode(f.prefs.Normalize())
+	})
+	mux.HandleFunc("PUT /api/prefs", func(w http.ResponseWriter, r *http.Request) {
+		var u authapi.PrefsUpdate
+		json.NewDecoder(r.Body).Decode(&u)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		p, err := f.prefs.Apply(u)
+		if err != nil {
+			w.WriteHeader(400)
+			fmt.Fprintf(w, `{"error":%q}`, err.Error())
+			return
+		}
+		f.prefs = p
+		json.NewEncoder(w).Encode(p)
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)

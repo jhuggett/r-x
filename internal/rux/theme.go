@@ -94,12 +94,14 @@ func (s *server) personaChanged() {
 }
 
 // guestSettings are the authority settings an agent in a thread may read and change, through
-// /settings/... on the runner listener with its thread's token: the theme, the name and the
-// mascot. `rux theme` and `rux authority rename|mascot` use it inside a guest.
+// /settings/... on the runner listener with its thread's token: the theme, the name, the mascot
+// and the display preferences. `rux theme` and `rux authority rename|mascot|tree` use it inside
+// a guest.
 var guestSettings = map[string]bool{
 	"GET /api/theme": true, "PUT /api/theme": true, "DELETE /api/theme": true,
 	"GET /api/persona": true, "PUT /api/persona/name": true,
 	"POST /api/persona/mascot": true, "PUT /api/persona/mascot": true, "DELETE /api/persona/mascot": true,
+	"GET /api/prefs": true, "PUT /api/prefs": true,
 }
 
 func (s *server) handleGuestSettings(w http.ResponseWriter, r *http.Request) {
@@ -120,6 +122,12 @@ func (s *server) handleGuestSettings(w http.ResponseWriter, r *http.Request) {
 			s.handleThemeUpdate(w, r)
 		default:
 			s.handleThemeReset(w, r)
+		}
+	case "/api/prefs":
+		if r.Method == "GET" {
+			s.handlePrefs(w, r)
+		} else {
+			s.handlePrefsUpdate(w, r)
 		}
 	case "/api/persona":
 		s.handlePersona(w, r)

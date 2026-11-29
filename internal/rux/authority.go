@@ -93,6 +93,7 @@ const authorityUsage = `usage: rux authority start [--foreground] [serve flags]
        rux authority rename NAME
        rux authority mascot "WHAT YOUR AGENT LOOKS LIKE"
        rux authority mascot --reset
+       rux authority tree [all|focused]          how the WORK tree is drawn (web app and TUI)
        rux authority caps [--refresh] [--json]   the guest types this machine can run
 `
 
@@ -136,6 +137,8 @@ func runAuthority(args []string) {
 		authorityRename(args)
 	case "mascot":
 		authorityMascot(args)
+	case "tree":
+		authorityTree(args)
 	case "logs":
 		follow := len(args) > 0 && (args[0] == "-f" || args[0] == "--follow")
 		if err := showLogs(dir, os.Stdout, follow); err != nil {

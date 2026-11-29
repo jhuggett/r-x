@@ -158,8 +158,9 @@ func (m *Model) listRows() []listRow {
 		rows = append(rows, listRow{level: colLeader, n: n})
 	}
 	for pi, g := range m.groups() {
-		rows = append(rows, listRow{level: colProject, pi: pi, n: m.projectNode(g), folded: m.folded[g.id], kids: len(g.threads) > 0})
-		if m.folded[g.id] {
+		open := m.branchOpen(pi, g) // shut when folded by hand, or (focused) when it isn't the selected branch
+		rows = append(rows, listRow{level: colProject, pi: pi, n: m.projectNode(g), folded: !open, kids: len(g.threads) > 0})
+		if !open {
 			continue
 		}
 		for ti, t := range g.threads {
@@ -276,6 +277,9 @@ func (m *Model) listLines(r listRow, sel bool, w int) []string {
 		meta = r.n.body[1] + " · " + r.n.body[2]
 	case colProject:
 		meta = r.n.body[0] + " · " + plural(r.n.threads, "thread")
+		if r.folded && r.kids { // shut: say how many rows it hides
+			meta = r.n.body[0] + " · +" + plural(r.n.threads, "thread")
+		}
 	default:
 		meta = strings.Join(filled(r.n.body[0], r.n.body[1], r.n.body[2]), " · ")
 	}
@@ -314,11 +318,14 @@ func (m *Model) treeGeom() treeGeom {
 	g := treeGeom{py: make([]int, len(gs)), ty: make([][]int, len(gs))}
 	y := 0
 	for gi, gr := range gs {
-		n := max(len(gr.threads), 1)
-		g.py[gi] = y + (n-1)*cardH/2
-		for ti := range gr.threads {
-			g.ty[gi] = append(g.ty[gi], y+ti*cardH)
+		n := 1 // a shut branch (focused tree) is one card tall
+		if m.branchOpen(gi, gr) {
+			n = max(len(gr.threads), 1)
+			for ti := range gr.threads {
+				g.ty[gi] = append(g.ty[gi], y+ti*cardH)
+			}
 		}
+		g.py[gi] = y + (n-1)*cardH/2
 		y += n*cardH + 1
 	}
 	g.h = max(y-1, cardH)
@@ -377,6 +384,12 @@ func (m *Model) buildTree() treeCanvas {
 		paint(colProject, py[gi], m.projectNode(g), state(colProject, onP))
 		if onP && m.focus == colProject {
 			tc.at = py[gi]
+		}
+		if len(g.threads) > 0 && !m.branchOpen(gi, g) { // focused: a shut branch shows what it hides
+			y := py[gi] + mid
+			bus(tc.gutters[1], y, []int{y}, -1)
+			tc.cols[colThread][y] = fit(stFaint.Render("+"+plural(len(g.threads), "thread")), cardW)
+			continue
 		}
 		var tmid []int
 		selT := -1
