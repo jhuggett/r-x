@@ -60,6 +60,10 @@ func (s *server) pastLeadSleepy(lead *thread) bool {
 	lead.mu.Lock()
 	m := lead.meta
 	pending := len(lead.outbox)
+	if !lead.pastSleep.IsZero() && dayNow().Sub(lead.pastSleep) < pastSleepRetry && lead.meta.Status == "idle" {
+		lead.mu.Unlock()
+		return false // the last stop failed (it would be asleep otherwise): don't retry in a loop
+	}
 	lead.mu.Unlock()
 	if s.backend != "rox" || m.Backend != "rox" || m.Guest == "" || m.SharedGuest || m.Status != "idle" || pending > 0 {
 		return false
@@ -80,7 +84,7 @@ func (s *server) checkPastLead(t *thread) {
 		}
 	}
 	if s.pastLeadSleepy(lead) {
-		s.sleepThreadFor(lead, "an earlier day's lead with its workers done")
+		s.sleepPastLead(lead)
 	}
 }
 
@@ -92,8 +96,29 @@ func (s *server) pastLeadLoop() {
 	for range time.Tick(time.Minute) {
 		for _, t := range s.allThreads() {
 			if s.pastLeadSleepy(t) {
-				go s.sleepThreadFor(t, "an earlier day's lead with its workers done")
+				go s.sleepPastLead(t)
 			}
 		}
 	}
+}
+
+// pastSleepRetry is how long a past lead whose guest didn't stop waits before trying again.
+const pastSleepRetry = 10 * time.Minute
+
+// sleepPastLead puts a done past lead to sleep, noting when, so a stop that fails (and sets it
+// back to idle, which checks again) isn't retried in a loop.
+func (s *server) sleepPastLead(lead *thread) {
+	lead.mu.Lock()
+	if !lead.pastSleep.IsZero() && dayNow().Sub(lead.pastSleep) < pastSleepRetry && lead.meta.Status == "idle" {
+		lead.mu.Unlock()
+		return
+	}
+	lead.pastSleep = dayNow()
+	lead.mu.Unlock()
+	s.sleepThreadFor(lead, "an earlier day's lead with its workers done")
+	lead.mu.Lock()
+	if st := lead.meta.Status; st != "idle" {
+		lead.pastSleep = time.Time{} // it stopped (or something else took over): no backoff
+	}
+	lead.mu.Unlock()
 }

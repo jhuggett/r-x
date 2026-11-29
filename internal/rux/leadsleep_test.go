@@ -1,7 +1,9 @@
 package rux
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -132,4 +134,46 @@ func TestPastLeadWakesForReportThenSleeps(t *testing.T) {
 	}
 	past.setStatus("idle")
 	waitLeadStatus(t, past, "asleep")
+}
+
+// A stop that fails sets the lead back to idle, which checks again: it must not retry in a loop.
+func TestPastLeadFailedStopDoesNotLoop(t *testing.T) {
+	s, past, _, _ := leadSleepServer(t)
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls")
+	bin := filepath.Join(dir, "rox")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho \"$@\" >> "+log+"\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.roxBin = bin
+	s.checkPastLead(past)
+	time.Sleep(300 * time.Millisecond)
+	if n := countCalls(log, "stop"); n != 1 {
+		t.Fatalf("rox stop calls after a failure: %d, want 1", n)
+	}
+	if past.view().Status != "idle" {
+		t.Fatalf("status %s", past.view().Status)
+	}
+	// Ten minutes on, it tries again.
+	atZone(t, time.UTC, dayNow().Add(11*time.Minute))
+	s.checkPastLead(past)
+	waitFor(t, "a retry, recorded", func() bool {
+		past.mu.Lock()
+		defer past.mu.Unlock()
+		n := 0
+		for _, l := range past.events {
+			if strings.Contains(string(l), "couldn't stop the guest") {
+				n++
+			}
+		}
+		return n == 2 && past.meta.Status == "idle"
+	})
+	if n := countCalls(log, "stop"); n != 2 {
+		t.Fatalf("rox stop calls: %d, want 2", n)
+	}
+	// The clock goes back to real time in cleanup; keep late status hooks from retrying then.
+	past.mu.Lock()
+	past.meta.Status = "destroyed"
+	past.mu.Unlock()
+	time.Sleep(50 * time.Millisecond)
 }
