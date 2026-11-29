@@ -18,21 +18,6 @@ import (
 // join and status also work without it, by editing ~/.rux/quorum.json for the authority to
 // pick up when it starts.
 
-const quorumUsage = `usage:
-  rux quorum create                       make this authority the leader and vault host of a new pack
-  rux quorum invite                       print a one-time join code (10 minutes)
-  rux quorum join HOST CODE               join the pack whose leader is HOST (name or URL, port 7710)
-  rux quorum leave                        leave the pack
-  rux quorum status                       members, leader, term, vault host, degraded states
-  rux quorum promote HOST                 make HOST the leader (needed with two members)
-  rux quorum vault-host HOST              move the vault host
-  rux quorum policy [show]                the vault policy
-  rux quorum policy allow MEMBER SECRET...  let MEMBER read SECRET... (run on the vault host)
-  rux quorum policy deny MEMBER SECRET...
-
-flags: --url URL  this authority's quorum URL (default: its tailnet address, port 7710)
-`
-
 func runQuorum(args []string) {
 	if err := quorumMain(args); err != nil {
 		fmt.Fprintln(os.Stderr, "rux quorum:", err)
@@ -46,12 +31,11 @@ func quorumMain(args []string) error {
 		return err
 	}
 	if help {
-		fmt.Print(quorumUsage)
+		lookupCommand("quorum").writeHelp(os.Stdout)
 		return nil
 	}
 	if len(rest) == 0 {
-		fmt.Fprint(os.Stderr, quorumUsage)
-		os.Exit(2)
+		helpExit("quorum")
 	}
 	dir := authorityHome()
 	cmd, rest := rest[0], rest[1:]
@@ -190,8 +174,7 @@ func quorumMain(args []string) error {
 			return fmt.Errorf("unknown policy command %q", sub)
 		}
 	default:
-		fmt.Fprint(os.Stderr, quorumUsage)
-		os.Exit(2)
+		helpExit("quorum")
 	}
 	return nil
 }

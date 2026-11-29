@@ -68,8 +68,7 @@ func callAuthority(method, path string, in, out any) error {
 // authorityRename is `rux authority rename NAME`.
 func authorityRename(args []string) {
 	if len(args) != 1 {
-		fmt.Fprint(os.Stderr, authorityUsage)
-		os.Exit(2)
+		helpExit("authority", "rename")
 	}
 	var p authapi.Persona
 	if err := callAuthority("PUT", "/api/persona/name", authapi.PersonaName{Name: args[0]}, &p); err != nil {
@@ -92,8 +91,7 @@ func authorityMascot(args []string) {
 	}
 	prompt := strings.TrimSpace(strings.Join(args, " "))
 	if prompt == "" || strings.HasPrefix(prompt, "-") {
-		fmt.Fprint(os.Stderr, authorityUsage)
-		os.Exit(2)
+		helpExit("authority", "mascot")
 	}
 	fmt.Fprintf(os.Stderr, "%s Drawing your mascot…\n", transcript.StAccent.Render("◆"))
 	var m authapi.Mascot

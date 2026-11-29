@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -13,28 +12,10 @@ import (
 	"github.com/rex-agents/r-x/internal/rux/transcript"
 )
 
-const projectUsage = `usage: rux project ls                            the authority's projects and their zones
-       rux project zone [PROJECT]               the guest types PROJECT's threads may run on
-       rux project zone [PROJECT] TYPE...       zone PROJECT to these types (replacing its zone)
-       rux project zone [PROJECT] --clear       unzone it: threads run on any type again
-       rux project zone [PROJECT] --json        the project as JSON (GET /api/projects/ID)
-
-PROJECT is a project id (rux project ls); the default is this checkout's, from its origin remote.
-TYPE is one of: macos, linux (Tart VMs), container (any engine), container:apple,
-container:docker, container:podman, fly, railway, or host: no guest, the thread runs unsandboxed
-on the authority's machine (placement.local). host is off unless a zone lists it, unzoned too.
-Threads that don't name a runtime get one the zone allows and their authority can run (rux
-authority caps). Threads already running keep their guests; those outside a new zone are
-flagged, and listed here.
-`
-
 // runProject is `rux project`. It talks to the authority on this machine: a project's zone is
 // the user's to set, so agents in threads can't change it.
 func runProject(args []string) {
-	usage := func() {
-		fmt.Fprint(os.Stderr, projectUsage)
-		os.Exit(2)
-	}
+	usage := func() { helpExit("project") }
 	if len(args) == 0 {
 		usage()
 	}
@@ -53,9 +34,7 @@ func runProject(args []string) {
 			fmt.Printf("%-32s %-28s %s%s\n", p.ID, p.Name, transcript.StDim.Render(zoneText(p.Zone)), flag)
 		}
 	case "zone":
-		projectZoneCmd(args[1:], usage)
-	case "-h", "--help", "help":
-		fmt.Print(projectUsage)
+		projectZoneCmd(args[1:], func() { helpExit("project", "zone") })
 	default:
 		usage()
 	}
@@ -70,9 +49,6 @@ func projectZoneCmd(args []string, usage func()) {
 			clear = true
 		case "--json":
 			asJSON = true
-		case "-h", "--help":
-			fmt.Print(projectUsage)
-			os.Exit(0)
 		default:
 			if strings.HasPrefix(a, "-") {
 				usage()
@@ -80,13 +56,14 @@ func projectZoneCmd(args []string, usage func()) {
 			pos = append(pos, a)
 		}
 	}
-	// The first argument is the project when it names one; otherwise every argument is a type.
+	// The first argument is the project when it names one (by id or name, not a prefix, which a
+	// guest type could be); otherwise every argument is a type.
 	var ps []project
 	projectCall("GET", "/api/projects", nil, &ps)
 	id := ""
 	if len(pos) > 0 {
 		for _, p := range ps {
-			if p.ID == pos[0] {
+			if p.ID == pos[0] || (!isZoneKind(pos[0]) && strings.EqualFold(p.Name, pos[0])) {
 				id, pos = p.ID, pos[1:]
 				break
 			}
@@ -169,8 +146,7 @@ func authorityCaps(args []string) {
 		case "--json":
 			asJSON = true
 		default:
-			fmt.Fprint(os.Stderr, authorityUsage)
-			os.Exit(2)
+			helpExit("authority", "caps")
 		}
 	}
 	var c authapi.Capabilities
@@ -198,4 +174,10 @@ func authorityCaps(args []string) {
 			fmt.Printf("  %s %-17s %s\n", transcript.StDim.Render("·"), k, transcript.StDim.Render(c.Missing[k]))
 		}
 	}
+}
+
+// isZoneKind reports whether s is a guest type a zone can list.
+func isZoneKind(s string) bool {
+	_, err := parseZone([]string{s})
+	return err == nil
 }

@@ -16,7 +16,7 @@ import (
 // folder except DIR and the --read paths. For actions that build code from a
 // guest, whose build scripts the agent could have changed.
 func runSandbox(args []string) {
-	const usage = "usage: rux sandbox DIR [--read PATH]... -- CMD [ARGS...]"
+	usage := usageLine("sandbox")
 	var dir string
 	var reads []string
 	i := 0

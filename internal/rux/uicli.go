@@ -84,7 +84,7 @@ func postUI(spec json.RawMessage, ask bool, title string) (string, error) {
 
 // runUI: rux ui FILE|- [--ask] [--title TEXT] | rux ui --catalog
 func runUI(args []string) {
-	const usage = "usage: rux ui FILE|- [--ask] [--title TEXT]   (rux ui --catalog for the format and components)"
+	usage := usageLine("ui")
 	file, title, ask := "", "", false
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; a {

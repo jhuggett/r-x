@@ -86,16 +86,6 @@ func (s *server) vaultFor(m *threadMeta) string {
 
 // ---- the rux authority command ----
 
-const authorityUsage = `usage: rux authority start [--foreground] [serve flags]
-       rux authority stop
-       rux authority status
-       rux authority logs [-f]
-       rux authority rename NAME
-       rux authority mascot "WHAT YOUR AGENT LOOKS LIKE"
-       rux authority mascot --reset
-       rux authority caps [--refresh] [--json]   the guest types this machine can run
-`
-
 func runAuthority(args []string) {
 	cmd := "status"
 	if len(args) > 0 {
@@ -143,8 +133,7 @@ func runAuthority(args []string) {
 			os.Exit(1)
 		}
 	default:
-		fmt.Fprint(os.Stderr, authorityUsage)
-		os.Exit(2)
+		helpExit("authority")
 	}
 }
 

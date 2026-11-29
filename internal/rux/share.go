@@ -134,7 +134,7 @@ func shareFile(path, caption string) (string, error) {
 
 // runScreenshot: rux screenshot URL [--mobile] [--width W] [--height H] [--wait MS] [--out FILE] [--caption TEXT] [--no-share]
 func runScreenshot(args []string) {
-	const usage = "usage: rux screenshot URL [--mobile] [--width W] [--height H] [--wait MS] [--out FILE] [--caption TEXT] [--no-share]"
+	usage := usageLine("screenshot")
 	target, caption, out := "", "", ""
 	width, height, wait, scale := 1280, 800, 3000, 1
 	mobile, share := false, true

@@ -12,26 +12,9 @@ import (
 	"github.com/rex-agents/r-x/internal/rux/transcript"
 )
 
-const themeUsage = `usage: rux theme                          the current theme, token by token
-       rux theme presets                  the built-in themes
-       rux theme use PRESET [TOKEN=#hex]  switch to a preset (overrides are dropped, except those given)
-       rux theme set TOKEN=#hex...        override tokens on the current preset (TOKEN= drops one)
-       rux theme reset                    back to the default theme
-       rux theme --json                   the theme as JSON (GET /api/theme)
-
-The theme colors the web app and the terminal UIs, on every screen at once. It works on the
-authority's host and from inside a thread, so an agent can change it. Tokens:
-`
-
 // runTheme is `rux theme`.
 func runTheme(args []string) {
-	usage := func() {
-		fmt.Fprint(os.Stderr, themeUsage)
-		for _, t := range authapi.ThemeTokens {
-			fmt.Fprintf(os.Stderr, "  %-8s %s\n", t.Name, t.Description)
-		}
-		os.Exit(2)
-	}
+	usage := func() { helpExit("theme") }
 	cmd := "show"
 	if len(args) > 0 {
 		cmd, args = args[0], args[1:]
