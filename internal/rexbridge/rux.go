@@ -31,6 +31,7 @@ var RuxSpecs = map[string]Spec{
 	"authority push devices": {Mode: "text", Title: "Rux: Devices That Get Notifications"},
 	"authority push test":    {Args: "device?", Mode: "text", Title: "Rux: Send a Test Notification"},
 	"authority push revoke":  {Args: "device", Mode: "text", Title: "Rux: Stop Notifying a Device"},
+	"authority push contact": {Args: "contact?", Mode: "text", Title: "Rux: Show or Set the Push Contact"},
 
 	"project ls":   {Mode: "text", Title: "Rux: List Projects"},
 	"project zone": {Args: "project?,types*", Mode: "text", Title: "Rux: Show or Set a Project's Zone"},

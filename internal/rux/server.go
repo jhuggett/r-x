@@ -1603,6 +1603,8 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("DELETE /api/push/devices/{id}", s.handlePushDeviceDelete)
 	app.HandleFunc("POST /api/push/test", s.handlePushTest)
 	app.HandleFunc("POST /api/push/viewing", s.handlePushViewing)
+	app.HandleFunc("GET /api/push/contact", s.handlePushContact)
+	app.HandleFunc("PUT /api/push/contact", s.handlePushContactUpdate)
 	app.HandleFunc("GET /api/threads", s.handleList)
 	app.HandleFunc("POST /api/threads", s.handleCreate)
 	app.HandleFunc("GET /api/threads/{id}", s.handleGet)

@@ -43,19 +43,21 @@ const (
 	pushViewingFresh   = 90 * time.Second // a "viewing" report lasts this long without a heartbeat
 	pushOpenedKeep     = 30 * 24 * time.Hour
 	pushBodyMax        = 180
+	pushFailingDrop    = 7 * 24 * time.Hour // a device whose pushes have all failed this long is dropped
 )
 
 // pushDevice is a stored subscription.
 type pushDevice struct {
-	ID        string            `json:"id"`
-	Endpoint  string            `json:"endpoint"`
-	Keys      webpush.Keys      `json:"keys"`
-	Label     string            `json:"label"`
-	UserAgent string            `json:"user_agent,omitempty"`
-	Prefs     authapi.PushPrefs `json:"prefs"`
-	Created   time.Time         `json:"created"`
-	LastSent  time.Time         `json:"last_sent,omitzero"`
-	LastError string            `json:"last_error,omitempty"`
+	ID           string            `json:"id"`
+	Endpoint     string            `json:"endpoint"`
+	Keys         webpush.Keys      `json:"keys"`
+	Label        string            `json:"label"`
+	UserAgent    string            `json:"user_agent,omitempty"`
+	Prefs        authapi.PushPrefs `json:"prefs"`
+	Created      time.Time         `json:"created"`
+	LastSent     time.Time         `json:"last_sent,omitzero"`
+	LastError    string            `json:"last_error,omitempty"`
+	FailingSince time.Time         `json:"failing_since,omitzero"` // the first of the failures since the last delivery
 }
 
 func (d *pushDevice) public() authapi.PushDevice {
@@ -64,7 +66,7 @@ func (d *pushDevice) public() authapi.PushDevice {
 		svc = u.Hostname()
 	}
 	return authapi.PushDevice{ID: d.ID, Label: d.Label, UserAgent: d.UserAgent, Service: svc, Prefs: d.Prefs,
-		Created: d.Created, LastSent: d.LastSent, LastError: d.LastError}
+		Created: d.Created, LastSent: d.LastSent, LastError: d.LastError, FailingSince: d.FailingSince}
 }
 
 func pushDeviceID(endpoint string) string {
@@ -92,7 +94,6 @@ type pushHub struct {
 	dir     string
 	mu      sync.Mutex
 	key     *ecdsa.PrivateKey
-	subject string
 	keyErr  error
 	devices []*pushDevice
 	opened  map[string]time.Time
@@ -109,7 +110,7 @@ func (s *server) pushes() *pushHub {
 		h := &pushHub{dir: filepath.Join(s.dataDir, "push"), opened: map[string]time.Time{}, viewing: map[string]pushView{},
 			pending: map[string]*pushPending{}, lastErr: map[string]string{}, delay: pushDebounce,
 			client: &http.Client{Timeout: 15 * time.Second}}
-		h.key, h.subject, h.keyErr = loadOrCreateVAPID(h.dir)
+		h.key, h.keyErr = loadOrCreateVAPID(h.dir)
 		if h.keyErr != nil {
 			log.Printf("push: %v", h.keyErr)
 		}
@@ -133,42 +134,41 @@ func (s *server) pushes() *pushHub {
 type vapidFile struct {
 	Private string    `json:"private"` // base64url P-256 scalar
 	Public  string    `json:"public"`  // base64url uncompressed point
-	Subject string    `json:"subject,omitempty"`
 	Created time.Time `json:"created"`
 }
 
-func loadOrCreateVAPID(dir string) (*ecdsa.PrivateKey, string, error) {
+func loadOrCreateVAPID(dir string) (*ecdsa.PrivateKey, error) {
 	path := filepath.Join(dir, "vapid.json")
 	if b, err := os.ReadFile(path); err == nil {
 		var f vapidFile
 		if err := json.Unmarshal(b, &f); err != nil {
-			return nil, "", fmt.Errorf("%s: %w", path, err)
+			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		k, err := webpush.DecodePrivate(f.Private)
 		if err != nil {
-			return nil, "", fmt.Errorf("%s: %w", path, err)
+			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		os.Chmod(path, 0o600)
-		return k, cmpOr(f.Subject, pushDefaultSubject), nil
+		return k, nil
 	} else if !os.IsNotExist(err) {
-		return nil, "", err
+		return nil, err
 	}
 	k, err := webpush.GenerateKey()
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	priv, err := webpush.EncodePrivate(k)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	b, _ := json.MarshalIndent(vapidFile{Private: priv, Public: webpush.PublicKey(k), Created: time.Now().UTC()}, "", "  ")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	if err := writeFile0600(path, append(b, '\n')); err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	return k, pushDefaultSubject, nil
+	return k, nil
 }
 
 // writeFile0600 writes a private file atomically.
@@ -551,7 +551,7 @@ func (s *server) pushSend(n authapi.PushNote, to []*pushDevice) []authapi.PushRe
 		return nil
 	}
 	payload, _ := json.Marshal(n)
-	o := webpush.Options{Key: h.key, Subject: h.subject, Urgency: webpush.UrgencyNormal, TTL: 4 * time.Hour, Topic: n.Thread, Client: h.client}
+	o := webpush.Options{Key: h.key, Subject: s.pushContact(), Urgency: webpush.UrgencyNormal, TTL: 4 * time.Hour, Topic: n.Thread, Client: h.client}
 	if n.Kind == authapi.PushInput || n.Kind == authapi.PushError {
 		o.Urgency, o.TTL = webpush.UrgencyHigh, 24*time.Hour
 	}
@@ -570,20 +570,32 @@ func (s *server) pushSend(n authapi.PushNote, to []*pushDevice) []authapi.PushRe
 	}
 	wg.Wait()
 	h.mu.Lock()
-	for _, r := range res {
+	for i, r := range res {
 		if r.Gone {
 			log.Printf("push: %s (%s) is gone from its push service; dropping it", r.ID, r.Label)
 			h.devices = slices.DeleteFunc(h.devices, func(d *pushDevice) bool { return d.ID == r.ID })
 			delete(h.viewing, r.ID)
 			continue
 		}
-		if d := h.find(r.ID); d != nil {
-			d.LastError = r.Error
-			if r.Error == "" {
-				d.LastSent = time.Now().UTC()
-			} else {
-				log.Printf("push: to %s (%s): %s", r.ID, r.Label, r.Error)
-			}
+		d := h.find(r.ID)
+		if d == nil {
+			continue
+		}
+		d.LastError = r.Error
+		if r.Error == "" {
+			d.LastSent, d.FailingSince = time.Now().UTC(), time.Time{}
+			continue
+		}
+		log.Printf("push: to %s (%s): %s", r.ID, r.Label, r.Error)
+		if d.FailingSince.IsZero() {
+			d.FailingSince = time.Now().UTC()
+		} else if time.Since(d.FailingSince) > pushFailingDrop {
+			// A push service that never says the subscription is gone, but never takes a message
+			// either: after a week, give up on the device.
+			log.Printf("push: %s (%s) has failed since %s; dropping it", r.ID, r.Label, d.FailingSince.Format(time.RFC3339))
+			h.devices = slices.DeleteFunc(h.devices, func(x *pushDevice) bool { return x.ID == r.ID })
+			delete(h.viewing, r.ID)
+			res[i].Gone = true
 		}
 	}
 	h.saveLocked()

@@ -69,6 +69,8 @@ func authorityPush(args []string) {
 		if bad > 0 {
 			os.Exit(1)
 		}
+	case "contact":
+		authorityPushContact(args[1:])
 	case "revoke", "rm":
 		if len(args) < 2 {
 			helpExit("authority", "push", "revoke")

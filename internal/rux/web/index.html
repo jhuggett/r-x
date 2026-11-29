@@ -3709,10 +3709,11 @@ function notificationsSection() {
   const body = h("div", {}), msg = h("span", { class: "saved" });
   const say = (t, err) => { msg.className = err ? "err" : "saved"; msg.textContent = t; };
   box.append(body);
-  let devices = [];
+  let devices = [], contact = null;
   const mine = () => devices?.find(d => d.this);
   async function load() {
     try { devices = await api("GET", "/api/push/devices" + (pwa.sub ? "?endpoint=" + encodeURIComponent(pwa.sub.endpoint) : "")); } catch { devices = null; }
+    contact = await api("GET", "/api/push/contact").catch(() => null);
     draw();
   }
   function draw() {
@@ -3759,11 +3760,25 @@ function notificationsSection() {
       devices === null ? null : devices.length ? h("div", { class: "dev-list" }, ...devices.map(d => h("div", { class: "dev" },
         h("div", { class: "dv" }, h("b", {}, d.label || d.id, d.this ? h("span", { class: "this" }, "this device") : null),
           h("small", {}, `${d.service} · added ${agoT(d.created)}` + (d.last_sent ? ` · last sent ${agoT(d.last_sent)}` : "")),
-          d.last_error ? h("small", { class: "err" }, d.last_error) : null),
+          d.last_error ? h("small", { class: "err" }, (d.failing_since ? `failing since ${agoT(d.failing_since)}, dropped after 7 days: ` : "") + d.last_error) : null),
         h("button", { onclick: async () => { if (!confirm(`Stop notifying ${d.label || d.id}?`)) return; try { await api("DELETE", "/api/push/devices/" + encodeURIComponent(d.id)); if (d.this) await pushDisable(); } catch (err) { say(err.message, true); } load(); } }, "revoke"))))
         : h("div", { class: "hint" }, "No device gets notifications yet."),
-      h("div", { class: "agent-tip" }, "From a terminal: ", h("code", {}, "rux authority push devices"), ", ", h("code", {}, "rux authority push test"), ", ", h("code", {}, "rux authority push revoke ID"), "."));
+      contactField(),
+      h("div", { class: "agent-tip" }, "From a terminal: ", h("code", {}, "rux authority push devices"), ", ", h("code", {}, "rux authority push test"), ", ", h("code", {}, "rux authority push revoke ID"), ", ", h("code", {}, "rux authority push contact"), "."));
     body.replaceChildren(...kids.filter(Boolean));
+  }
+  // The contact push services see (the VAPID "sub"): Apple wants a mailto:.
+  function contactField() {
+    if (!contact) return null;
+    const inp = h("input", { value: contact.default ? "" : contact.contact, placeholder: contact.default ? contact.contact : "mailto:you@example.com", autocapitalize: "off", autocorrect: "off", spellcheck: "false", inputmode: "email" });
+    const cmsg = h("span", { class: "saved" });
+    const save = async () => {
+      try { contact = await api("PUT", "/api/push/contact", { contact: inp.value.trim() }); inp.value = contact.default ? "" : contact.contact; cmsg.className = "saved"; cmsg.textContent = contact.default ? "back to the default" : "saved"; }
+      catch (err) { cmsg.className = "err"; cmsg.textContent = err.message; }
+    };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
+    return h("div", {}, h("div", { class: "field", style: "margin-top:14px" }, h("label", {}, "contact"), inp, h("button", { class: "plain", onclick: save }, "save")), cmsg,
+      h("div", { class: "hint", style: "margin-top:6px" }, "who push services (Apple, Google) can reach about this authority's notifications: mailto:you@example.com or an https: URL. Empty: the rux project page. ", "From a terminal: ", h("code", {}, "rux authority push contact mailto:you@example.com"), "."));
   }
   async function savePrefs(prefs) {
     const me = mine(); if (!me) return;

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +39,7 @@ type pushDelivery struct {
 	note    authapi.PushNote
 	urgency string
 	ttl     string
+	sub     string // the VAPID JWT's contact
 }
 
 func newFakePushService(t *testing.T) *fakePushService {
@@ -62,7 +64,7 @@ func newFakePushService(t *testing.T) *fakePushService {
 		json.Unmarshal(pt, &n)
 		w.WriteHeader(st)
 		if st/100 == 2 {
-			f.got <- pushDelivery{dev, n, r.Header.Get("Urgency"), r.Header.Get("TTL")}
+			f.got <- pushDelivery{dev, n, r.Header.Get("Urgency"), r.Header.Get("TTL"), jwtSub(r.Header.Get("Authorization"))}
 		}
 	}))
 	t.Cleanup(f.srv.Close)
@@ -126,6 +128,7 @@ func pcall(t *testing.T, method, url string, body any, out any) int {
 	}
 	defer resp.Body.Close()
 	if out != nil {
+		reflect.ValueOf(out).Elem().SetZero() // json merges into what's there; omitted fields would linger
 		json.NewDecoder(resp.Body).Decode(out)
 	}
 	return resp.StatusCode
@@ -133,8 +136,8 @@ func pcall(t *testing.T, method, url string, body any, out any) int {
 
 func TestVAPIDKeyIsMadeOnceAndKeptPrivate(t *testing.T) {
 	dir := t.TempDir()
-	k1, sub, err := loadOrCreateVAPID(filepath.Join(dir, "push"))
-	if err != nil || sub == "" {
+	k1, err := loadOrCreateVAPID(filepath.Join(dir, "push"))
+	if err != nil {
 		t.Fatal(err)
 	}
 	st, err := os.Stat(filepath.Join(dir, "push", "vapid.json"))
@@ -144,7 +147,7 @@ func TestVAPIDKeyIsMadeOnceAndKeptPrivate(t *testing.T) {
 	if d, _ := os.Stat(filepath.Join(dir, "push")); d.Mode().Perm() != 0o700 {
 		t.Errorf("push dir mode %v", d.Mode())
 	}
-	k2, _, err := loadOrCreateVAPID(filepath.Join(dir, "push"))
+	k2, err := loadOrCreateVAPID(filepath.Join(dir, "push"))
 	if err != nil || !k1.Equal(k2) {
 		t.Fatal("a second load made a new key")
 	}
@@ -499,5 +502,125 @@ func TestPushPackRouting(t *testing.T) {
 	finish()
 	if got = ps.wait(t); got.note.Thread != "W1" || got.note.Direct {
 		t.Fatalf("push = %+v", got)
+	}
+}
+
+// jwtSub reads the sub claim of a "vapid t=JWT, k=KEY" header (the signature is checked in
+// internal/webpush's tests).
+func jwtSub(h string) string {
+	jwt, _, _ := strings.Cut(strings.TrimPrefix(h, "vapid t="), ", k=")
+	parts := strings.Split(jwt, ".")
+	if len(parts) != 3 {
+		return ""
+	}
+	b, _ := webpush.B64(parts[1])
+	var c struct{ Sub string }
+	json.Unmarshal(b, &c)
+	return c.Sub
+}
+
+// The contact is an authority setting: checked, kept in authority.json beside the name, and
+// in every push's JWT from then on.
+func TestPushContactSetting(t *testing.T) {
+	s, srv := pushServer(t)
+	os.WriteFile(authorityPath(s.dataDir, "json"), []byte(`{"name": "jarvis", "vault": "local"}`), 0o600)
+	ps := newFakePushService(t)
+	var dev authapi.PushDevice
+	pcall(t, "POST", srv.URL+"/api/push/subscribe", ps.device("phone"), &dev)
+
+	var info authapi.PushContact
+	if pcall(t, "GET", srv.URL+"/api/push/contact", nil, &info); info.Contact != pushDefaultSubject || !info.Default {
+		t.Fatalf("default contact = %+v", info)
+	}
+	pcall(t, "POST", srv.URL+"/api/push/test", nil, nil)
+	if got := ps.wait(t); got.sub != pushDefaultSubject {
+		t.Errorf("sub = %q, want the default", got.sub)
+	}
+	for _, bad := range []string{"bob", "mailto:bob", "mailto:bob@localhost", "http://example.com", "ftp://x.y"} {
+		if c := pcall(t, "PUT", srv.URL+"/api/push/contact", map[string]string{"contact": bad}, nil); c != 400 {
+			t.Errorf("%q: %d, want 400", bad, c)
+		}
+	}
+	// A bare address becomes a mailto:.
+	if c := pcall(t, "PUT", srv.URL+"/api/push/contact", map[string]string{"contact": "ops@example.com"}, &info); c != 200 || info.Contact != "mailto:ops@example.com" || info.Default {
+		t.Fatalf("set: %d %+v", c, info)
+	}
+	cfg := loadAuthorityConfig(s.dataDir)
+	if cfg.PushContact != "mailto:ops@example.com" || cfg.Name != "jarvis" || cfg.Vault != "local" {
+		t.Fatalf("authority.json = %+v", cfg)
+	}
+	pcall(t, "POST", srv.URL+"/api/push/test", nil, nil)
+	if got := ps.wait(t); got.sub != "mailto:ops@example.com" {
+		t.Errorf("sub = %q after setting it", got.sub)
+	}
+	if c := pcall(t, "PUT", srv.URL+"/api/push/contact", map[string]string{"contact": "https://example.com/rux"}, &info); c != 200 || info.Contact != "https://example.com/rux" {
+		t.Fatalf("https contact: %d %+v", c, info)
+	}
+	// Reset: the key goes from authority.json; the others stay.
+	pcall(t, "PUT", srv.URL+"/api/push/contact", map[string]string{"contact": ""}, &info)
+	b, _ := os.ReadFile(authorityPath(s.dataDir, "json"))
+	if !info.Default || bytes.Contains(b, []byte("push_contact")) || !bytes.Contains(b, []byte("jarvis")) {
+		t.Fatalf("after reset: %+v, %s", info, b)
+	}
+}
+
+// A device whose push service keeps failing without saying it's gone is dropped once it has
+// failed for a week; a delivery in between starts the clock again.
+func TestPushDropsDevicesFailingForAWeek(t *testing.T) {
+	s, srv := pushServer(t)
+	ps := newFakePushService(t)
+	var dev authapi.PushDevice
+	pcall(t, "POST", srv.URL+"/api/push/subscribe", ps.device("phone"), &dev)
+	ps.mu.Lock()
+	ps.status = 503
+	ps.mu.Unlock()
+	var res []authapi.PushResult
+	pcall(t, "POST", srv.URL+"/api/push/test", nil, &res)
+	var list []authapi.PushDevice
+	pcall(t, "GET", srv.URL+"/api/push/devices", nil, &list)
+	if len(list) != 1 || list[0].FailingSince.IsZero() || res[0].Gone {
+		t.Fatalf("first failure: %+v %+v", list, res)
+	}
+	first := list[0].FailingSince
+	pcall(t, "POST", srv.URL+"/api/push/test", nil, nil)
+	if pcall(t, "GET", srv.URL+"/api/push/devices", nil, &list); !list[0].FailingSince.Equal(first) {
+		t.Errorf("a second failure moved the clock: %v → %v", first, list[0].FailingSince)
+	}
+
+	// Six days of failures: kept.
+	h := s.pushes()
+	setFailing := func(d time.Duration) {
+		h.mu.Lock()
+		h.find(dev.ID).FailingSince = time.Now().Add(-d)
+		h.mu.Unlock()
+	}
+	setFailing(6 * 24 * time.Hour)
+	pcall(t, "POST", srv.URL+"/api/push/test", nil, &res)
+	if pcall(t, "GET", srv.URL+"/api/push/devices", nil, &list); len(list) != 1 {
+		t.Fatal("dropped after six days")
+	}
+	// A delivery clears it.
+	ps.mu.Lock()
+	ps.status = 201
+	ps.mu.Unlock()
+	pcall(t, "POST", srv.URL+"/api/push/test", nil, nil)
+	ps.wait(t)
+	if pcall(t, "GET", srv.URL+"/api/push/devices", nil, &list); !list[0].FailingSince.IsZero() || list[0].LastError != "" {
+		t.Fatalf("after a delivery: %+v", list[0])
+	}
+	// Eight days of failures: dropped, and reported like a gone subscription.
+	ps.mu.Lock()
+	ps.status = 503
+	ps.mu.Unlock()
+	setFailing(8 * 24 * time.Hour)
+	pcall(t, "POST", srv.URL+"/api/push/test", nil, &res)
+	if len(res) != 1 || !res[0].Gone {
+		t.Fatalf("after a week: %+v", res)
+	}
+	if pcall(t, "GET", srv.URL+"/api/push/devices", nil, &list); len(list) != 0 {
+		t.Fatalf("still registered after a week of failures: %+v", list)
+	}
+	if b, _ := os.ReadFile(filepath.Join(s.dataDir, "push", "devices.json")); bytes.Contains(b, []byte(dev.ID)) {
+		t.Error("devices.json still has the device")
 	}
 }

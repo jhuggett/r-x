@@ -117,14 +117,21 @@ func (s *server) setPersonaName(name string) error {
 }
 
 // saveAuthorityName writes the name into authority.json, keeping its other settings.
-func saveAuthorityName(dir, name string) error {
+func saveAuthorityName(dir, name string) error { return saveAuthoritySetting(dir, "name", name) }
+
+// saveAuthoritySetting sets one key of authority.json, keeping the others; "" removes it.
+func saveAuthoritySetting(dir, key, value string) error {
 	cfg := map[string]json.RawMessage{}
 	if b, err := os.ReadFile(authorityPath(dir, "json")); err == nil {
 		if err := json.Unmarshal(b, &cfg); err != nil {
-			return fmt.Errorf("%s isn't valid JSON (%v); fix it, then rename", authorityPath(dir, "json"), err)
+			return fmt.Errorf("%s isn't valid JSON (%v); fix it, then try again", authorityPath(dir, "json"), err)
 		}
 	}
-	cfg["name"], _ = json.Marshal(name)
+	if value == "" {
+		delete(cfg, key)
+	} else {
+		cfg[key], _ = json.Marshal(value)
+	}
 	b, _ := json.MarshalIndent(cfg, "", "  ")
 	return writeFileAtomic(authorityPath(dir, "json"), append(b, '\n'))
 }

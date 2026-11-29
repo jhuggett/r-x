@@ -45,15 +45,16 @@ type PushSubscribe struct {
 
 // PushDevice is a registered device as the API shows it: never its endpoint or keys.
 type PushDevice struct {
-	ID        string    `json:"id"`
-	Label     string    `json:"label"`
-	UserAgent string    `json:"user_agent,omitempty"`
-	Service   string    `json:"service"` // the push service's host: fcm.googleapis.com, web.push.apple.com, …
-	Prefs     PushPrefs `json:"prefs"`
-	Created   time.Time `json:"created"`
-	LastSent  time.Time `json:"last_sent,omitzero"`
-	LastError string    `json:"last_error,omitempty"`
-	This      bool      `json:"this,omitempty"` // the device whose endpoint the request named
+	ID           string    `json:"id"`
+	Label        string    `json:"label"`
+	UserAgent    string    `json:"user_agent,omitempty"`
+	Service      string    `json:"service"` // the push service's host: fcm.googleapis.com, web.push.apple.com, …
+	Prefs        PushPrefs `json:"prefs"`
+	Created      time.Time `json:"created"`
+	LastSent     time.Time `json:"last_sent,omitzero"`
+	LastError    string    `json:"last_error,omitempty"`
+	FailingSince time.Time `json:"failing_since,omitzero"` // every push since then has failed; dropped after 7 days
+	This         bool      `json:"this,omitempty"`         // the device whose endpoint the request named
 }
 
 // PushResult is one device's outcome of POST /api/push/test.
@@ -87,4 +88,11 @@ type PushNote struct {
 	Authority   string `json:"authority,omitempty"` // whose thread it is
 	Direct      bool   `json:"direct,omitempty"`    // an agent the user talks to: the lead, a manager, a thread they started or messaged
 	TS          int64  `json:"ts"`                  // unix ms
+}
+
+// PushContact is GET/PUT /api/push/contact: the VAPID contact push services see (the JWT's
+// "sub"), authority.json "push_contact". Default is true while it's unset and the default.
+type PushContact struct {
+	Contact string `json:"contact"`
+	Default bool   `json:"default"`
 }

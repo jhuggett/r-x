@@ -196,6 +196,11 @@ func TestRegistry(t *testing.T) {
 			if s.parent != c {
 				t.Errorf("%s isn't linked to its parent", s.path())
 			}
+			// A command runs its own run, or its parent's with its name first (cli.go's dispatch, one
+			// level only); with neither it can only print its help, as rux authority push contact once did.
+			if len(s.subs) == 0 && s.run == nil && s.runCode == nil && (c == rootCmd || c.run == nil) {
+				t.Errorf("%s has no run, and neither has %s", s.path(), c.path())
+			}
 			walk(s)
 		}
 	}

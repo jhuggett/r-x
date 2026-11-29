@@ -62,12 +62,14 @@ So a phone that uses `jarvis`'s app gets notifications for threads on every auth
 
 | Path | Holds |
 | --- | --- |
-| `~/.rux/push/vapid.json` (0600) | the authority's VAPID key pair (ECDSA P-256), made the first time it's needed; `subject` (default `https://github.com/rex-agents/r-x`) is the contact push services see |
+| `~/.rux/push/vapid.json` (0600) | the authority's VAPID key pair (ECDSA P-256), made the first time it's needed |
 | `~/.rux/push/devices.json` (0600) | the devices: endpoint, keys, label, user agent, choices, last delivery; and the threads you opened |
 
 The key is the authority's own, like its quorum credentials in `quorum.json`, not a user secret, so it stays in the data dir rather than in rix. Deleting `vapid.json` makes a new key, and every device has to turn notifications on again.
 
-A device is dropped when its push service answers 404 or 410 (the subscription is gone). Other failures are kept and shown under the device as its last error.
+A device is dropped when its push service answers 404 or 410 (the subscription is gone), or when every push to it has failed for 7 days (`failing_since`; a delivery in between starts the clock again). Until then the device stays, with its last error and how long it has been failing shown under it.
+
+**The contact.** Every push is signed with a contact for whoever runs the sender (the VAPID JWT's `sub`): Apple's push service expects a `mailto:` address. It's an authority setting, `push_contact` in `~/.rux/authority.json`, set with `rux authority push contact mailto:you@example.com` (or an `https:` URL; `--reset` goes back to the default), in settings → Notifications → **contact**, or `PUT /api/push/contact`. A bare address gets the `mailto:`. Unset, it's `https://github.com/rex-agents/r-x`. A change applies to the next push.
 
 **Sending.** Each notification is encrypted for its device with RFC 8291 (`aes128gcm`) and signed with an RFC 8292 VAPID JWT, using Go's standard library only (`internal/webpush`: crypto/ecdh, crypto/hkdf, AES-GCM, ECDSA). The code is small, it's tested against the RFC 8291 example vector, and it doesn't add a dependency. `Urgency` is `high` with a 24h `TTL` for needs input and errors, and `normal` with a 4h `TTL` for finished.
 
@@ -83,6 +85,7 @@ A device is dropped when its push service answers 404 or 410 (the subscription i
 | `DELETE /api/push/devices/{id}` | revoke |
 | `POST /api/push/test` | `{"id"?}`: a test notification now, to one device or all; the result per device |
 | `POST /api/push/viewing` | `{"endpoint","route","thread","visible"}`: what the app shows |
+| `GET /api/push/contact`, `PUT /api/push/contact` | `{"contact","default"}`; PUT `{"contact"}` sets it (`""`: the default), 400 for anything but `mailto:ADDRESS` or an `https:` URL |
 
 The Go types are in `internal/rux/authapi/push.go`. From a terminal:
 
@@ -91,6 +94,7 @@ The Go types are in `internal/rux/authapi/push.go`. From a terminal:
 | `rux authority push devices [--json]` | the registered devices, their choices and last delivery |
 | `rux authority push test [DEVICE]` | send a test notification to one device (id, id prefix or label) or all |
 | `rux authority push revoke DEVICE` | stop notifying a device |
+| `rux authority push contact [CONTACT\|--reset]` | show or set the contact push services see |
 
 ## Troubleshooting
 
