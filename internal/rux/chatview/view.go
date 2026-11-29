@@ -56,12 +56,14 @@ type Conv struct {
 	Agents   []Agent
 	Sel      int  // the selected agent: the one whose conversation Snap is
 	ReadOnly bool // a sub-agent's conversation: no input, no interrupt
-	// Placeholder is the input's hint; Left labels the prompt box's top left, Model its top
-	// border on the right, Where its bottom border.
-	Placeholder, Left, Model, Where string
-	Welcome                         *Welcome // shown while Snap has no entries
-	Commands                        []Item   // the host's own palette commands
-	Shortcuts                       [][2]string
+	// Placeholder is the input's hint (for a read-only conversation: why it's read-only); Left
+	// labels the composer's top left and Where its top right. Harness, Model and Effort fill its
+	// hint row (transcript.Composer); with Harness empty the row has just the send key.
+	Placeholder, Left, Where string
+	Harness, Model, Effort   string
+	Welcome                  *Welcome // shown while Snap has no entries
+	Commands                 []Item   // the host's own palette commands
+	Shortcuts                [][2]string
 }
 
 // Kind is what an Action asks the host to do.
@@ -504,15 +506,17 @@ func (v *View) welcome(h int) string {
 	return text
 }
 
-// promptBox is the input in a rounded box: who it's for at the top left, the model on the top
-// border, where the agent works on the bottom border.
+// promptBox is the composer (transcript.Composer, the box every chat in the TUI draws): who
+// it's for at the top left, where the agent works at the top right, the input, and the hint
+// row with harness · model · effort and the send key. A read-only conversation keeps it, locked,
+// with its Placeholder as the reason.
 func (v *View) promptBox() string {
-	input := v.Input.View()
+	c := transcript.Composer{Width: v.W, Border: transcript.StFaint, For: v.c.Left, Where: v.c.Where,
+		Input: v.Input.View(), Harness: v.c.Harness, Model: v.c.Model, Effort: v.c.Effort}
 	if v.c.ReadOnly {
-		input = transcript.StFaint.Render(transcript.Truncate(v.c.Placeholder, v.W-6))
+		c.Disabled = v.c.Placeholder
 	}
-	return transcript.PromptBox(v.W, transcript.StFaint, v.c.Left, v.c.Model, func(s string) string { return s },
-		transcript.Truncate(v.c.Where, v.W/2), input)
+	return c.View()
 }
 
 func (v *View) glyph(status string) string {

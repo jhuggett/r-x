@@ -49,9 +49,9 @@ managers start sub-agents for the work as threads of their own, in guests the au
   ⠙ Bash go test ./...  esc to interrupt
 
  ⠙ manager   ● fix-auth-tests   ○ docs
-╭─ api manager ─────────────────────────────────────────────────────────────────╮
+╭─ api manager ─────────────────────────────────────────────────── mac · g-api ─╮
 │ Tell the manager what to do                                                   │
-╰──────────────────────────────────────────────────────────────── mac · g-api ─╯
+╰─────────────────────────────── claude code · opus · effort high · enter send ↑ ─╯
 ```
 
 - **The header line** is the thread's status, the authority it runs on, and its turns and time.
@@ -60,7 +60,7 @@ managers start sub-agents for the work as threads of their own, in guests the au
   errors, and a spinner while it works.
 - **The agents strip**, above the prompt once the thread has sub-agents: the thread and each sub-agent with
   its status. `tab` (or a click) shows a sub-agent's conversation, read-only; `esc` comes back.
-- **The prompt**, in a rounded box: who it's for on the top border, where the agent runs on the bottom one.
+- **The prompt**, in the composer every chat in rux uses (the web app's composer card, in text): who it's for and where the agent runs on the top border, and on the bottom one its harness · model · effort and the send key. A read-only conversation (a sub-agent, an earlier day's lead) keeps the box, locked, saying why.
 - An empty lead or manager shows the welcome: the authority's mascot, its name and what talking here does.
 
 ### Keys

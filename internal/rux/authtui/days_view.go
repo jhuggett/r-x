@@ -351,23 +351,22 @@ func (m *Model) action(pane, kind int, label string) string {
 	return stAccent.Render(label)
 }
 
-// composer is a pane's input box, w wide.
+// composer is a pane's input box, w wide: the TUI's one composer (transcript.Composer), to
+// today's lead, with its harness, model and effort (the defaults until today's session starts).
 func (m *Model) composer(pane int, placeholder string, w int) []string {
 	m.day.in.Placeholder = placeholder
 	m.day.in.Width = max(w-8, 4)
 	on := m.focused(pane, itemCompose, "")
-	border := hFaint
-	in := stDim.Render("❯ " + placeholder)
-	if on {
-		border, in = hAccent, m.day.in.View()
+	c := transcript.Composer{Width: w, Border: fg(hFaint), For: stText.Render(cmpOr(m.persona.Name, "lead")) + stDim.Render(" · today's lead"),
+		Placeholder: "❯ " + placeholder, Harness: "claude code", Send: "tab to type"}
+	if lead := findThread(m.pack, func(t *authapi.ThreadSummary) bool { return t.Kind == "lead" && t.Status != "destroyed" }); lead != nil {
+		c.Harness, c.Model, c.Effort = transcript.ComposerHarness(lead.Engine, lead.Model), lead.Model, lead.Effort
+		c.Where = lead.Authority
 	}
-	b := box(w, border, "", []string{in})
-	hint := stFaint.Render("tab talk here")
 	if on {
-		hint = stFaint.Render("enter send · tab next · esc list")
+		c.Border, c.Input, c.Send = fg(hAccent), m.day.in.View(), "enter send ↑"
 	}
-	b[len(b)-1] = fg(border).Render("╰"+strings.Repeat("─", max(w-lipgloss.Width(hint)-5, 0))) + " " + hint + " " + fg(border).Render("─╯")
-	return b
+	return strings.Split(c.View(), "\n")
 }
 
 // todayPane is the lead selected: what's on today, a way to talk to the lead, yesterday, and
