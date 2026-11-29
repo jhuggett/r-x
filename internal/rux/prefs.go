@@ -50,7 +50,7 @@ func (s *server) handlePrefs(w http.ResponseWriter, r *http.Request) {
 func (s *server) handlePrefsUpdate(w http.ResponseWriter, r *http.Request) {
 	var u authapi.PrefsUpdate
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&u); err != nil {
-		httpErr(w, 400, `bad request: send {"tree": "all"|"focused"}`)
+		httpErr(w, 400, `bad request: send {"tree": "all"|"focused"} or {"view": "daily"|"all"}`)
 		return
 	}
 	s.prefsMu.Lock()
@@ -93,4 +93,30 @@ func authorityTree(args []string) {
 		what = "only the selected branch open"
 	}
 	fmt.Printf("%s Tree: %s (%s). Open screens redraw now.\n", transcript.StAccent.Render("◆"), p.Tree, what)
+}
+
+// authorityView is `rux authority view [daily|all]`: show or set what the list shows.
+func authorityView(args []string) {
+	var p authapi.Prefs
+	switch {
+	case len(args) == 0:
+		if err := callAuthority("GET", "/api/prefs", nil, &p); err != nil {
+			fmt.Fprintln(os.Stderr, "rux:", err)
+			os.Exit(1)
+		}
+		fmt.Printf("view: %s\n", p.View)
+		return
+	case len(args) == 1 && (args[0] == authapi.ViewDaily || args[0] == authapi.ViewAll):
+	default:
+		helpExit("authority", "view")
+	}
+	if err := callAuthority("PUT", "/api/prefs", authapi.PrefsUpdate{View: args[0]}, &p); err != nil {
+		fmt.Fprintln(os.Stderr, "rux:", err)
+		os.Exit(1)
+	}
+	what := "today, then earlier days one row each"
+	if p.View == authapi.ViewAll {
+		what = "every project and thread, for all time"
+	}
+	fmt.Printf("%s View: %s (%s). Open screens redraw now.\n", transcript.StAccent.Render("◆"), p.View, what)
 }

@@ -103,8 +103,9 @@ type ThreadSummary struct {
 	Parent          string  `json:"parent,omitempty"`
 	ParentAuthority string  `json:"parent_authority,omitempty"`
 	Cost            float64 `json:"cost"`
-	Updated         string  `json:"updated"`        // RFC 3339
-	Kind            string  `json:"kind,omitempty"` // "manager" for a project's manager, else ""
+	Updated         string  `json:"updated"`           // RFC 3339
+	Created         string  `json:"created,omitempty"` // RFC 3339
+	Kind            string  `json:"kind,omitempty"`    // "manager" for a project's manager, else ""
 	// ZoneFlag says why the thread runs outside its project's zone, e.g. "runs on linux, outside
 	// zone container:podman"; empty when it fits. Zone changes flag threads; they don't stop them.
 	ZoneFlag string `json:"zone_flag,omitempty"`

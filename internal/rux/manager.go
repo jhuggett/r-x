@@ -127,13 +127,15 @@ func (s *server) handleManagerMessage(w http.ResponseWriter, r *http.Request) {
 	s.messageOrStart(w, r, "manager", r.PathValue("id"))
 }
 
-// leadThread is the authority's live lead thread, if any.
+// leadThread is the authority's live lead thread for today, if any: every local day starts a fresh
+// lead session, and earlier days' sessions are kept read-only (days.go).
 func (s *server) leadThread() *thread {
+	today := dayKey(dayNow())
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var best *thread
 	for _, t := range s.threads {
-		if t.meta.Kind == "lead" && t.meta.Status != "destroyed" && t.meta.Status != "destroying" {
+		if t.meta.Kind == "lead" && t.meta.Status != "destroyed" && t.meta.Status != "destroying" && leadDay(&t.meta) == today {
 			if best == nil || t.meta.Created.After(best.meta.Created) {
 				best = t
 			}
@@ -155,7 +157,7 @@ func (s *server) messageOrStart(w http.ResponseWriter, r *http.Request, kind, pi
 	if kind == "lead" {
 		who = "lead"
 	}
-	var req struct{ Text string }
+	var req struct{ Text, Model, Effort string } // model and effort apply when the message starts it
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Text) == "" {
 		httpErr(w, 400, "text is required")
 		return
@@ -182,7 +184,7 @@ func (s *server) messageOrStart(w http.ResponseWriter, r *http.Request, kind, pi
 		}
 		return
 	}
-	t, err := s.createThread(createReq{Project: pid, Prompt: req.Text, Kind: kind})
+	t, err := s.createThread(createReq{Project: pid, Prompt: req.Text, Kind: kind, Model: req.Model, Effort: req.Effort})
 	if err != nil {
 		httpErr(w, errorCode(err), err.Error())
 		return

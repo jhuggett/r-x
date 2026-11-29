@@ -98,3 +98,26 @@ func TestGuestSettingsPrefs(t *testing.T) {
 		t.Fatalf("guest change: %+v", p)
 	}
 }
+
+// The list's view: daily by default, all time when picked; it's kept beside the tree mode.
+func TestPrefsView(t *testing.T) {
+	s, srv := prefsServer(t)
+	var p authapi.Prefs
+	if call(t, "GET", srv.URL+"/api/prefs", nil, &p); p.View != authapi.ViewDaily {
+		t.Fatalf("default view: %+v", p)
+	}
+	if code := call(t, "PUT", srv.URL+"/api/prefs", authapi.PrefsUpdate{View: "all"}, &p); code != 200 || p.View != authapi.ViewAll || p.Tree != authapi.TreeAll {
+		t.Fatalf("set all: %d %+v", code, p)
+	}
+	call(t, "PUT", srv.URL+"/api/prefs", authapi.PrefsUpdate{Tree: "focused"}, &p)
+	if got := loadPrefs(s.dataDir); got.View != authapi.ViewAll || got.Tree != authapi.TreeFocused {
+		t.Fatalf("reload: %+v", got)
+	}
+	if code := call(t, "PUT", srv.URL+"/api/prefs", authapi.PrefsUpdate{View: "weekly"}, nil); code != 400 {
+		t.Fatalf("bad view: %d", code)
+	}
+	call(t, "PUT", srv.URL+"/api/prefs", authapi.PrefsUpdate{View: "daily", Tree: "all"}, &p)
+	if _, err := os.Stat(prefsPath(s.dataDir)); !os.IsNotExist(err) {
+		t.Fatalf("defaults keep a file: %v", err)
+	}
+}

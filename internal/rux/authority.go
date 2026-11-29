@@ -128,6 +128,8 @@ func runAuthority(args []string) {
 		authorityMascot(args)
 	case "tree":
 		authorityTree(args)
+	case "view":
+		authorityView(args)
 	case "logs":
 		follow := len(args) > 0 && (args[0] == "-f" || args[0] == "--follow")
 		if err := showLogs(dir, os.Stdout, follow); err != nil {

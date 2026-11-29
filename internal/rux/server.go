@@ -56,6 +56,7 @@ type server struct {
 	mon          monitorHist                                                                     // the monitor's samples, spend and usage (monitor.go)
 	themeMu      sync.Mutex                                                                      // serializes theme changes (theme.go)
 	prefsMu      sync.Mutex                                                                      // serializes display-preference changes (prefs.go)
+	recap        recaps                                                                          // the day recaps being written (days.go)
 	askModel     func(ctx context.Context, system, user string) (reply, model string, err error) // tests: stands in for Claude
 	selfURL      string                                                                          // the authority's own HTTP URL, once listening
 	started      time.Time                                                                       // when this authority started
@@ -116,6 +117,7 @@ type threadMeta struct {
 	Engine          string    `json:"engine,omitempty"` // "" or claude-code: claude -p; "harness": rux's own agent loop (anthropic/… or openai/… models) via the model proxy
 	CPUs            int       `json:"cpus,omitempty"`   // the guest's rox up --cpus; 0: the default
 	Memory          string    `json:"memory,omitempty"` // the guest's rox up --memory; "": the default
+	Day             string    `json:"day,omitempty"`    // a lead: the local day (YYYY-MM-DD) its session is for; days.go
 }
 
 type storedEvent struct {
@@ -142,6 +144,7 @@ type thread struct {
 	send      chan wireMsg // current runner connection; nil if none
 	cancel    context.CancelFunc
 	cost      float64 // summed total_cost_usd of the thread's result events
+	acts      []int64 // the quarter hours (unix seconds / 900) its log has events in, ascending; days.go
 	authority string  // set on a stand-in for a parent that runs on another authority
 
 	onEvent  func(line []byte) // set by server.attach; called with t.mu held
@@ -261,6 +264,7 @@ func runServe(args []string) {
 	go s.capsLoop()
 	go s.monitorLoop()
 	go s.sleepLoop()
+	go s.recapLoop(context.Background())
 	go fetchContainerStats() // warm the cache so the first monitor view is instant
 	go func() {
 		log.Printf("runner listener on %s (guests use %s)", *runnerListen, s.advertise)
@@ -435,6 +439,7 @@ func openThread(dir string, meta *threadMeta) (*thread, error) {
 			}
 			if se.TS > 0 {
 				t.meta.Updated = time.UnixMilli(se.TS)
+				t.noteActive(se.TS)
 			}
 		}
 		t.events = append(t.events, line)
@@ -463,6 +468,7 @@ func (t *thread) appendLocked(src string, rseq int64, ev json.RawMessage) {
 	line, _ := json.Marshal(se)
 	t.events = append(t.events, line)
 	t.logf.Write(append(line, '\n'))
+	t.noteActive(se.TS)
 	t.meta.Updated = now
 	t.addCost(line)
 	if t.onEvent != nil {
@@ -525,6 +531,7 @@ func (t *thread) view() threadMeta {
 	defer t.mu.Unlock()
 	m := t.meta
 	m.Token = ""
+	m.Kind = publicKind(&m)
 	return m
 }
 
@@ -821,6 +828,9 @@ func (s *server) createThread(req createReq) (*thread, error) {
 		Runtime: req.Runtime, GuestEngine: guestEngine, GuestKind: guestKindKnown, Zone: req.Zone, Guest: req.Guest, SharedGuest: req.Guest != "", Vault: vault, Engine: engine, LocalDir: proj.Dir,
 		CPUs: req.CPUs, Memory: req.Memory,
 	}
+	if req.Kind == "lead" {
+		meta.Day = dayKey(now)
+	}
 	if local {
 		meta.Backend = "local"
 	}
@@ -1010,6 +1020,10 @@ func (s *server) handleMessage(w http.ResponseWriter, r *http.Request) {
 	t := s.get(r.PathValue("id"))
 	if t == nil {
 		httpErr(w, 404, "no such thread")
+		return
+	}
+	if t.view().Kind == authapi.LeadPastKind {
+		httpErr(w, 409, "this is an earlier day's lead session, kept read-only: talk to today's lead (POST /api/lead)")
 		return
 	}
 	if len(req.Images) > 10 {
@@ -1622,6 +1636,9 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("DELETE /api/theme", s.handleThemeReset)
 	app.HandleFunc("GET /api/prefs", s.handlePrefs)
 	app.HandleFunc("PUT /api/prefs", s.handlePrefsUpdate)
+	app.HandleFunc("GET /api/days", s.handleDays)
+	app.HandleFunc("GET /api/days/{date}", s.handleDay)
+	app.HandleFunc("POST /api/days/{date}/recap", s.handleDayRecap)
 	app.HandleFunc("GET /api/pack", s.handlePack)
 	app.HandleFunc("GET /api/capabilities", s.handleCapabilities)
 	app.HandleFunc("POST /api/capabilities", s.handleCapabilitiesRefresh)
