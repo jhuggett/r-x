@@ -26,7 +26,7 @@ func TestMonitorSpec(t *testing.T) {
 	s, _, _ := testServer(t)
 	now := time.Now()
 	p := authapi.Pack{Leader: "mac", Authorities: []authapi.AuthorityInfo{{Name: "mac", Status: "up",
-		Host:   authapi.HostInfo{OS: "darwin", CPUs: 10, Mem: 32 << 30, MemUsed: 16 << 30, Load: 2.5, GuestsMax: 6, GuestsUsed: 1, Caps: []string{"container:apple", "macos", "host"}},
+		Host:   authapi.HostInfo{OS: "darwin", CPUs: 10, Mem: 32 << 30, MemUsed: 16 << 30, Disk: 460 << 30, DiskFree: 2 << 30, Load: 2.5, GuestsMax: 6, GuestsUsed: 1, Caps: []string{"container:apple", "macos", "host"}},
 		Guests: []authapi.GuestInfo{{Name: "g1", Phase: "running", CPU: 40, MemBytes: 1 << 30, Thread: "t1"}}}},
 		Clients: []authapi.ClientInfo{{ID: "c1", Kind: "web", Device: "phone", Authority: "mac", LastSeen: now.UTC().Format(time.RFC3339)}}}
 	for i := 0; i < 5; i++ {
@@ -51,7 +51,10 @@ func TestMonitorSpec(t *testing.T) {
 		}
 	}
 	b, _ := json.Marshal(d.Elements)
-	for _, want := range []string{"phone", "Claude subscription", "Connections", "guest slots", "g1", "can run", "container:apple", "macos"} {
+	if !strings.Contains(string(b), `"tone":"error"`) {
+		t.Errorf("a nearly full disk isn't flagged")
+	}
+	for _, want := range []string{"phone", "Claude subscription", "Connections", "guest slots", "g1", "can run", "container:apple", "macos", "disk free", "disk %", "2 GB free of 460 GB · nearly full"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("dashboard lacks %q", want)
 		}

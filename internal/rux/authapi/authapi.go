@@ -52,8 +52,10 @@ type AuthorityInfo struct {
 type HostInfo struct {
 	OS         string  `json:"os"`
 	CPUs       int     `json:"cpus"`
-	Mem        uint64  `json:"mem"`                // total bytes
-	MemUsed    uint64  `json:"mem_used,omitempty"` // bytes in use, where the host reports it
+	Mem        uint64  `json:"mem"`                 // total bytes
+	MemUsed    uint64  `json:"mem_used,omitempty"`  // bytes in use, where the host reports it
+	Disk       uint64  `json:"disk,omitempty"`      // the size of the volume guests live on, bytes
+	DiskFree   uint64  `json:"disk_free,omitempty"` // bytes free there
 	Load       float64 `json:"load"`
 	GuestsMax  int     `json:"guests_max"`
 	GuestsUsed int     `json:"guests_used"`
