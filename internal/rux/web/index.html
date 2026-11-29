@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#313438">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -787,6 +787,54 @@ body[data-bar] .col { max-width: 1180px; padding: 0 40px; }
 body[data-bar] .tx { padding-top: 24px; gap: 18px; }
 .turn { gap: 16px; }
  (max-width: 899px) { body[data-bar] .col { padding: 0 16px; } }
+/* the composer on a phone (barMode in the script): a compact bar pinned to the bottom, above the
+   keyboard (--kb, from visualViewport): the prompt, then + · the model pill · send. The scrolling
+   content keeps room for it (--cbar-h, set while a bar shows). Not in the desktop agent panel. */
+.mpill, .composer-card .mo, .composer-card .lockico, .msheet-wrap { display: none; }
+.composer-card .extras { display: contents; }
+.nt-chips:empty { display: none; }
+@media (max-width: 899px) {
+  input, textarea, select { font-size: 16px !important; } /* under 16px, iOS Safari zooms in on focus */
+  body:not([data-panel]) #app .composer-card { position: fixed; z-index: 30; left: 10px; right: 10px; bottom: max(8px, env(safe-area-inset-bottom)); width: auto; max-width: none; margin: 0;
+    padding: 10px 8px 8px 8px; gap: 6px; border-radius: 24px; background: var(--raise); border: 1px solid var(--line3); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); opacity: 1; }
+  body[data-kb]:not([data-panel]) #app .composer-card { bottom: calc(var(--kb) + 8px); }
+  body:not([data-panel]) #app .composer-card .prompt { min-height: 0; max-height: 140px; padding: 2px 8px; line-height: 1.45; }
+  body:not([data-panel]) #app .composer-card .attach-strip { padding: 4px 8px 2px; }
+  body:not([data-panel]) #app .composer-card .crow { flex-wrap: nowrap; gap: 8px; }
+  body:not([data-panel]) #app .composer-card .picks, body:not([data-panel]) #app .composer-card .extras { display: none; }
+  body:not([data-panel]) #app .composer-card .attach-btn { width: 36px; height: 36px; flex: none; padding: 0; justify-content: center; border-radius: 50%; border: 1px solid var(--line3); color: var(--text); }
+  body:not([data-panel]) #app .composer-card .attach-btn .de { display: none; }
+  body:not([data-panel]) #app .composer-card .mo { display: block; }
+  body:not([data-panel]) #app .composer-card .mpill:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--line3); font-size: 13.5px; color: var(--bright); white-space: nowrap; }
+  .mpill span { overflow: hidden; text-overflow: ellipsis; } .mpill .eff { color: var(--muted); flex: none; } .mpill svg { color: var(--muted); flex: none; }
+  body:not([data-panel]) #app .composer-card .sendup { width: 36px; height: 36px; flex: none; padding: 0; gap: 0; justify-content: center; border-radius: 50%; background: var(--bright); color: var(--ink); }
+  body:not([data-panel]) #app .composer-card .sendup:disabled { opacity: .35; }
+  body:not([data-panel]) #app .composer-card .sendup.stop { background: var(--bright); color: var(--ink); border: 0; }
+  body:not([data-panel]) #app .composer-card .sendup .sl { display: none; }
+  body:not([data-panel]) #app .composer-card.locked { background: var(--panel); }
+  body:not([data-panel]) #app .composer-card.locked .prompt { padding-right: 52px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body:not([data-panel]) #app .composer-card.locked .crow { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
+  body:not([data-panel]) #app .composer-card.locked .lockico { display: inline-flex; width: 36px; height: 36px; border-radius: 50%; align-items: center; justify-content: center; background: var(--line); color: var(--muted); }
+  body:not([data-panel]) #ftr { padding: 0; border: 0; }
+  body:not([data-panel]) .dp-f { padding: 0; border: 0; }
+  body[data-cbar]:not([data-panel]) #main { padding-bottom: var(--cbar-h); }
+  .msheet-wrap { display: block; position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); }
+  .msheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 75vh; overflow-y: auto; background: var(--raise); border-top: 1px solid var(--line3); border-radius: 20px 20px 0 0;
+    padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(0, 0, 0, .4); }
+  .msheet .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line3); margin: 2px auto 10px; }
+  .msheet h3 { font-size: 12px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 12px 4px 6px; }
+  .msheet h3 small { text-transform: none; letter-spacing: 0; color: var(--faint); margin-left: 6px; }
+  .msheet .opt { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 6px 12px; border-radius: 10px; text-align: left; font-size: 15px; color: var(--text); }
+  .msheet .opt[aria-checked="true"] { background: var(--line); color: var(--bright); }
+  .msheet .opt .ck { width: 16px; flex: none; color: var(--accent); }
+  .msheet .opt small { color: var(--muted); font-size: 12.5px; margin-left: auto; text-align: right; }
+  .msheet .opt:disabled { opacity: .6; }
+  .msheet .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .msheet .chips .opt { width: auto; min-height: 38px; padding: 6px 16px; border-radius: 19px; border: 1px solid var(--line3); font-size: 14.5px; }
+  .msheet .chips .opt[aria-checked="true"] { border-color: var(--accent-dim); background: var(--accent-bg); color: var(--bright); }
+  .msheet .chips .opt:disabled { opacity: 1; }
+  .msheet .ck svg { display: block; }
+}
 </style>
 </head>
 <body data-view="pack" data-mode="work">
@@ -862,6 +910,41 @@ const autogrow = (ta) => {
 };
 const finePointer = matchMedia("(pointer: fine)").matches;
 const wide = matchMedia("(min-width: 900px)");
+// barMode: a phone-sized window (not the desktop's agent panel, an iframe as narrow as a phone),
+// where the composer is a bar pinned to the bottom (the CSS under "the composer on a phone").
+const barMode = () => !wide.matches && !PANEL;
+// syncBar keeps the scrolling content clear of the bar that's showing (--cbar-h on #main), and the
+// latest message in view when the bar grows; kbSync lifts the bar above iOS's keyboard (--kb),
+// which covers the page without resizing it.
+function syncBar() {
+  const card = barMode() ? [...document.querySelectorAll("#app .composer-card")].find(c => c.getClientRects().length) : null;
+  const main = $("#main"), at = main && main.scrollHeight - main.scrollTop - main.clientHeight < 80;
+  const px = card ? Math.ceil(innerHeight - card.getBoundingClientRect().top) + 12 + "px" : "";
+  if (px === (document.body.dataset.cbar ?? "") ) return;
+  if (card) { document.body.dataset.cbar = px; document.documentElement.style.setProperty("--cbar-h", px); } else delete document.body.dataset.cbar;
+  if (at && main.scrollTop > 0) main.scrollTop = main.scrollHeight;
+}
+const barRO = new ResizeObserver(() => syncBar());
+function kbSync() {
+  const vv = visualViewport, kb = vv ? Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) : 0;
+  document.documentElement.style.setProperty("--kb", kb + "px");
+  document.body.toggleAttribute("data-kb", kb > 40);
+  syncBar();
+}
+// On a phone, a conversation scrolled to its end stays there while it reflows: the web font arriving
+// late re-wraps a narrow screen's lines and pushes the latest message under the bar.
+let pinned = false;
+{
+  const m = $("#main");
+  m.addEventListener("scroll", () => { pinned = m.scrollTop > 0 && m.scrollHeight - m.scrollTop - m.clientHeight < 80; }, { passive: true });
+  const ro = new ResizeObserver(() => { if (pinned && barMode()) m.scrollTop = m.scrollHeight; });
+  new MutationObserver(() => { ro.disconnect(); for (const c of m.children) ro.observe(c); }).observe(m, { childList: true });
+  addEventListener("hashchange", () => { pinned = false; });
+}
+visualViewport?.addEventListener("resize", kbSync);
+visualViewport?.addEventListener("scroll", kbSync);
+wide.addEventListener("change", kbSync);
+kbSync();
 
 // ---------- shell: header status strip, footer breadcrumb and hints, sidebar ----------
 let packState = null, packFeedOn = false, packLive = true; // packState: GET /api/pack, kept fresh by the SSE feed (pack and monitor views) or a slow poll
@@ -1271,6 +1354,7 @@ function route() {
   else { location.replace("#/"); }
 }
 addEventListener("hashchange", route);
+addEventListener("hashchange", () => requestAnimationFrame(syncBar)); // a bar that left takes its room with it
 // Global keys: esc goes back to the nav view; there, n starts a thread, p a project, m opens the monitor
 // and , the settings.
 addEventListener("keydown", (e) => {
@@ -1654,7 +1738,7 @@ function showPack() {
       !p.vault_ok ? h("div", { class: "pack-banner err" }, "vault unreachable: cached keys work until their TTL, new credentialed work will fail") : null,
       !live ? h("div", { class: "pack-banner warn" }, "live feed disconnected, reconnecting…") : null].filter(Boolean));
     const seg = (v, label) => h("button", { type: "button", "aria-pressed": packView === v ? "true" : "false", onclick: () => setView(v) }, label);
-    const fopt = (v, label, sub) => h("button", { type: "button", role: "menuitemradio", "aria-checked": prefs.view === v ? "true" : "false", onclick: () => { filterOpen = false; setListView(v).catch(err => alert(err.message)); } },
+    const fopt = (v, label, sub) => h("button", { type: "button", role: "radio", "aria-checked": prefs.view === v ? "true" : "false", onclick: () => { filterOpen = false; setListView(v).catch(err => alert(err.message)); } },
       h("span", { class: "ck" }, prefs.view === v ? ico("M5 12l5 5L20 7", 13, { "stroke-width": 2.4 }) : ""), h("span", {}, label, h("small", {}, sub)));
     toolBox.replaceChildren(...[
       mode === "list" ? h("div", { class: "filt" },
@@ -1920,33 +2004,50 @@ async function sendToLead(text, { images = [], model, effort } = {}) {
 const ICON_FULL = ["M15 3h6v6", "M9 21H3v-6", "M21 3l-7 7", "M3 21l7-7"], ICON_RET = ["M5 4v7a4 4 0 0 0 4 4h11", "M15 10l5 5-5 5"];
 const ICON_RIGHT = "M9 6l6 6-6 6", ICON_DOWN = "M6 9l6 6 6-6";
 const ICON_CLIP = "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48";
-const ICON_UP = ["M12 19V5", "M5 12l7-7 7 7"];
+const ICON_UP = ["M12 19V5", "M5 12l7-7 7 7"], ICON_PLUS = ["M12 5v14", "M5 12h14"], ICON_LOCK = ["M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3"];
 // composer: the one message box, wherever a message is typed: a card with the prompt, then a row
 // with attach, any extra chips, harness, model and effort, and send ↑. enter sends on a computer
 // (shift+enter for a new line), ⌘/ctrl+enter everywhere; images attach by the clip, paste or drop.
+// On a phone (barMode) it's a bar pinned to the bottom: a one-line prompt that grows, then +, one
+// pill with the model and effort (a sheet picks harness, model and effort) and a round send; enter
+// is a new line there, and the extra chips leave the bar (moveExtras puts them elsewhere).
 //   o.size: "big" (the today pane), "normal" (a conversation's reply), "small"
+//   o.short: the placeholder on a phone, when the full one is long (a string or a function)
 //   o.picker: false for none, else modelPicker's options (lock, onChange…)
 //   o.attach: false where the message can't carry images
 //   o.extra: chips between attach and the pickers (the new thread's repo and branch)
 //   o.onSend(text, {images, provider, engine, model, effort}): rejects to keep the text
 //   o.onStop: with stop mode on (setStop) and nothing typed, the button stops the agent
-// setDisabled(reason) locks it with the reason as its placeholder (a read-only conversation).
+// setDisabled(reason, short) locks it with the reason as its placeholder (a read-only conversation).
 function composer(o) {
-  const { placeholder = "", size = "normal", picker = {}, attach = true, extra = [], label = "send", onSend, onStop = null } = o;
-  const input = h("textarea", { class: "prompt " + size, rows: size === "big" ? 3 : 2, placeholder, "aria-label": placeholder.replace(/…$/, "") || "message", "data-k": "composer" });
+  let { placeholder = "", short = "", size = "normal", picker = {}, attach = true, extra = [], label = "send", onSend, onStop = null } = o;
+  const rows = size === "big" ? 3 : 2;
+  const input = h("textarea", { class: "prompt " + size, rows, placeholder, "aria-label": placeholder.replace(/…$/, "") || "message", "data-k": "composer" });
   const mp = picker ? modelPicker(picker) : null;
   const attached = [], strip = h("div", { class: "attach-strip", hidden: true });
   const fileIn = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
-  let busy = false, prepping = false, stopMode = false, reason = "";
+  let busy = false, prepping = false, stopMode = false, reason = "", reasonShort = "";
   const btn = h("button", { type: "button", class: "sendup" + (size === "big" ? "" : " sm"), disabled: true, onclick: () => stopNow() ? onStop() : go() });
   const has = () => !!input.value.trim() || attached.length > 0;
   const stopNow = () => stopMode && onStop && !has() && !reason;
   function sync() {
     const stop = stopNow();
     btn.classList.toggle("stop", stop);
-    btn.replaceChildren(busy ? "sending" : stop ? "stop" : label, stop ? "" : ico(ICON_UP, 15, { "stroke-width": 2.4 }));
+    // the label is hidden on a phone, where the button is a round ↑ (or ■ to stop)
+    btn.replaceChildren(h("span", { class: "sl" }, busy ? "sending" : stop ? "stop" : label), stop ? ico("M7 7h10v10H7z", 15, { class: "mo", fill: "currentColor", "stroke-width": 1 }) : ico(ICON_UP, 15, { "stroke-width": 2.4 }));
+    btn.setAttribute("aria-label", busy ? "sending" : stop ? "stop" : label);
     btn.disabled = !!reason || busy || prepping || (!stop && !has());
   }
+  // The phone's bar and the computer's card differ in the placeholder, the prompt's first height and enter.
+  const val = (v) => typeof v === "function" ? v() : v;
+  function setMode() {
+    const bar = barMode();
+    input.placeholder = reason ? (bar && reasonShort) || reason : (bar && val(short)) || placeholder;
+    input.rows = bar ? 1 : rows;
+    if (input.style.height) autogrow(input);
+  }
+  const onMode = () => { if (input.isConnected) setMode(); else wide.removeEventListener("change", onMode); };
+  wide.addEventListener("change", onMode);
   const drawStrip = () => {
     strip.hidden = !attached.length && !prepping;
     strip.replaceChildren(...attached.map((a, i) => h("div", { class: "th" }, h("img", { src: a.url, alt: a.name }), h("button", { type: "button", "aria-label": "Remove", onclick: () => { attached.splice(i, 1); drawStrip(); sync(); } }, "×"))),
@@ -1966,7 +2067,7 @@ function composer(o) {
   fileIn.addEventListener("change", () => { addImages(fileIn.files); fileIn.value = ""; });
   input.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.items || [])].filter(it => it.kind === "file").map(it => it.getAsFile()).filter(Boolean); if (attach && fs.some(f => f.type.startsWith("image/"))) { e.preventDefault(); addImages(fs); } });
   input.addEventListener("input", () => { autogrow(input); sync(); });
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && (finePointer || e.metaKey || e.ctrlKey)) { e.preventDefault(); go(); } });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && ((finePointer && !barMode()) || e.metaKey || e.ctrlKey)) { e.preventDefault(); go(); } });
   async function go(text = input.value.trim()) {
     if ((!text && !attached.length) || busy || reason) return;
     busy = true; sync();
@@ -1977,28 +2078,71 @@ function composer(o) {
     } catch (err) { if (err) alert(err.message); }
     busy = false; sync();
   }
-  const clip = attach ? h("button", { type: "button", class: "attach-btn", "aria-label": "Attach images", title: "attach images (or paste, or drop)", onclick: () => fileIn.click() }, ico(ICON_CLIP, 17)) : null;
+  const clip = attach ? h("button", { type: "button", class: "attach-btn", "aria-label": "Attach images", title: "attach images (or paste, or drop)", onclick: () => fileIn.click() },
+    ico(ICON_CLIP, 17, { class: "de" }), ico(ICON_PLUS, 18, { class: "mo", "stroke-width": 2 })) : null;
   const picks = h("span", { class: "picks" }, ...(mp ? mp.els : []));
-  const el = h("div", { class: "composer-card " + size }, input, strip, fileIn, h("div", { class: "crow" }, clip, ...extra, picks, btn));
-  sync();
+  const extras = h("span", { class: "extras" }, ...extra);
+  // the phone's one pill: the model's short name and the effort; it opens the sheet
+  const pillM = h("span"), pillE = h("span", { class: "eff" });
+  const pill = h("button", { type: "button", class: "mpill", hidden: !mp, "aria-haspopup": "dialog", onclick: () => modelSheet(mp) }, pillM, pillE, ico(ICON_DOWN, 13));
+  const drawPill = () => { const s = mp.short(); pillM.textContent = s.model; pillE.textContent = s.effort; pillE.hidden = !s.effort; pill.setAttribute("aria-label", "model: " + s.model + (s.effort ? ", effort: " + s.effort : "")); };
+  if (mp) { mp.watch(drawPill); drawPill(); }
+  const lockIco = h("span", { class: "lockico", "aria-hidden": "true" }, ico(ICON_LOCK, 16));
+  const el = h("div", { class: "composer-card " + size }, input, strip, fileIn, h("div", { class: "crow" }, clip, extras, picks, pill, lockIco, btn));
+  barRO.observe(el);
+  setMode(); sync();
   return {
     el, input, mp, addImages,
     send: (t) => go(t),
     focus: () => input.focus(),
     set(t) { input.value = t; autogrow(input); sync(); input.focus(); input.setSelectionRange(t.length, t.length); },
     setStop(on) { stopMode = !!on; sync(); },
-    setDisabled(why = "") {
-      reason = why; input.disabled = !!why; input.placeholder = why || placeholder;
-      el.classList.toggle("locked", !!why); picks.hidden = !!why; if (clip) clip.hidden = !!why; sync();
+    setPlaceholder(full, phone = short) { placeholder = full; short = phone; setMode(); },
+    // moveExtras(home) puts the extra chips in home on a phone, and back in the card on a computer
+    moveExtras(home) { const put = () => (barMode() ? home : extras).append(...extra); put(); wide.addEventListener("change", put); },
+    setDisabled(why = "", whyShort = "") {
+      reason = why; reasonShort = whyShort; input.disabled = !!why; setMode();
+      el.classList.toggle("locked", !!why); picks.hidden = !!why; pill.hidden = !mp || !!why; if (clip) clip.hidden = !!why; sync();
     },
   };
+}
+// modelSheet: the phone's choice of harness, model and effort, a sheet from the bottom. It works the
+// picker's own selects, so the choices and what they change are the computer's.
+function modelSheet(mp) {
+  if (!mp) return;
+  const sheet = h("div", { class: "msheet", role: "dialog", "aria-modal": "true", "aria-label": "harness, model and effort" });
+  const wrap = h("div", { class: "msheet-wrap", onclick: (e) => { if (e.target === wrap) close(); } }, sheet);
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  function close() { wrap.remove(); removeEventListener("keydown", onKey); unwatch(); }
+  // harness and effort are a row of chips, the models a list; "default · use the default model
+  // (currently opus 5.5) …" reads "default · opus 5.5"
+  const section = (title, sel, chips, note = "") => {
+    const opts = [...sel.options];
+    if (!opts.length) return [];
+    const name = (op) => op.textContent.replace(/^default · .*\bcurrently ([^)·,]+).*$/i, "default · $1");
+    return [h("h3", {}, title, note ? h("small", {}, note) : null), h("div", { class: chips ? "chips" : "list", role: "radiogroup", "aria-label": title }, ...opts.map(op => h("button", { type: "button", class: "opt", role: "radio", "aria-checked": String(op.value === sel.value), disabled: sel.disabled && op.value !== sel.value,
+      onclick: () => { if (sel.value !== op.value) { sel.value = op.value; sel.dispatchEvent(new Event("change")); } draw(); if (sel === mp.selects.effort) close(); } },
+      chips ? null : h("span", { class: "ck" }, op.value === sel.value ? ico("M5 12l5 5L20 7", 16, { "stroke-width": 2.4 }) : null), name(op))))];
+  };
+  function draw() {
+    const s = mp.selects;
+    sheet.replaceChildren(h("div", { class: "grab" }),
+      ...section("harness", s.provider, true, s.provider.disabled && mp.locked ? "a thread keeps its agent" : ""),
+      ...section("model", s.model, false),
+      ...(mp.hasEffort() ? section("effort", s.effort, true) : []));
+  }
+  draw();
+  const unwatch = mp.watch(() => draw());
+  addEventListener("keydown", onKey);
+  document.body.append(wrap);
+  sheet.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
 }
 
 // todayPane: the lead's day. o: { full, onSent(leadId), onOpenDay(date), onOpenThread(id), onFull() }.
 function todayPane(o = {}) {
   const hdrDate = h("span"), mascot = h("div", { class: "tm" }), label = h("div", { class: "dlabel" });
   const chips = h("div", { class: "dchips" }), sugg = h("div", { class: "sugg" }), ybox = h("div", { style: "width:100%" }), sofar = h("div", { class: "sofar" });
-  const comp = composer({ placeholder: "talk to your lead agent…", size: "big", onSend: async (text, opts) => { const id = await sendToLead(text, opts); o.onSent?.(id); } });
+  const comp = composer({ placeholder: "talk to your lead agent…", short: () => `Chat with ${leadName()}…`, size: "big", onSend: async (text, opts) => { const id = await sendToLead(text, opts); o.onSent?.(id); } });
   const explain = h("div", { class: "explain" });
   const body = h("div", { class: "today" }, mascot, label, h("div", { class: "dh1" }, "what's on today?"), explain, chips, comp.el, sugg, ybox, sofar);
   const el = h("div", { class: "dpane" },
@@ -2012,6 +2156,7 @@ function todayPane(o = {}) {
     const key = JSON.stringify([td, prev?.date, prev?.threads?.length, prev?.recap?.status, lead?.id, lead?.status, working, name, !!logoOf(), all.map(t => t.id + t.status).join()]);
     if (key === last) return;
     last = key;
+    comp.setPlaceholder("talk to your lead agent…"); // the phone's says the lead's name, which can arrive late
     const d = td ? new Date(td.date + "T12:00:00") : new Date();
     hdrDate.textContent = td?.short || d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }).toLowerCase();
     label.textContent = (td?.long || "").toUpperCase() || d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }).toUpperCase();
@@ -2070,7 +2215,7 @@ function dayPane(date, o = {}) {
     if (key === last) return;
     last = key;
     if (!d) { hdr.replaceChildren(h("b", {}, date)); main.replaceChildren(h("div", { class: "empty" }, err || "loading…")); return; }
-    comp.input.placeholder = `ask ${leadName()} about ${d.label === "yesterday" ? "yesterday" : d.label}…`;
+    comp.setPlaceholder(`ask ${leadName()} about ${d.label === "yesterday" ? "yesterday" : d.label}…`);
     hdr.replaceChildren(...[h("b", {}, d.label), "·", h("span", {}, d.short), h("span", { class: "badge2" }, "past day · read only"), h("span", { class: "spacer" }),
       o.full ? null : h("button", { type: "button", class: "go", style: "color:var(--muted)", title: "full screen (f)", onclick: () => o.onFull?.() }, ico(ICON_FULL, 13), " full screen"),
       h("button", { type: "button", class: "go", onclick: () => o.onBack?.() }, "back to today ›")].filter(Boolean));
@@ -2154,6 +2299,19 @@ const guestSize = (m) => [m.cpus ? plural(m.cpus, "CPU") : "", m.memory || ""].f
 // the model takes one). allow limits the providers; lock fixes the provider (a thread keeps its agent).
 // Models of the API providers are fetched when you first pick them. get() gives { provider, engine, model, effort }:
 // model "" is Claude Code's default, "codex" is Codex's; API models are provider/MODEL.
+// pillModel names a picker model briefly, for the phone's pill: "Opus 5.5", not "default · use the
+// default model (currently …)". The default is the model it resolves to.
+const EFFORT_NAMES = { low: "Low", medium: "Medium", high: "High", xhigh: "XHigh", max: "Max" };
+const prettyModel = (id) => { const w = String(id).replace(/^.*\//, "").replace(/^claude-/, "").replace(/-\d{8}$/, "").replace(/\[.*\]$/, "").split("-");
+  return w[0] ? w[0][0].toUpperCase() + w[0].slice(1) + (w.length > 1 ? " " + w.slice(1).join(".") : "") : String(id); };
+function pillModel(m, p, value) {
+  if (!m) return value ? prettyModel(value) : p?.loading ? "…" : "Default";
+  if (m.value === "default" || m.value === p?.id) {
+    const c = /currently ([^)·,]+)/i.exec(m.description || "");
+    return c ? c[1].trim().replace(/^claude /i, "") : m.resolved ? prettyModel(m.resolved) : p?.id === "codex" ? "Codex" : "Default";
+  }
+  return (m.name || prettyModel(m.value)).replace(/\s*\(.*\)\s*$/, "").replace(/\s+·.*$/, "").replace(/^claude /i, "");
+}
 function modelPicker({ provider, model, effort, allow = null, lock = false, onChange = () => {} }) {
   const provSel = h("select", { class: "sel", "aria-label": "provider type" }), modelSel = h("select", { class: "sel", "aria-label": "model" }), effortSel = h("select", { class: "sel", "aria-label": "effort" });
   const provDdl = h("label", { class: "ddl", title: "provider type" }, provSel), modelDdl = h("label", { class: "ddl model" }, modelSel);
@@ -2191,14 +2349,22 @@ function modelPicker({ provider, model, effort, allow = null, lock = false, onCh
     effortSel.replaceChildren(h("option", { value: "" }, "default"), ...efforts.map(e => h("option", { value: e }, e)));
     cur.effort = efforts.includes(cur.effort) ? cur.effort : "";
     effortSel.value = cur.effort;
+    shown = { model: pillModel(ms.find(x => mval(x) === cur.model), p, cur.model), effort: cur.effort ? EFFORT_NAMES[cur.effort] || cur.effort : "" };
+    watchers.forEach(f => f());
   }
+  let shown = { model: "", effort: "" };
+  const watchers = [];
   provSel.addEventListener("change", () => { cur = { provider: provSel.value, model: "", effort: "" }; fill(); onChange(); });
   modelSel.addEventListener("change", () => { cur.model = modelSel.value; fill(); onChange(); });
-  effortSel.addEventListener("change", () => { cur.effort = effortSel.value; onChange(); });
+  effortSel.addEventListener("change", () => { cur.effort = effortSel.value; shown.effort = cur.effort ? EFFORT_NAMES[cur.effort] || cur.effort : ""; onChange(); watchers.forEach(f => f()); });
   fill();
   if (providerList == null) loadModels().then(() => { if (provSel.isConnected) fill(); });
   return {
     els: [provDdl, modelDdl, effDdl],
+    // for the phone's one pill and its sheet: the short names shown, the three selects, and a
+    // callback whenever the choice (or the list behind it) changes
+    short: () => shown, selects: { provider: provSel, model: modelSel, effort: effortSel }, hasEffort: () => !effDdl.hidden, locked: lock,
+    watch: (f) => { watchers.push(f); return () => watchers.splice(watchers.indexOf(f) >>> 0, 1); },
     get: () => ({ provider: cur.provider, engine: cur.provider === "anthropic" || cur.provider === "openai" ? "harness" : "", model: cur.model, effort: cur.effort }),
     set(m, e, eng) { cur = { provider: providerOf(m, eng), model: m || "", effort: e || "" }; fill(); },
   };
@@ -2274,7 +2440,7 @@ function showNew(pid) {
   api("GET", "/api/pack").then(pk => { const as = (pk.authorities || []).filter(a => a.status !== "down"); if (as.length > 1) { authSel.append(...as.map(a => h("option", { value: a.name }, a.name + (a.name === pk.leader ? " · leader" : "")))); authDdl.hidden = false; } }).catch(() => {});
   // The task: the shared composer, with the repo and branch chips and run in place of send. A new
   // thread's first message has no images, so it has no attach.
-  const comp = composer({ placeholder: "describe the task, paste an issue, or ask a question…", size: "big", label: "run", attach: false,
+  const comp = composer({ placeholder: "describe the task, paste an issue, or ask a question…", short: "describe the task…", size: "big", label: "run", attach: false,
     picker: { provider: saved.provider, model: saved.model, effort: saved.effort }, extra: [repoChip, branchChip], onSend: (text) => run(text) });
   const prompt = comp.input, mp = comp.mp;
   prompt.id = "task";
@@ -2285,13 +2451,15 @@ function showNew(pid) {
   const sizeEl = h("span", { class: "size", title: "the guest's CPUs and memory (empty: the project's defaults)" }, "cpus", cpusIn, "mem", memIn);
   placeSel.addEventListener("change", () => { sizeEl.hidden = placeSel.value === "local"; });
   const runsin = h("span", { class: "runsin" });
+  const chipHome = h("div", { class: "crow nt-chips" }); // the repo and branch chips, on a phone (out of the bar)
   const form = h("form", { class: "nt" },
     h("h1", {}, h("span", { "aria-hidden": "true" }, "›"), " what would you like to do today?"),
     proj ? h("div", { class: "inproj" }, "in project ", h("b", {}, proj.name)) : null,
     h("div", { style: "display:flex;flex-direction:column;gap:10px" },
-      comp.el,
+      comp.el, chipHome,
       h("div", { class: "where" }, h("label", { class: "ddl", title: "where the thread runs" }, placeSel), authDdl, sizeEl, h("span", { class: "spacer" }), runsin)),
     h("section", { "aria-label": "Repository" }, picker.head, picker.list));
+  comp.moveExtras(chipHome);
 
   function update() {
     const r = state.repo.trim(), k = picker.known(r);
@@ -2428,7 +2596,7 @@ async function showLead() {
   $("#main").replaceChildren(h("div", { class: "col" }, h("div", { class: "intro" },
     h("div", {}, h("b", {}, "lead agent")),
     h("div", {}, "Your lead agent works across every project: it talks to their managers, starts work where it's needed, and reports back here. It starts with your first message."))));
-  const comp = composer({ placeholder: "talk to your lead agent…", label: "start", onSend: async (text, opts) => {
+  const comp = composer({ placeholder: "talk to your lead agent…", short: () => `Chat with ${leadName()}…`, label: "start", onSend: async (text, opts) => {
     const id = await sendToLead(text, opts); // starts today's session
     if (location.hash === hash) location.hash = "#/t/" + encodeURIComponent(id);
   } });
@@ -2640,7 +2808,9 @@ function showThread(id, proj = null, sub = null) {
   main.replaceChildren(h("div", { class: "col" }, fromBar, panel?.el, proj || sub ? null : card, txEmpty, tx, working));
 
   const titleEl = h("span", { class: "title" }, proj ? proj.name : "");
-  setFoot(["work", proj ? proj.name : "thread"], [["enter", "send"], ["esc", "leave composer"]]);
+  // the key hints: enter sends, except in a read-only conversation (a sub-agent, an earlier day's lead)
+  const keys = (locked) => locked ? [["esc", "back"]] : [["enter", "send"], ["esc", "leave composer"]];
+  setFoot(["work", proj ? proj.name : "thread"], keys(!!sub));
   const statusHolder = h("span", { style: "display:contents" }), projEl = h("span", { class: "tproj" });
   let commit = ""; // the commit it last pushed, when the transcript says
   const menu = h("div", { class: "menu" }, h("button", { class: "icon-btn", "aria-label": "More", onclick: (e) => { e.stopPropagation(); toggleMenu(); } }, ico(["M5 12h.01", "M12 12h.01", "M19 12h.01"], 18, { "stroke-width": 3 })));
@@ -2688,15 +2858,16 @@ function showThread(id, proj = null, sub = null) {
   $("#ftr-in").replaceChildren(comp.el);
   $("#ftr").hidden = false;
   // Read-only conversations keep the box, locked, saying why.
-  if (sub) comp.setDisabled("a sub-agent's conversation is read-only · message its thread instead");
+  if (sub) comp.setDisabled("a sub-agent's conversation is read-only · message its thread instead", "a sub-agent is read-only");
 
   function setMeta(m) {
     meta = m;
     if (!proj) {
-      titleEl.textContent = m.title; setFoot(["work", projName(m.project), m.title], [["enter", "send"], ["esc", "leave composer"]]);
+      titleEl.textContent = m.title; setFoot(["work", projName(m.project), m.title], keys(!!sub || m.kind === "lead.past"));
     }
     drawHead(m);
-    if (!sub) comp.setDisabled(m.kind === "lead.past" ? "an earlier day's lead session is read-only · talk to today's lead" : "");
+    if (!sub) comp.setDisabled(m.kind === "lead.past" ? "an earlier day's lead session is read-only · talk to today's lead" : "", "past day's lead · read-only");
+    if (m.kind === "lead") comp.setPlaceholder("reply…", `Chat with ${leadName()}…`);
     working.hidden = m.status !== "running";
     if (caughtUp && !document.hidden && !unseen.size) markSeen(m.id, m.replied);
     comp.setStop(m.status === "running");
