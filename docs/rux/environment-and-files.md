@@ -28,3 +28,4 @@ The environment variables rux reads, and where it keeps its files.
 | `~/.rux/threads/`, `~/.rux/actions/` | [authority](serve.md) threads (a thread placed on the host keeps its workspace in `threads/ID/work`) and [actions](actions.md) |
 | `~/.rux/authority.{pid,url,sock,log,json}` | the [authority daemon](serve.md#the-daemon) |
 | `~/.rux/runner/` | the cached guest binary |
+| `~/.rux/push/` | the [Web Push](notifications.md) VAPID key (`vapid.json`) and registered devices (`devices.json`), both 0600 |

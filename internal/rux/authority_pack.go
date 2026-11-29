@@ -340,6 +340,7 @@ func (s *server) attach(t *thread) {
 	t.mu.Lock()
 	id := t.meta.ID
 	t.onEvent = func(line []byte) {
+		s.pushObserve(t, line) // needs input, finished, errored: Web Push (push.go)
 		if !s.hub.active() {
 			return
 		}

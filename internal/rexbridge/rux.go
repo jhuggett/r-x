@@ -19,15 +19,18 @@ var RuxSpecs = map[string]Spec{
 	"thread archive": {Args: "threads+", Mode: "text", Title: "Rux: Archive Threads"},
 	"thread open":    {Skip: true}, // rux_open opens threads
 
-	"authority start":  {Mode: "text", Title: "Rux: Start the Authority"},
-	"authority stop":   {Mode: "text", Title: "Rux: Stop the Authority"},
-	"authority status": {Mode: "text", Title: "Rux: Authority Status"},
-	"authority caps":   {Mode: "text", Title: "Rux: Guest Types This Machine Can Run"},
-	"authority logs":   {Title: "Rux: Follow the Authority's Log"},
-	"authority rename": {Args: "name", Mode: "text", Title: "Rux: Rename the Authority"},
-	"authority mascot": {Skip: true}, // draws in the terminal
-	"authority tree":   {Args: "mode?", Choices: map[string][]string{"mode": {"all", "focused"}}, Mode: "text", Title: "Rux: Show or Set the Tree Rendering"},
-	"authority view":   {Args: "view?", Choices: map[string][]string{"view": {"daily", "all"}}, Mode: "text", Title: "Rux: Show or Set the List View (Daily or All Time)"},
+	"authority start":        {Mode: "text", Title: "Rux: Start the Authority"},
+	"authority stop":         {Mode: "text", Title: "Rux: Stop the Authority"},
+	"authority status":       {Mode: "text", Title: "Rux: Authority Status"},
+	"authority caps":         {Mode: "text", Title: "Rux: Guest Types This Machine Can Run"},
+	"authority logs":         {Title: "Rux: Follow the Authority's Log"},
+	"authority rename":       {Args: "name", Mode: "text", Title: "Rux: Rename the Authority"},
+	"authority mascot":       {Skip: true}, // draws in the terminal
+	"authority tree":         {Args: "mode?", Choices: map[string][]string{"mode": {"all", "focused"}}, Mode: "text", Title: "Rux: Show or Set the Tree Rendering"},
+	"authority view":         {Args: "view?", Choices: map[string][]string{"view": {"daily", "all"}}, Mode: "text", Title: "Rux: Show or Set the List View (Daily or All Time)"},
+	"authority push devices": {Mode: "text", Title: "Rux: Devices That Get Notifications"},
+	"authority push test":    {Args: "device?", Mode: "text", Title: "Rux: Send a Test Notification"},
+	"authority push revoke":  {Args: "device", Mode: "text", Title: "Rux: Stop Notifying a Device"},
 
 	"project ls":   {Mode: "text", Title: "Rux: List Projects"},
 	"project zone": {Args: "project?,types*", Mode: "text", Title: "Rux: Show or Set a Project's Zone"},

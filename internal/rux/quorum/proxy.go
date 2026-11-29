@@ -15,3 +15,23 @@ func (n *Node) MemberURL(name string) (string, bool) {
 
 // AuthHeader is the Authorization header this authority sends to other members.
 func (n *Node) AuthHeader() http.Header { return n.dialHeader() }
+
+// MemberNames are the pack's members: the replicated config's, and the seed the leader gave at
+// join until raft has replicated a newer config.
+func (n *Node) MemberNames() []string {
+	seen := map[string]bool{}
+	var out []string
+	for name := range n.fsm.get().Members {
+		seen[name] = true
+		out = append(out, name)
+	}
+	if st := n.getState(); st != nil {
+		for _, m := range st.Seed {
+			if !seen[m.Name] {
+				seen[m.Name] = true
+				out = append(out, m.Name)
+			}
+		}
+	}
+	return out
+}

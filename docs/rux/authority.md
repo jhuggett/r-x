@@ -28,7 +28,7 @@ branch needs to change here must be called out in its report.
 | `rux agent [PROMPT]` | Today's harness TUI (`runHarness`), in the current context: on the host, or inside a VM. Flags unchanged (`--model`, `--agent-model`, `--effort`). |
 | `rux agent spawn\|ls\|read\|send\|wait\|focus\|stop` | Deprecated (hidden from `rux help`, still run for one release with a notice): see [the replacements](threads-cli.md#deprecated-the-rex-pane-commands). |
 | `rux thread ls\|open\|start\|archive` | The authority's threads by id or name: see [`rux thread`](threads-cli.md#rux-thread). |
-| `rux authority [start\|stop\|status\|logs\|rename\|mascot\|tree\|caps]` | Manage the daemon, name it (`rename NAME`), draw its mascot (`mascot "DESCRIPTION"`, `mascot --reset`) and set the [tree rendering](theming.md#tree-rendering) (`tree all\|focused`). `start --foreground` is what `rux serve` used to be. `rux serve` stays as a hidden alias of `rux authority start --foreground`. |
+| `rux authority [start\|stop\|status\|logs\|rename\|mascot\|tree\|caps\|push]` | Manage the daemon, list, test and revoke the devices that get [notifications](notifications.md) (`push devices\|test\|revoke`), name it (`rename NAME`), draw its mascot (`mascot "DESCRIPTION"`, `mascot --reset`) and set the [tree rendering](theming.md#tree-rendering) (`tree all\|focused`). `start --foreground` is what `rux serve` used to be. `rux serve` stays as a hidden alias of `rux authority start --foreground`. |
 | `rux quorum create\|join HOST\|leave\|status\|promote HOST\|policy` | Pack membership (see below). |
 | `rux PROMPT...` | Gone: an unknown command (exit 2). Use `rux agent` or `rux claude`. |
 
