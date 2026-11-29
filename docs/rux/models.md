@@ -38,12 +38,7 @@ and rix signs it in with what `rix auth claude` stored.
 
 ### Examples
 
-```
-rux agent --model anthropic/claude-opus-5-5
-rux agent --model openai/gpt-5 --agent-model openrouter/qwen/qwen3-coder
-rux agent --model ollama/qwen3-coder          # a local model, no key
-rux agent --model claude-code                 # Claude Code, with your Claude subscription
-```
+These names are a thread's model (the web app's model picker, `POST /api/threads` `model`): `anthropic/claude-opus-5-5`, `openai/gpt-5`, `claude-code`, `codex`. (`rux agent --model` went with the in-process harness; see [lead and sub-agents](lead-and-sub-agents.md#what-happened-to-the-in-process-harness).)
 
 ### Claude and effort
 

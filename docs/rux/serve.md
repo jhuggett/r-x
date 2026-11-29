@@ -334,7 +334,7 @@ A thread's **engine** is chosen with `"engine"` on `POST /api/threads`:
 
 `rux headless` speaks claude's stream-json on stdin and stdout, so the runner, the thread store and the
 app need no changes. It has the harness's coding tools in the thread's directory plus the authority's MCP
-tools. It's what `rux agent --headless` should run too (the command is hidden for now).
+tools. (`rux agent --headless`, its old alias, went with the in-process harness.)
 Limits: a restarted harness agent replays only the text of its last 20 turns, not its tool history;
 cost isn't tracked (`cost` stays 0); a model change on a running harness thread takes effect only on
 restart; other providers (OpenRouter, Ollama, …) aren't served by the proxy yet.

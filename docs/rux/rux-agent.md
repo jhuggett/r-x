@@ -5,7 +5,7 @@ sidebar:
 
 # rux agent
 
-`rux agent spawn`, `ls`, `read`, `send`, `wait`, `focus` and `stop` let your own Claude Code or Codex session orchestrate sub-agents in Rex panes. They have no daemon: state is one JSON file per agent. A first argument that is not one of these is a prompt: `rux agent "fix the bug"` opens the [harness](lead-and-sub-agents.md) in the current context (on the host, or inside a VM), and `rux agent` alone opens it empty. Bare `rux` is the [authority TUI](authority-tui.md).
+`rux agent spawn`, `ls`, `read`, `send`, `wait`, `focus` and `stop` let your own Claude Code or Codex session orchestrate sub-agents in Rex panes. They have no daemon: state is one JSON file per agent. They are deprecated (see [the table](threads-cli.md#deprecated-the-rex-pane-commands)). Any other argument, or none, is a conversation with an authority thread: `rux agent` alone talks to the authority's lead, or to the manager of the project you're in, and `rux agent PROJECT|THREAD|THREAD/SUB` to that one (see [lead and sub-agents](lead-and-sub-agents.md)). Bare `rux` is the [authority TUI](authority-tui.md).
 
 ## Orchestrating from Claude Code or Codex (`rux agent`)
 
@@ -80,6 +80,6 @@ These apply to guests started by `rux agent spawn`:
 
 - GitHub repos are cloned over SSH, with your key from rix's Git agent, so private repos work and agents can push.
 - Without a branch, rox uses the repo's default branch.
-- New container guests get 4 GB of memory (`rux agent spawn --memory` changes it; the harness always uses 4 GB): an agent and a project's installs need more than Apple container's 1 GB default.
+- New container guests get 4 GB of memory (`rux agent spawn --memory` changes it): an agent and a project's installs need more than Apple container's 1 GB default.
 
 See [rox](../rox/index.md) for guest types and [rix](../rix/index.md) for the Git agent.

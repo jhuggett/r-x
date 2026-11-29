@@ -273,7 +273,7 @@ func (m *Model) simpleHint(n *node) string {
 	case n.th != nil:
 		return "no chat in rux --simple: rux agent " + n.th.ID + " talks to it"
 	case n.kind == colLeader:
-		return "no chat in rux --simple: rux agent, outside a project, talks to the lead"
+		return "no chat in rux --simple: rux agent lead talks to it"
 	case n.kind == colProject && !n.scratch:
 		return "no chat in rux --simple: rux agent " + n.project + " talks to its manager"
 	case n.sub != nil:

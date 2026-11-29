@@ -130,9 +130,9 @@ T-rex. Both come from the first-run setup, which the TUI and the web app run thr
 
 The TUI's setup is a screen with a name field (default: the host name), a "Describe your agent (blank
 keeps the T-rex)" field, a spinner while the model draws, then a preview you accept, regenerate or drop.
-The web app shows the same steps full-screen. `rux agent` runs the same screen before the harness opens
-when the authority has no name and there is a terminal. The name shows in the TUI header and the web
-app's header, and is what the harness lead calls itself; see [serve](serve.md#your-authoritys-name-and-mascot-first-run).
+The web app shows the same steps full-screen. `rux agent` runs the same screen before the conversation opens
+when the authority has no name and there is a terminal. The name shows in the TUI header, the web
+app's header and `rux agent`'s welcome, and is what the lead calls itself; see [serve](serve.md#your-authoritys-name-and-mascot-first-run).
 
 Settings change all of this later, along with the **theme** (`GET|PUT|DELETE /api/theme`, saved in
 `theme.json`, published as `theme` and `persona` events on the pack feed); see [settings and themes](theming.md).

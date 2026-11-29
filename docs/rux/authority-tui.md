@@ -7,7 +7,11 @@ sidebar:
 
 Bare `rux` opens the authority TUI: a node graph of your pack, **leader → project agents → threads**, with a preview of whatever is selected, and a monitor of who is connected and what is running where. It starts the local [authority](authority.md) if it isn't running, then attaches to it (the pack leader when you're in a pack). The web app has the same view at **pack**, from the same data.
 
-For the single-window lead-and-sub-agents harness, use [`rux agent`](lead-and-sub-agents.md).
+To talk to one agent full screen without the nav view, use [`rux agent`](lead-and-sub-agents.md): the same conversation view, on its own.
+
+## rux --simple
+
+`rux --simple` is the authority TUI with no chat at all: the nav view (list or tree), MONITOR and SETTINGS. There is no agent panel beside the list, typing on a project doesn't start its manager, and `enter` on a thread, a project, the leader or a sub-agent shows, in the footer, the `rux agent` command that talks to it (`rux agent t-8f2c1a`, `rux agent api`, `rux agent t-8f2c1a/s-1`) instead of opening a conversation. Everything else (new threads and projects, the monitor, shells into guests, settings) works as usual.
 
 ## The window
 
@@ -59,9 +63,9 @@ The columns:
 
 ### Conversation
 
-`enter` on a thread opens it. It looks and works like a thread in `rux agent`, with the same renderer: markdown text, tool calls with their results under `└`, a spinner and a "working… esc to interrupt" line, messages from other agents as `◂ name`, and errors in red. Type in the box at the bottom and press `enter` to send a message (`POST /api/threads/{id}/messages`). Click a tool call (or press `ctrl+e` for all of them) to open it. `↑`/`↓`/`pgup`/`pgdown`/`home`/`end` and the mouse wheel scroll. The header shows the path as `‹ project › thread` (click `‹` to go back). `esc` interrupts a working thread (`POST /api/threads/{id}/interrupt`) and, otherwise, returns to the nav view; `tab` returns without interrupting. A sub-agent's conversation is read-only.
+`enter` on a thread opens it. It is the view [`rux agent`](lead-and-sub-agents.md#the-window) draws, from the same package (`internal/rux/chatview`): a status line, markdown text, tool calls with their results under `└`, rux ui cards, a spinner and a "working… esc to interrupt" line, messages from other agents as `◂ name`, errors in red, the thread's sub-agents in a strip above the prompt (`ctrl+n` / `ctrl+p` or a click switch to one, read-only), and the prompt in a rounded box. `ctrl+o` opens its commands and `?` (on an empty prompt) its shortcuts. Type in the box at the bottom and press `enter` to send a message (`POST /api/threads/{id}/messages`). Click a tool call (or press `ctrl+e` for all of them) to open it. `↑`/`↓`/`pgup`/`pgdown`/`home`/`end` and the mouse wheel scroll. The header shows the path as `‹ project › thread` (click `‹` to go back). `esc` interrupts a working thread (`POST /api/threads/{id}/interrupt`) and, otherwise, returns to the nav view; `tab` returns without interrupting. A sub-agent's conversation is read-only.
 
-A project with no manager opens the same view, titled *manager · project · not started*, with a hint and the box "Tell the manager what to do". `enter` sends the first message: it shows as your message with the starting spinner, and when the API returns the manager's thread the view switches to it and its events stream in. If starting fails, the text goes back into the box and the error shows in the transcript. `esc` returns to the graph.
+A project with no manager (or the leader, with no lead yet) opens the same view, titled *project › manager* with the status *not started*, showing the welcome (the mascot, and what the manager or lead does) and the box "Tell the manager what to do". `enter` sends the first message: it shows as your message with the starting spinner, and when the API returns the manager's thread the view switches to it and its events stream in. If starting fails, the text goes back into the box and the error shows in the transcript. `esc` returns to the graph.
 
 ### New thread
 
