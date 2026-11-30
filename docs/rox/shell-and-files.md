@@ -36,7 +36,8 @@ rox forward NAME PORT|LOCAL:GUEST... [-S HOST]
 
 Forwards `localhost:LOCAL` on this machine to `localhost:GUEST` in the guest until Ctrl-C (`PORT` means
 the same number on both sides). Ports are 1–65535. For a guest on another host, the guest must be on
-the tailnet. To expose a port publicly, use [`rox funnel`](funnels-and-tailscale.md#rox-funnel).
+the tailnet. To keep a port reachable on your tailnet, use [`rox serve`](funnels-and-tailscale.md#rox-serve); to expose it
+publicly, use [`rox funnel`](funnels-and-tailscale.md#rox-funnel).
 
 ## rox cp
 

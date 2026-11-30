@@ -47,6 +47,18 @@ func DecodeAt(evs []json.RawMessage, ts []int64) Data {
 		str := func(k string) string { s, _ := ev[k].(string); return s }
 		num := func(k string) float64 { f, _ := ev[k].(float64); return f }
 		switch str("type") {
+		case "rux_feedback": // a friend's note (members.go); the agent doesn't see it
+			about := ""
+			if a := str("about"); a != "" {
+				about = " (on " + a + ")"
+			}
+			r.Add(harness.Entry{Kind: "note", UI: str("fid"), Text: "💬 " + cmpOr(str("name"), str("login")) + about + ": " + str("text") + " · send it on from the web app"})
+		case "rux_feedback_sent":
+			for i := range r.Entries {
+				if r.Entries[i].Kind == "note" && r.Entries[i].UI == str("fid") {
+					r.Entries[i].Text = strings.TrimSuffix(r.Entries[i].Text, " · send it on from the web app") + " · ✓ sent to the agent"
+				}
+			}
 		case "rux_queued":
 			// Sent, not yet handed to the agent (a wake or a turn away): shown until its rux_user.
 			if mid := str("mid"); mid != "" && !announced[mid] {
@@ -88,6 +100,12 @@ func DecodeAt(evs []json.RawMessage, ts []int64) Data {
 					break
 				}
 			}
+		case "rux_pr":
+			verb := "opened"
+			if ex, _ := ev["existing"].(bool); ex {
+				verb = "updated"
+			}
+			r.Add(harness.Entry{Kind: "note", Text: fmt.Sprintf("⇡ pull request %s: #%d %s · %s", verb, int(num("number")), str("title"), str("url"))})
 		case "rux_interrupt":
 			r.Add(harness.Entry{Kind: "note", Text: "Interrupted"})
 		case "rux_native":

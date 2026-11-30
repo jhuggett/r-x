@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -15,10 +16,49 @@ import (
 
 var errGuestGone = errors.New("this thread's guest is gone, and it runs in a guest rux didn't start, so rux can't replace it")
 
-// guestGone reports whether rox output says the named workspace doesn't exist.
+// goneRe matches rox's errors for a guest that's gone: it has no record of the workspace, or
+// it has one but the container, VM or machine behind it was deleted.
+var goneRe = regexp.MustCompile(`No managed workspace|The .+ for rv-\S+ no longer exists\. Remove the workspace with rox down`)
+
+// guestGone reports whether rox output says the named workspace, or what it ran in, doesn't exist.
 func guestGone(out string) bool {
-	return strings.Contains(ansiRe.ReplaceAllString(out, ""), "No managed workspace")
+	return goneRe.MatchString(ansiRe.ReplaceAllString(out, ""))
 }
+
+// noGuestMadeLocked reports whether t's latest rox up exited with an error before it named a
+// guest, such as when it refused its arguments, so there's nothing to remove. rox names the
+// guest when starting it fails too. An empty meta.Guest alone doesn't say this: rox up may
+// still be running, or have been killed. It reads the log, so it holds across restarts and
+// after a failed removal. Hold t.mu.
+func (t *thread) noGuestMadeLocked() bool {
+	if t.meta.Guest != "" {
+		return false
+	}
+	unnamed, none := false, false
+	for _, l := range t.events {
+		var se struct {
+			Src string
+			Ev  struct{ Type, Name, Text string }
+		}
+		if json.Unmarshal(l, &se) != nil || se.Src != "rux" {
+			continue
+		}
+		switch se.Ev.Type {
+		case "rux_reprovision", "rux_runner_connected":
+			unnamed, none = false, false
+		case "rux_guest":
+			unnamed, none = se.Ev.Name == "", false
+		case "rux_error":
+			if why, ok := strings.CutPrefix(se.Ev.Text, roxUpFailed); ok && unnamed {
+				none = !strings.HasPrefix(why, "signal:")
+			}
+		}
+	}
+	return none
+}
+
+// roxUpFailed starts the rux_error event that ends a failed rox up.
+const roxUpFailed = "rox up failed: "
 
 const (
 	recapTurns = 10

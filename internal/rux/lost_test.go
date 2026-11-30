@@ -42,8 +42,10 @@ func waitStatus(t *testing.T, th *thread, want string) {
 
 func TestGuestGone(t *testing.T) {
 	for out, want := range map[string]bool{
-		"✗ rox: No managed workspace named rv-x here or on any known host.": true,
-		"\x1b[31mNo managed workspace named x\x1b[0m":                       true,
+		"✗ rox: No managed workspace named rv-x here or on any known host.":                                                       true,
+		"\x1b[31mNo managed workspace named x\x1b[0m":                                                                             true,
+		"✗ rox: The container for rv-host-094aba6be153 no longer exists. Remove the workspace with rox down rv-host-094aba6be153": true,
+		"✗ rox: Could not inspect container rv-host-094aba6be153: timed out":                                                      false,
 		"connection refused": false,
 		"":                   false,
 	} {
@@ -149,5 +151,71 @@ func TestLostSharedGuestRefuses(t *testing.T) {
 	}
 	if countCalls(log, "up") != 0 || th.view().Status != "lost" {
 		t.Fatal("a shared guest must not be re-provisioned")
+	}
+}
+
+// A manager whose rox up failed before making a guest can be removed, so the project can start another.
+func TestDestroyWhenNoGuestWasMade(t *testing.T) {
+	s, mgr, _, log := removeServer(t)
+	if err := os.WriteFile(s.roxBin, []byte("#!/bin/sh\necho \"$@\" >> "+log+"\necho 'rox: error: unrecognized arguments: --agents' >&2\nexit 2\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mgr.mu.Lock()
+	mgr.meta.Guest, mgr.meta.Status = "", "provisioning"
+	mgr.mu.Unlock()
+	s.provisionRox(mgr)
+	if st := mgr.view().Status; st != "failed" {
+		t.Fatalf("status after rox up = %s", st)
+	}
+	// A removal that failed before this was handled left these behind.
+	mgr.event(ruxEv("rux_error", "text", "don't know this thread's guest name"))
+
+	// It's still recognised when the authority restarts and reads the log back.
+	mgr, err := openThread(mgr.dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.threads["m1"] = mgr
+	if s.managerFor("p1") != mgr {
+		t.Fatal("the failed manager should still be the project's")
+	}
+	s.destroyThread(mgr)
+	waitStatus(t, mgr, "destroyed")
+	if n := countCalls(log, "down"); n != 0 {
+		t.Errorf("rox down ran %d times", n)
+	}
+	if m := s.managerFor("p1"); m != nil {
+		t.Errorf("a removed manager blocks a new one: %+v", m.view())
+	}
+}
+
+// With no guest name, a thread is only removed when its latest rox up is known to have made no guest.
+func TestNoGuestMade(t *testing.T) {
+	guest := func(name string) []byte { return ruxEv("rux_guest", "name", name) }
+	upErr := func(why string) []byte { return ruxEv("rux_error", "text", roxUpFailed+why) }
+	for name, c := range map[string]struct {
+		events [][]byte
+		want   bool
+	}{
+		"rox up still running":   {nil, false},
+		"rox up failed":          {[][]byte{guest(""), upErr("exit status 2")}, true},
+		"rox up killed":          {[][]byte{guest(""), upErr("signal: killed")}, false},
+		"rox up worked, no name": {[][]byte{guest("")}, false},
+		"a guest was named":      {[][]byte{guest("rv-x-0123456789ab"), upErr("exit status 1")}, false},
+		"a new rox up running":   {[][]byte{guest(""), upErr("exit status 2"), ruxEv("rux_reprovision", "text", "x")}, false},
+		"a runner connected":     {[][]byte{guest(""), upErr("exit status 2"), ruxEv("rux_runner_connected")}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, th, _ := testServer(t)
+			th.mu.Lock()
+			defer th.mu.Unlock()
+			th.meta.Guest = ""
+			for _, e := range c.events {
+				th.appendLocked("rux", 0, e)
+			}
+			if got := th.noGuestMadeLocked(); got != c.want {
+				t.Errorf("noGuestMade = %v, want %v", got, c.want)
+			}
+		})
 	}
 }

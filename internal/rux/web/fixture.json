@@ -15,7 +15,7 @@
        "host": {"os": "darwin", "cpus": 12, "mem": 34359738368, "load": 2.4, "guests_max": 6, "guests_used": 2},
        "guests": [
          {"name": "rv-web-mgr-1a2b", "phase": "running", "backend": "sbx", "cpu": 3.2, "mem_bytes": 805306368, "mem_limit": 4294967296, "thread": "t-mgr-web"},
-         {"name": "rv-web-w1-3c4d", "phase": "running", "backend": "sbx", "cpu": 61.5, "mem_bytes": 2147483648, "mem_limit": 4294967296, "thread": "t-w1"}
+         {"name": "rv-web-w1-3c4d", "phase": "running", "backend": "sbx", "cpu": 61.5, "mem_bytes": 2147483648, "mem_limit": 4294967296, "thread": "t-w1", "exposed": [{"port": 3000, "https": 8443, "path": "/app", "url": "https://mac.tail1234.ts.net:8443/app", "access": "tailnet"}, {"port": 5173, "https": 443, "path": "/", "url": "https://mac.tail1234.ts.net/", "access": "public"}]}
        ],
        "threads": [
          {"id": "t-mgr-web", "project": "p-web", "kind": "manager", "title": "web app manager", "status": "running", "authority": "mac", "guest": "rv-web-mgr-1a2b", "placement": {}, "subagents": [], "cost": 1.84, "updated": "2026-11-28T09:58:00Z"},

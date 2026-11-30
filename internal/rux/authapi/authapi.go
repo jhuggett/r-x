@@ -3,6 +3,8 @@
 // format; the web app mirrors them. See docs/rux/authority.md.
 package authapi
 
+import "fmt"
+
 // Pack is the GET /api/pack response: the leader's view of every authority.
 type Pack struct {
 	Leader      string          `json:"leader"`
@@ -34,6 +36,27 @@ type GuestInfo struct {
 	MemBytes int64   `json:"mem_bytes"`
 	MemLimit int64   `json:"mem_limit,omitempty"`
 	Thread   string  `json:"thread,omitempty"` // the thread ID using it
+	// Exposed are the guest's ports the host's Tailscale serves: rox serve (tailnet) and rox funnel (public).
+	Exposed []Exposure `json:"exposed,omitempty"`
+}
+
+// Exposure is a guest port that the host's Tailscale serves at URL: guest port Port, at HTTPS port
+// HTTPS and Path of the host's tailnet name. Access is "tailnet" (rox serve) or "public" (rox funnel).
+type Exposure struct {
+	Port   int    `json:"port"`
+	HTTPS  int    `json:"https"`
+	Path   string `json:"path,omitempty"`
+	URL    string `json:"url"`
+	Access string `json:"access"`
+}
+
+// Ports is the exposure as internal:external, with the path when it isn't /: 3000:8443/app.
+func (e Exposure) Ports() string {
+	s := fmt.Sprintf("%d:%d", e.Port, e.HTTPS)
+	if e.Path != "" && e.Path != "/" {
+		s += e.Path
+	}
+	return s
 }
 
 // AuthorityInfo is one authority in the pack.
@@ -52,8 +75,10 @@ type AuthorityInfo struct {
 type HostInfo struct {
 	OS         string  `json:"os"`
 	CPUs       int     `json:"cpus"`
-	Mem        uint64  `json:"mem"`                // total bytes
-	MemUsed    uint64  `json:"mem_used,omitempty"` // bytes in use, where the host reports it
+	Mem        uint64  `json:"mem"`                 // total bytes
+	MemUsed    uint64  `json:"mem_used,omitempty"`  // bytes in use, where the host reports it
+	Disk       uint64  `json:"disk,omitempty"`      // the size of the volume guests live on, bytes
+	DiskFree   uint64  `json:"disk_free,omitempty"` // bytes free there
 	Load       float64 `json:"load"`
 	GuestsMax  int     `json:"guests_max"`
 	GuestsUsed int     `json:"guests_used"`

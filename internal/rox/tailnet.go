@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -14,7 +13,8 @@ import (
 	"github.com/rex-agents/r-x/internal/ui"
 )
 
-// Funnels: Tailscale on the launcher serves a guest port on the internet, through an SSH tunnel.
+// Exposures: Tailscale on the launcher serves a guest port at an https:// URL, through an SSH
+// tunnel to the guest. A funnel (rox funnel) is public; a serve (rox serve) reaches only the tailnet.
 
 var FunnelPorts = []int{443, 8443, 10000}
 
@@ -26,7 +26,7 @@ func tailscaleCLI() (string, error) {
 	if sys.IsFile(app) {
 		return app, nil
 	}
-	return "", errors.New("Install Tailscale on this machine to funnel guest ports. Rex's own tailnet node can't funnel")
+	return "", errors.New("Install Tailscale on this machine to serve or funnel guest ports. Rex's own tailnet node can't")
 }
 
 // The binary in Tailscale.app starts the GUI without a terminal, as under the service, unless this is set.
@@ -55,13 +55,77 @@ func tailscaleJSON(args ...string) (map[string]any, error) {
 	return v, nil
 }
 
-func funnelTarget(f *Funnel) string { return fmt.Sprintf("http://127.0.0.1:%d", f.Local) }
+// exposureKind says whether exposures are public (funnels) or tailnet-only (serves), and holds
+// what differs between them: the guest's list, the tailscale and rox subcommands and the wording.
+type exposureKind struct {
+	public bool
+	// command is both the rox and the tailscale subcommand: funnel or serve.
+	command string
+	// verb, noun and past word messages: "funnels"/"funnel"/"funneled", "serves"/"serve"/"served".
+	verb, noun, past string
+}
 
-func funnelPathArgs(f *Funnel) []string {
-	if f.Path != "/" {
-		return []string{"--set-path=" + f.Path}
+var (
+	funnelKind = exposureKind{public: true, command: "funnel", verb: "funnels", noun: "funnel", past: "funneled"}
+	serveKind  = exposureKind{public: false, command: "serve", verb: "serves", noun: "serve", past: "served"}
+	// exposureKinds are every kind, funnels first.
+	exposureKinds = []exposureKind{funnelKind, serveKind}
+)
+
+func (k exposureKind) of(g *Guest) []*Exposure {
+	if k.public {
+		return g.Funnels
+	}
+	return g.Serves
+}
+
+func (k exposureKind) set(g *Guest, list []*Exposure) {
+	if list == nil {
+		list = []*Exposure{}
+	}
+	if k.public {
+		g.Funnels = list
+	} else {
+		g.Serves = list
+	}
+}
+
+// access is the ls column: who can open the URL.
+func (k exposureKind) access() string {
+	if k.public {
+		return "public"
+	}
+	return "tailnet"
+}
+
+func exposureTarget(e *Exposure) string { return fmt.Sprintf("http://127.0.0.1:%d", e.Local) }
+
+func exposurePathArgs(e *Exposure) []string {
+	if e.Path != "/" {
+		return []string{"--set-path=" + e.Path}
 	}
 	return nil
+}
+
+// onArgs is the tailscale argv that serves e in the background: tailscale serve keeps it on the
+// tailnet, and tailscale funnel also puts it on the internet.
+func (k exposureKind) onArgs(e *Exposure) []string {
+	args := append([]string{k.command, "--bg", "--yes", fmt.Sprintf("--https=%d", e.HTTPS)}, exposurePathArgs(e)...)
+	return append(args, exposureTarget(e))
+}
+
+func (k exposureKind) offArgs(e *Exposure) []string {
+	args := append([]string{k.command, "--yes", fmt.Sprintf("--https=%d", e.HTTPS)}, exposurePathArgs(e)...)
+	return append(args, "off")
+}
+
+// exposureURL is where Tailscale serves path on https port of the machine named dns.
+func exposureURL(dns string, https int, path string) string {
+	url := "https://" + dns
+	if https != 443 {
+		url += fmt.Sprintf(":%d", https)
+	}
+	return url + path
 }
 
 type handlerKey struct {
@@ -74,48 +138,120 @@ type handler struct {
 	public bool
 }
 
-func funnelHandlers() (map[handlerKey]handler, error) {
-	status, err := tailscaleJSON("funnel", "status")
+// serveStatus is what this machine's Tailscale serves, from tailscale serve status --json.
+type serveStatus struct {
+	handlers map[handlerKey]handler
+	// public are the HTTPS ports Funnel is on for. Funnel is on or off for a whole port.
+	public map[int]bool
+	// tcp are ports Tailscale forwards as raw TCP, not as HTTPS sites.
+	tcp map[int]bool
+}
+
+func tailscaleServeStatus() (serveStatus, error) {
+	status, err := tailscaleJSON("serve", "status")
 	if err != nil {
-		return nil, err
+		return serveStatus{}, err
 	}
-	public := map[string]bool{}
+	return parseServeStatus(status), nil
+}
+
+func keyPort(key string) int {
+	port, _ := strconv.Atoi(key[strings.LastIndexByte(key, ':')+1:])
+	return port
+}
+
+func parseServeStatus(status map[string]any) serveStatus {
+	st := serveStatus{handlers: map[handlerKey]handler{}, public: map[int]bool{}, tcp: map[int]bool{}}
 	if allow, ok := status["AllowFunnel"].(map[string]any); ok {
 		for key, allowed := range allow {
 			if allowed == true {
-				public[key[strings.LastIndexByte(key, ':')+1:]] = true
+				st.public[keyPort(key)] = true
 			}
 		}
 	}
-	handlers := map[handlerKey]handler{}
+	if tcp, ok := status["TCP"].(map[string]any); ok {
+		for key, v := range tcp {
+			if m, _ := v.(map[string]any); m != nil {
+				if forward, _ := m["TCPForward"].(string); forward != "" {
+					st.tcp[keyPort(key)] = true
+				}
+			}
+		}
+	}
 	web, _ := status["Web"].(map[string]any)
 	for key, site := range web {
-		port := key[strings.LastIndexByte(key, ':')+1:]
-		https, _ := strconv.Atoi(port)
+		https := keyPort(key)
 		siteMap, _ := site.(map[string]any)
 		hs, _ := siteMap["Handlers"].(map[string]any)
 		for p, h := range hs {
 			hm, _ := h.(map[string]any)
 			proxy, _ := hm["Proxy"].(string)
-			handlers[handlerKey{https, p}] = handler{proxy, public[port]}
+			st.handlers[handlerKey{https, p}] = handler{proxy, st.public[https]}
 		}
 	}
-	return handlers, nil
+	return st
 }
 
-func funnelSocket(g *Guest, f *Funnel) string {
-	return filepath.Join(g.Runtime(), fmt.Sprintf("f%d", f.Port))
+// checkExposure finds what stops guest name from adding a k exposure of port at https and path:
+// rox's own exposures in guests, then what Tailscale already serves. It returns the guest's
+// exposure of that kind at the same address, which the new one replaces.
+func checkExposure(k exposureKind, name string, guests []*Guest, st serveStatus, port, https int, path string) (*Exposure, error) {
+	var previous *Exposure
+	ours := map[handlerKey]bool{}
+	for _, o := range guests {
+		for _, kk := range exposureKinds {
+			for _, e := range kk.of(o) {
+				ours[handlerKey{e.HTTPS, e.Path}] = true
+				switch {
+				case kk != k && o.Name == name && e.Port == port:
+					return nil, fmt.Errorf("Port %d of %s is already %s at %s (%s). Remove it first with rox %s remove %s %d",
+						port, name, kk.past, e.URL, kk.access(), kk.command, name, port)
+				case kk != k && e.HTTPS == https:
+					return nil, fmt.Errorf("%s already %s HTTPS port %d to the %s, and Tailscale makes a whole port public or tailnet-only. Pick another with --https",
+						o.Name, kk.verb, https, map[bool]string{true: "internet", false: "tailnet"}[kk.public])
+				case kk == k && e.HTTPS == https && e.Path == path:
+					if o.Name != name {
+						return nil, fmt.Errorf("%s already %s port %d at %s. Pick another with --https or --path", o.Name, kk.verb, https, path)
+					}
+					previous = e
+				}
+			}
+		}
+	}
+	if st.tcp[https] {
+		return nil, fmt.Errorf("Tailscale already forwards TCP port %d. Pick another with --https, or turn it off with tailscale serve", https)
+	}
+	if h, ok := st.handlers[handlerKey{https, path}]; ok && previous == nil {
+		return nil, fmt.Errorf("Tailscale already serves %s on port %d at %s. Pick another with --https or --path, or turn it off with tailscale %s", h.proxy, https, path, k.command)
+	}
+	for key, h := range st.handlers {
+		if key.https != https || ours[key] {
+			continue
+		}
+		if k.public && !h.public {
+			return nil, fmt.Errorf("Tailscale serves %s on port %d at %s to the tailnet only, and Funnel would make it public too. Pick another with --https", h.proxy, https, key.path)
+		}
+		if !k.public && h.public {
+			return nil, fmt.Errorf("Tailscale funnels %s on port %d at %s, and serving the port would take it off the internet. Pick another with --https", h.proxy, https, key.path)
+		}
+	}
+	return previous, nil
 }
 
-func funnelTunnelUp(g *Guest, f *Funnel) bool {
-	sock := funnelSocket(g, f)
+// The tunnel to a guest port is shared by every exposure of that port, and named after it.
+func exposureSocket(g *Guest, e *Exposure) string {
+	return filepath.Join(g.Runtime(), fmt.Sprintf("f%d", e.Port))
+}
+
+func exposureTunnelUp(g *Guest, e *Exposure) bool {
+	sock := exposureSocket(g, e)
 	return sys.IsSocket(sock) && sys.Status(sshCommand(g, "-S", sock, "-O", "check")...) == 0
 }
 
-// openFunnelTunnel tunnels a launcher port to the guest port, picking a new launcher port if
+// openExposureTunnel tunnels a launcher port to the guest port, picking a new launcher port if
 // it's taken. It reports whether the launcher port changed.
-func openFunnelTunnel(g *Guest, f *Funnel) (bool, error) {
-	if funnelTunnelUp(g, f) {
+func openExposureTunnel(g *Guest, e *Exposure) (bool, error) {
+	if exposureTunnelUp(g, e) {
 		return false, nil
 	}
 	if err := ensureRuntimeDirs(g); err != nil {
@@ -123,96 +259,179 @@ func openFunnelTunnel(g *Guest, f *Funnel) (bool, error) {
 	}
 	changed := false
 	for attempt := 0; attempt < 2; attempt++ {
-		result, err := sys.Try(sys.Cmd{Timeout: 20 * time.Second, Argv: sshCommand(g, "-fNM", "-S", funnelSocket(g, f),
+		result, err := sys.Try(sys.Cmd{Timeout: 20 * time.Second, Argv: sshCommand(g, "-fNM", "-S", exposureSocket(g, e),
 			"-o", "ControlPersist=no", "-E", g.Log("ssh-tunnel.log"), "-o", "ForwardAgent=no", "-o", "ExitOnForwardFailure=yes",
-			"-L", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%d", f.Local, f.Port))})
+			"-L", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%d", e.Local, e.Port))})
 		if err == nil && result.Code == 0 {
 			return changed, nil
 		}
-		f.Local, changed = sys.FreePort(), true
+		e.Local, changed = sys.FreePort(), true
 	}
-	return changed, fmt.Errorf("Could not tunnel to port %d in %s. See %s", f.Port, g.Name, g.Log("ssh-tunnel.log"))
+	return changed, fmt.Errorf("Could not tunnel to port %d in %s. See %s", e.Port, g.Name, g.Log("ssh-tunnel.log"))
 }
 
-func closeFunnelTunnel(g *Guest, f *Funnel) {
-	if sock := funnelSocket(g, f); sys.IsSocket(sock) {
+func closeExposureTunnel(g *Guest, e *Exposure) {
+	if sock := exposureSocket(g, e); sys.IsSocket(sock) {
 		sys.Status(sshCommand(g, "-S", sock, "-O", "exit")...)
 	}
 }
 
-func funnelOn(f *Funnel) error {
-	args := append([]string{"funnel", "--bg", "--yes", fmt.Sprintf("--https=%d", f.HTTPS)}, funnelPathArgs(f)...)
-	result, err := tailscale(30*time.Second, append(args, funnelTarget(f))...)
+// closeExposureTunnels closes every tunnel of the guest's exposures.
+func closeExposureTunnels(g *Guest) {
+	for _, e := range g.exposures() {
+		closeExposureTunnel(g, e.Exposure)
+	}
+}
+
+func exposureOn(k exposureKind, e *Exposure) error {
+	result, err := tailscale(30*time.Second, k.onArgs(e)...)
 	var timeout *sys.TimeoutError
 	if errors.As(err, &timeout) {
-		return fmt.Errorf("Tailscale is waiting for Funnel to be enabled. %s", strings.TrimSpace(timeout.Stdout))
+		what := "Serve"
+		if k.public {
+			what = "Funnel"
+		}
+		return fmt.Errorf("Tailscale is waiting for %s to be enabled. %s", what, strings.TrimSpace(timeout.Stdout))
 	}
 	if err != nil {
 		return err
 	}
 	if result.Code != 0 {
-		return fmt.Errorf("Tailscale couldn't funnel port %d: %s", f.HTTPS, firstLine(result.Output()))
+		return fmt.Errorf("Tailscale couldn't %s port %d: %s", k.command, e.HTTPS, firstLine(result.Output()))
 	}
 	return nil
 }
 
-func funnelOff(f *Funnel) error {
-	args := append([]string{"funnel", "--yes", fmt.Sprintf("--https=%d", f.HTTPS)}, funnelPathArgs(f)...)
-	_, err := tailscale(30*time.Second, append(args, "off")...)
+func exposureOff(k exposureKind, e *Exposure) error {
+	_, err := tailscale(30*time.Second, k.offArgs(e)...)
 	return err
 }
 
-// restoreFunnels brings funnels back after a restart. Problems are reported, not returned,
-// so a funnel never keeps the guest itself from coming back.
-func restoreFunnels(g *Guest) bool {
-	if len(g.Funnels) == 0 {
+// kindExposure is an exposure with its kind, for code that handles funnels and serves together.
+type kindExposure struct {
+	*Exposure
+	kind exposureKind
+}
+
+func (g *Guest) exposures() []kindExposure {
+	var all []kindExposure
+	for _, k := range exposureKinds {
+		for _, e := range k.of(g) {
+			all = append(all, kindExposure{e, k})
+		}
+	}
+	return all
+}
+
+// restoreExposures brings funnels and serves back after a restart: it reopens their tunnels and
+// tells Tailscale again where any that moved or went missing are. Problems are reported, not
+// returned, so an exposure never keeps the guest itself from coming back.
+func restoreExposures(g *Guest) bool {
+	all := g.exposures()
+	if len(all) == 0 {
 		return false
 	}
-	restored := false
-	err := func() error {
-		handlers, err := funnelHandlers()
-		if err != nil {
-			return err
-		}
-		for _, f := range g.Funnels {
-			changed, err := openFunnelTunnel(g, f)
-			if err != nil {
-				return err
-			}
-			h := handlers[handlerKey{f.HTTPS, f.Path}]
-			if changed || h.proxy != funnelTarget(f) || !h.public {
-				if err := funnelOn(f); err != nil {
-					return err
-				}
-				restored = true
-			}
-		}
-		if restored {
-			g.MustSave()
-		}
-		return nil
-	}()
+	st, err := tailscaleServeStatus()
 	if err != nil {
-		ui.Warn("Could not restore the funnels for %s: %s", g.Name, firstLine(err.Error()))
+		ui.Warn("Could not restore the funnels and serves for %s: %s", g.Name, firstLine(err.Error()))
+		return false
+	}
+	moved := map[int]bool{}
+	failed, opened := map[int]bool{}, map[int]bool{}
+	for _, e := range all {
+		if opened[e.Port] || failed[e.Port] {
+			continue // the port's tunnel is shared
+		}
+		opened[e.Port] = true
+		changed, err := openExposureTunnel(g, e.Exposure)
+		if err != nil {
+			ui.Warn("Could not restore %s: %s", e.URL, firstLine(err.Error()))
+			failed[e.Port] = true
+			continue
+		}
+		if changed {
+			moved[e.Port] = true
+			// The exposures of a port share its tunnel, so they all move with it.
+			for _, o := range all {
+				if o.Port == e.Port {
+					o.Local = e.Local
+				}
+			}
+		}
+	}
+	restored := false
+	for _, e := range all {
+		if failed[e.Port] {
+			continue
+		}
+		h := st.handlers[handlerKey{e.HTTPS, e.Path}]
+		if moved[e.Port] || h.proxy != exposureTarget(e.Exposure) || h.public != e.kind.public {
+			if err := exposureOn(e.kind, e.Exposure); err != nil {
+				ui.Warn("Could not restore %s: %s", e.URL, firstLine(err.Error()))
+				continue
+			}
+			restored = true
+		}
+	}
+	if restored || len(moved) > 0 {
+		g.MustSave()
 	}
 	return restored
 }
 
-// stopFunnels takes funnels off the internet and closes their tunnels. The record keeps them.
-func stopFunnels(g *Guest, funnels []*Funnel) {
-	if funnels == nil {
-		funnels = g.Funnels
-	}
-	for _, f := range funnels {
-		if err := funnelOff(f); err != nil {
-			ui.Warn("Could not turn off %s. Run tailscale funnel status to check (%v)", f.URL, err)
+// stopExposures takes chosen exposures of kind k off Tailscale and closes the tunnels no kept
+// exposure still uses. The record keeps them.
+func stopExposures(g *Guest, k exposureKind, chosen []*Exposure) {
+	for _, e := range chosen {
+		if err := exposureOff(k, e); err != nil {
+			ui.Warn("Could not turn off %s. Run tailscale %s status to check (%v)", e.URL, k.command, err)
 		}
-		closeFunnelTunnel(g, f)
+	}
+	inUse := map[int]bool{}
+	for _, e := range g.exposures() {
+		if !containsExposure(chosen, e.Exposure) {
+			inUse[e.Port] = true
+		}
+	}
+	for _, e := range chosen {
+		if !inUse[e.Port] {
+			closeExposureTunnel(g, e)
+		}
 	}
 }
 
-// ListFunnels prints a guest's funnels, or every funnel of this machine's guests.
-func ListFunnels(name string) error {
+// stopAllExposures takes every funnel and serve of the guest off Tailscale, for stop and down.
+func stopAllExposures(g *Guest) {
+	for _, e := range g.exposures() {
+		if err := exposureOff(e.kind, e.Exposure); err != nil {
+			ui.Warn("Could not turn off %s. Run tailscale %s status to check (%v)", e.URL, e.kind.command, err)
+		}
+	}
+	closeExposureTunnels(g)
+}
+
+func containsExposure(list []*Exposure, e *Exposure) bool {
+	for _, x := range list {
+		if x == e {
+			return true
+		}
+	}
+	return false
+}
+
+// ExposureJSON is one line of rox funnel ls --json and rox serve ls --json.
+type ExposureJSON struct {
+	Guest  string `json:"guest"`
+	Port   int    `json:"port"`
+	HTTPS  int    `json:"https"`
+	Path   string `json:"path"`
+	URL    string `json:"url"`
+	Access string `json:"access"`
+}
+
+// listExposures prints a guest's exposures of the given kinds, or those of every guest here.
+// With both kinds it adds an access column: public or tailnet.
+func listExposures(kinds []exposureKind, name string, asJSON bool) error {
 	var guests []*Guest
 	if name != "" {
 		g, err := LoadGuest(name)
@@ -223,45 +442,63 @@ func ListFunnels(name string) error {
 	} else {
 		guests = LocalGuests()
 	}
+	lines := []ExposureJSON{}
 	var rows [][]string
 	for _, g := range guests {
-		for _, f := range g.Funnels {
-			rows = append(rows, []string{ui.Accent(f.URL), strconv.Itoa(f.Port), g.Name})
+		for _, k := range kinds {
+			for _, e := range k.of(g) {
+				lines = append(lines, ExposureJSON{g.Name, e.Port, e.HTTPS, e.Path, e.URL, k.access()})
+				row := []string{ui.Accent(e.URL), strconv.Itoa(e.Port), g.Name}
+				if len(kinds) > 1 {
+					row = []string{ui.Accent(e.URL), k.access(), strconv.Itoa(e.Port), g.Name}
+				}
+				rows = append(rows, row)
+			}
 		}
 	}
+	if asJSON {
+		RecordJSON(map[string]any{"schema": 1, "exposures": lines})
+		return nil
+	}
+	main := kinds[len(kinds)-1]
 	if len(rows) == 0 {
 		who := "No guest here has"
 		if name != "" {
 			who = name + " has no"
 		}
-		ui.Skip("%s funnels", who)
-		ui.Hint("Start one with " + ui.Code("rox funnel add "+firstNonEmpty(name, "NAME")+" PORT"))
+		what := "funnels"
+		if len(kinds) > 1 {
+			what = "serves or funnels"
+		}
+		ui.Skip("%s %s", who, what)
+		ui.Hint("Start one with " + ui.Code("rox "+main.command+" add "+firstNonEmpty(name, "NAME")+" PORT"))
 		return nil
 	}
-	ui.Table([]string{"url", "port", "guest"}, rows)
+	if len(kinds) > 1 {
+		ui.Table([]string{"url", "access", "port", "guest"}, rows)
+	} else {
+		ui.Table([]string{"url", "port", "guest"}, rows)
+	}
 	return nil
 }
 
-// RemoveFunnels takes a guest's funnels for port, or all of them, off the internet for good.
-func RemoveFunnels(name string, port int) error {
-	var chosen []*Funnel
+// removeExposures takes a guest's exposures of kind k for port, or all of them, off Tailscale for good.
+func removeExposures(k exposureKind, name string, port int) error {
+	var chosen []*Exposure
 	err := withGuest(name, true, func(g *Guest) error {
-		var kept []*Funnel
-		for _, f := range g.Funnels {
-			if port == 0 || f.Port == port {
-				chosen = append(chosen, f)
+		var kept []*Exposure
+		for _, e := range k.of(g) {
+			if port == 0 || e.Port == port {
+				chosen = append(chosen, e)
 			} else {
-				kept = append(kept, f)
+				kept = append(kept, e)
 			}
 		}
 		if len(chosen) == 0 {
 			return nil
 		}
-		stopFunnels(g, chosen)
-		g.Funnels = kept
-		if g.Funnels == nil {
-			g.Funnels = []*Funnel{}
-		}
+		stopExposures(g, k, chosen)
+		k.set(g, kept)
 		return g.Save()
 	})
 	if err != nil {
@@ -272,18 +509,26 @@ func RemoveFunnels(name string, port int) error {
 		if port != 0 {
 			which = fmt.Sprintf(" for port %d", port)
 		}
-		ui.Skip("%s has no funnel%s", name, which)
+		ui.Skip("%s has no %s%s", name, k.noun, which)
 	}
-	for _, f := range chosen {
-		ui.Done("Stopped funneling %s to port %d on %s", f.URL, f.Port, name)
+	for _, e := range chosen {
+		if k.public {
+			ui.Done("Stopped funneling %s to port %d on %s", e.URL, e.Port, name)
+		} else {
+			ui.Done("Stopped serving %s to port %d on %s", e.URL, e.Port, name)
+		}
 	}
 	return nil
 }
 
-// AddFunnel puts a guest port on the internet through this machine's Tailscale.
-func AddFunnel(name string, port, https int, path string) error {
-	ui.Header("funnel add", fmt.Sprintf("%s:%d", name, port))
-	var entry *Funnel
+// addExposure serves a guest port through this machine's Tailscale: on the tailnet, and with a
+// funnel on the internet too. It prints and returns the URL.
+func addExposure(k exposureKind, name string, port, https int, path string) (string, error) {
+	ui.Header(k.command+" add", fmt.Sprintf("%s:%d", name, port))
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	var entry *Exposure
 	err := withGuest(name, true, func(g *Guest) error {
 		if g.Stopped {
 			return fmt.Errorf("%s is stopped. Start it with rox start %s", name, name)
@@ -294,45 +539,46 @@ func AddFunnel(name string, port, https int, path string) error {
 		if _, err := tailscaleCLI(); err != nil {
 			return err
 		}
-		if _, err := resume(g, 120*time.Second, false); err != nil {
+		if _, err := resumeGuest(g, 120*time.Second, false); err != nil {
 			return err
 		}
-		if !strings.HasPrefix(path, "/") {
-			path = "/" + path
-		}
-		// Each public address serves one target, so don't take one that's already in use.
+		// Each address serves one target, and Tailscale makes a whole HTTPS port public or not,
+		// so don't take an address or a port that's already in use the other way.
+		guests := []*Guest{g}
 		for _, other := range LocalGuests() {
-			if other.Name == name {
-				continue
-			}
-			for _, f := range other.Funnels {
-				if f.HTTPS == https && f.Path == path {
-					return fmt.Errorf("%s already funnels port %d at %s. Pick another with --https 8443 or 10000, or --path", other.Name, https, path)
-				}
+			if other.Name != name {
+				guests = append(guests, other)
 			}
 		}
-		var previous *Funnel
-		for _, f := range g.Funnels {
-			if f.HTTPS == https && f.Path == path {
-				previous = f
-			}
-		}
-		handlers, err := funnelHandlers()
+		st, err := tailscaleServeStatus()
 		if err != nil {
 			return err
 		}
-		if h, ok := handlers[handlerKey{https, path}]; ok && previous == nil {
-			return fmt.Errorf("Tailscale already serves %s on port %d at %s. Pick another with --https or --path, or turn it off with tailscale funnel", h.proxy, https, path)
+		previous, err := checkExposure(k, name, guests, st, port, https, path)
+		if err != nil {
+			return err
 		}
-		if previous != nil {
-			closeFunnelTunnel(g, previous)
-			var kept []*Funnel
-			for _, f := range g.Funnels {
-				if f != previous {
-					kept = append(kept, f)
-				}
+		var kept []*Exposure
+		for _, e := range k.of(g) {
+			if e != previous {
+				kept = append(kept, e)
 			}
-			g.Funnels = kept
+		}
+		k.set(g, kept)
+		// Another exposure of the port shares its tunnel; the replaced one's tunnel goes when unused.
+		local := 0
+		for _, e := range g.exposures() {
+			if e.Port == port {
+				local = e.Local
+			}
+		}
+		if previous != nil && previous.Port == port {
+			local = previous.Local
+		} else if previous != nil && !portInUse(g, previous.Port) {
+			closeExposureTunnel(g, previous)
+		}
+		if local == 0 {
+			local = sys.FreePort()
 		}
 		status, err := tailscaleJSON("status")
 		if err != nil {
@@ -344,32 +590,86 @@ func AddFunnel(name string, port, https int, path string) error {
 		if dns == "" {
 			return errors.New("tailscale status didn't report this machine's tailnet name. Is Tailscale signed in?")
 		}
-		url := "https://" + dns
-		if https != 443 {
-			url += fmt.Sprintf(":%d", https)
-		}
-		url += path
-		entry = &Funnel{Port: port, HTTPS: https, Path: path, Local: sys.FreePort(), URL: url}
-		s := ui.Start("Funneling %s", url)
-		if _, err := openFunnelTunnel(g, entry); err != nil {
+		url := exposureURL(dns, https, path)
+		entry = &Exposure{Port: port, HTTPS: https, Path: path, Local: local, URL: url}
+		gerund := map[bool]string{true: "Funneling", false: "Serving"}[k.public]
+		s := ui.Start("%s %s", gerund, url)
+		changed, err := openExposureTunnel(g, entry)
+		if err != nil {
 			s.Fail(err)
 			return err
 		}
-		if err := funnelOn(entry); err != nil {
-			closeFunnelTunnel(g, entry)
+		if changed {
+			// The tunnel moved, so the port's other exposures point at the new launcher port too.
+			for _, e := range g.exposures() {
+				if e.Port == port {
+					e.Local = entry.Local
+					if err := exposureOn(e.kind, e.Exposure); err != nil {
+						ui.Warn("Could not move %s to the new tunnel: %s", e.URL, firstLine(err.Error()))
+					}
+				}
+			}
+		}
+		if err := exposureOn(k, entry); err != nil {
+			if !portInUse(g, port) {
+				closeExposureTunnel(g, entry)
+			}
 			s.Fail(err)
 			return err
 		}
-		s.Done("Funneling %s to port %d", ui.Accent(url), port)
-		g.Funnels = append(g.Funnels, entry)
+		s.Done("%s %s to port %d", gerund, ui.Accent(url), port)
+		k.set(g, append(k.of(g), entry))
 		return g.Save()
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
-	ui.Warn("Anyone on the internet can open it")
-	ui.Hint("Stop it with " + ui.Code(fmt.Sprintf("rox funnel remove %s %d", name, port)))
-	return nil
+	if k.public {
+		ui.Warn("Anyone on the internet can open it")
+	} else {
+		ui.Info("Only devices on your tailnet can open it")
+	}
+	ui.Hint("Stop it with " + ui.Code(fmt.Sprintf("rox %s remove %s %d", k.command, name, port)))
+	return entry.URL, nil
 }
 
-var _ = os.Getuid
+// resumeGuest is resume, which tests replace.
+var resumeGuest = resume
+
+// portInUse reports whether any of the guest's exposures uses its port.
+func portInUse(g *Guest, port int) bool {
+	for _, e := range g.exposures() {
+		if e.Port == port {
+			return true
+		}
+	}
+	return false
+}
+
+// AddFunnel puts a guest port on the internet through this machine's Tailscale.
+func AddFunnel(name string, port, https int, path string) error {
+	_, err := addExposure(funnelKind, name, port, https, path)
+	return err
+}
+
+// AddServe puts a guest port on the tailnet, and only the tailnet, through this machine's Tailscale.
+func AddServe(name string, port, https int, path string) error {
+	_, err := addExposure(serveKind, name, port, https, path)
+	return err
+}
+
+// RemoveFunnels takes a guest's funnels for port, or all of them (port 0), off the internet for good.
+func RemoveFunnels(name string, port int) error { return removeExposures(funnelKind, name, port) }
+
+// RemoveServes takes a guest's serves for port, or all of them (port 0), off the tailnet for good.
+func RemoveServes(name string, port int) error { return removeExposures(serveKind, name, port) }
+
+// ListFunnels prints a guest's funnels, or every funnel of this machine's guests.
+func ListFunnels(name string, asJSON bool) error {
+	return listExposures([]exposureKind{funnelKind}, name, asJSON)
+}
+
+// ListServes prints a guest's serves and funnels together, or those of every guest here.
+func ListServes(name string, asJSON bool) error {
+	return listExposures(exposureKinds, name, asJSON)
+}

@@ -154,7 +154,7 @@ MONITOR has three columns in the same card style, from the same feed. `←` `→
 
 - **CLIENTS**: every UI connected to the pack right now (`clients` in the pack view): TUI or web, the device, the authority it connected through, when it connected and when it was last seen. Selecting one selects the host it came through.
 - **HOSTS**: every authority: up, down or joining, a ★ for the leader, OS, CPUs, load, guest slots used and maximum, working threads, uptime.
-- **GUESTS**: the rox VMs (`guests`) on the selected host, or on every host while CLIENTS is focused: phase, backend, CPU %, memory used and limit, and the thread using it.
+- **GUESTS**: the rox VMs (`guests`) on the selected host, or on every host while CLIENTS is focused: phase, backend, CPU %, memory used and limit, the ports its host's Tailscale serves from it (`tailnet 3000:8443/app` for [`rox serve`](../rox/funnels-and-tailscale.md#rox-serve), `public 5173:443` for `rox funnel`: guest port, then HTTPS port and path), and the thread using it.
 
 **Shell.** On a guest, `enter` runs `rox shell GUEST` (with `-S HOST` for a guest on another authority; rux's guests have no project checkout, so no directory is added). On the host this machine runs, it opens your `$SHELL`; on another host of the pack it runs `ssh <the authority URL's hostname>`, or says there's no address when the URL is only loopback. Inside Rex (`REX_BLOCK` set) the shell opens in a new pane to the right of the TUI with `rex split`, so the TUI stays live; otherwise the TUI suspends until the shell exits.
 
@@ -198,7 +198,7 @@ MONITOR (`m` from the nav view, or the pulse icon in the web app) is a dashboard
 builds (`GET /api/monitor`) as one [rux ui](rich-ui.md) spec, which the web app and the TUI each
 render, so both show the same thing:
 
-- **Summary**: hosts up, devices connected, guests running, threads working, agent turns today and this
+- **Summary**: hosts up, devices connected, guests running, ports exposed (warned when any is public), threads working, agent turns today and this
   week, and the Claude subscription's 5-hour use when it's known.
 - **Claude subscription**: a meter per limit (5-hour, weekly, weekly per model) with when it resets,
   from Anthropic's usage endpoint (what Claude Code's `/usage` shows). That needs the credential in
@@ -209,8 +209,11 @@ render, so both show the same thing:
 - **Hosts**: a card each, with CPU and memory for the last six hours and the guest slots in use,
   and what it can run (the guest types placement matches against a project's zone; `host` is marked).
   The authority samples the pack every 30 seconds and keeps a day.
-- **Guests**: a table (host, phase, backend, CPU, memory, thread) and the running guests' CPU over
+- **Guests**: a table (host, phase, backend, CPU, memory, exposed ports, thread) and the running guests' CPU over
   the last two hours.
+- **Tailscale**: every guest port a host serves to the tailnet ([`rox serve`](../rox/funnels-and-tailscale.md#rox-serve)) or the
+  internet (`rox funnel`): host, guest, `guest:https` ports (with the path when it isn't `/`), access
+  (`tailnet` or `public`) and the URL.
 
 It refreshes every ten seconds. In the TUI, `↑↓` scroll it and `g` switches to the hosts and guests
 columns, where `s`/`d` start, stop and remove a guest and `enter` opens a shell.

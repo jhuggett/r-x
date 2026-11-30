@@ -213,7 +213,7 @@ func (s *server) localGuests() []authapi.GuestInfo {
 	s.mu.Unlock()
 	out := make([]authapi.GuestInfo, 0, len(gs))
 	for _, g := range gs {
-		gi := authapi.GuestInfo{Name: g.Name, Phase: g.Phase, Backend: g.Backend, Thread: byGuest[g.Name]}
+		gi := authapi.GuestInfo{Name: g.Name, Phase: g.Phase, Backend: g.Backend, Thread: byGuest[g.Name], Exposed: g.exposed()}
 		if c, ok := stats[g.Name]; ok {
 			gi.CPU, gi.MemBytes, gi.MemLimit = c.CPU*100, c.MemBytes, c.MemLimit
 		}

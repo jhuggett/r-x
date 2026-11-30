@@ -245,10 +245,17 @@ func (r *runner) connectOnce(ctx context.Context) (bool, error) {
 	if r.outCancel != nil {
 		r.outCancel()
 	}
-	have := min(max(sync.Have, 0), r.seq)
 	if sync.Have > r.seq {
-		log.Printf("runner: server has seq %d but runner only %d (state lost?)", sync.Have, r.seq)
+		// The server has events this runner's log lost (its disk went read-only or full,
+		// say). Number new events after the server's, or it drops them as ones it has.
+		log.Printf("runner: server has seq %d but runner only %d (state lost?); continuing from %d", sync.Have, r.seq, sync.Have)
+		for r.seq < sync.Have {
+			r.seq++
+			r.lines = append(r.lines, nil) // never replayed: the server has it
+			r.logf.Write([]byte("{}\n"))
+		}
 	}
+	have := min(max(sync.Have, 0), r.seq)
 	backlog := r.lines[have:r.seq]
 	r.out, r.outCancel = out, ccancel
 	r.mu.Unlock()
@@ -257,6 +264,9 @@ func (r *runner) connectOnce(ctx context.Context) (bool, error) {
 	errc := make(chan error, 4)
 	go func() {
 		for _, l := range backlog {
+			if len(l) <= 2 { // a gap left by lost state
+				continue
+			}
 			if err := c.Write(cctx, websocket.MessageText, l); err != nil {
 				errc <- err
 				return

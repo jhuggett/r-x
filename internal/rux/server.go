@@ -45,6 +45,8 @@ type server struct {
 	memory     string
 	backend    string // "rox" or "local" (no sandbox; for testing the app itself)
 	allowUser  string
+	membersMu  sync.Mutex   // members.json (members.go)
+	friendApp  http.Handler // what a friend's requests reach (guestApp)
 	guestNets  []*net.IPNet
 	selfBin    string
 	gh         *github
@@ -115,6 +117,7 @@ type threadMeta struct {
 	SetupFailed     bool      `json:"setup_failed,omitempty"` // the runner couldn't check out the repo, so claude hasn't run
 	Connected       bool      `json:"connected"`
 	Token           string    `json:"token,omitempty"`
+	Shared          []string  `json:"shared,omitempty"` // Tailscale logins of friends who can watch it (members.go)
 	Vault           string    `json:"vault,omitempty"`  // which vault source serves this thread's model keys: "local" or "leader"
 	Engine          string    `json:"engine,omitempty"` // "" or claude-code: claude -p; "harness": rux's own agent loop (anthropic/… or openai/… models) via the model proxy
 	CPUs            int       `json:"cpus,omitempty"`   // the guest's rox up --cpus; 0: the default
@@ -339,6 +342,15 @@ func (s *server) userOnly(h http.Handler) http.Handler {
 			onSock, _ := r.Context().Value(unixConnKey).(bool)
 			direct := (onSock || ip != nil && ip.IsLoopback()) && !proxied
 			if !direct && !strings.EqualFold(login, s.allowUser) {
+				if m := s.memberFor(login); m != nil && login != "" && s.friendApp != nil {
+					// A friend: only the threads shared with them (members.go).
+					if _, dup := seen.LoadOrStore("friend:"+login, true); !dup {
+						log.Printf("web app used by friend %s", login)
+					}
+					s.viewers.note(r)
+					s.friendApp.ServeHTTP(w, withGuest(r, m))
+					return
+				}
 				if _, dup := seen.LoadOrStore("deny:"+login, true); !dup {
 					log.Printf("denied web request from %q (login %q)", r.RemoteAddr, login)
 				}
@@ -1111,7 +1123,7 @@ func (s *server) handleDestroy(w http.ResponseWriter, r *http.Request) {
 // A manager or lead isn't: its project starts a new one.
 func (s *server) destroyThread(t *thread) {
 	t.mu.Lock()
-	guest, backend := t.meta.Guest, t.meta.Backend
+	guest, backend, noGuest := t.meta.Guest, t.meta.Backend, t.noGuestMadeLocked()
 	if t.cancel != nil {
 		t.cancel()
 	}
@@ -1135,6 +1147,10 @@ func (s *server) destroyThread(t *thread) {
 		if t.view().SharedGuest {
 			s.stopSharedRunner(t)
 			destroyed()
+			return
+		}
+		if noGuest {
+			destroyed() // else a manager that failed to start could never be replaced
 			return
 		}
 		if guest == "" {
@@ -1497,7 +1513,7 @@ func (s *server) provisionRox(t *thread) {
 	guest, connected := t.meta.Guest, t.meta.Connected
 	t.appendLocked("rux", 0, ruxEv("rux_guest", "name", guest))
 	if err != nil {
-		t.appendLocked("rux", 0, ruxEv("rux_error", "text", "rox up failed: "+err.Error()))
+		t.appendLocked("rux", 0, ruxEv("rux_error", "text", roxUpFailed+err.Error()))
 		parent, parentAuth := t.meta.Parent, t.meta.ParentAuthority
 		if !connected {
 			t.setStatusLocked("failed")
@@ -1626,6 +1642,13 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app = http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
 	app.Handle("GET /", http.FileServerFS(static))
+	s.friendApp = s.guestApp(http.FileServerFS(static))
+	app.HandleFunc("GET /api/me", s.handleMe)
+	app.HandleFunc("GET /api/members", s.handleMembers)
+	app.HandleFunc("POST /api/members", s.handleMemberAdd)
+	app.HandleFunc("DELETE /api/members/{login}", s.handleMemberRemove)
+	app.HandleFunc("PUT /api/threads/{id}/share", s.handleShare)
+	app.HandleFunc("POST /api/threads/{id}/feedback/{fid}/send", s.handleFeedbackSend)
 	app.HandleFunc("GET /manifest.json", s.handleManifest)
 	app.HandleFunc("GET /sw.js", s.handleServiceWorker)
 	app.HandleFunc("GET /icons/{file}", s.handleIcon)
@@ -1711,6 +1734,8 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	guest.HandleFunc("POST /assets", s.handleAssetUpload)
 	guest.HandleFunc("/mcp", s.handleMCP)
 	guest.HandleFunc("POST /ui", s.handleUIPost)
+	guest.HandleFunc("POST /pr/target", s.handlePRTarget)
+	guest.HandleFunc("POST /pr", s.handlePR)
 	guest.HandleFunc("/settings/{path...}", s.handleGuestSettings)
 	if s.proxy != nil {
 		guest.HandleFunc("/proxy/{provider}/{path...}", s.handleProxy)
