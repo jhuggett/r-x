@@ -81,6 +81,8 @@ type server struct {
 	projects map[string]*project
 	caps     capsState // what this machine can run (caps.go)
 	viewers  viewers
+	pushOnce sync.Once
+	push     *pushHub      // Web Push: the VAPID key, devices and pending notes (push.go)
 	local    localSessions // rux claude and rux codex sessions on this machine (localsession.go)
 }
 
@@ -121,6 +123,8 @@ type threadMeta struct {
 	CPUs            int       `json:"cpus,omitempty"`   // the guest's rox up --cpus; 0: the default
 	Memory          string    `json:"memory,omitempty"` // the guest's rox up --memory; "": the default
 	Day             string    `json:"day,omitempty"`    // a lead: the local day (YYYY-MM-DD) its session is for; days.go
+	// View is where you are in it, for every device: viewstate.go.
+	View *viewState `json:"view,omitempty"`
 }
 
 type storedEvent struct {
@@ -891,7 +895,12 @@ func (s *server) handleEventsPage(w http.ResponseWriter, r *http.Request) {
 		want = min(v, 5000)
 	}
 	start := max(before-want, 1) // first id in the page
-	if v, err := strconv.ParseInt(q.Get("from"), 10, 64); err == nil && v > 0 && v < start {
+	from, err := strconv.ParseInt(q.Get("from"), 10, 64)
+	view := t.meta.View
+	if err != nil && q.Get("resume") != "" {
+		from, err = resumeFrom(view), nil
+	}
+	if v := from; err == nil && v > 0 && v < start {
 		start = max(v, before-3000) // to the first unseen event, within reason
 	}
 	// Back up to the start of a turn (a user message), but not forever.
@@ -903,12 +912,20 @@ func (s *server) handleEventsPage(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
+	slim, base := q.Get("slim") != "", slimBase(r)
 	page := make([]json.RawMessage, 0, before-start)
 	for id := start; id < before; id++ {
-		page = append(page, t.events[id-1])
+		line := t.events[id-1]
+		if slim {
+			var keep bool
+			if line, keep = slimEvent(line, base); !keep {
+				continue
+			}
+		}
+		page = append(page, line)
 	}
 	t.mu.Unlock()
-	writeJSONResp(w, 200, map[string]any{"start": start, "events": page})
+	writeJSONResp(w, 200, map[string]any{"start": start, "events": page, "view": view})
 }
 
 func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
@@ -944,11 +961,20 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
+	slim, base := r.URL.Query().Get("slim") != "", slimBase(r)
+	slimmed := func(line json.RawMessage) (json.RawMessage, bool) {
+		if !slim {
+			return line, true
+		}
+		return slimEvent(line, base)
+	}
 	var buf bytes.Buffer
 	last := after
 	for i, line := range backlog {
 		last = after + int64(i) + 1
-		fmt.Fprintf(&buf, "id: %d\ndata: %s\n\n", last, line)
+		if line, ok := slimmed(line); ok {
+			fmt.Fprintf(&buf, "id: %d\ndata: %s\n\n", last, line)
+		}
 	}
 	buf.WriteString("event: caughtup\ndata: {}\n\n")
 	w.Write(buf.Bytes())
@@ -966,8 +992,10 @@ func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			last = it.id
-			fmt.Fprintf(w, "id: %d\ndata: %s\n\n", it.id, it.line)
-			fl.Flush()
+			if line, ok := slimmed(it.line); ok {
+				fmt.Fprintf(w, "id: %d\ndata: %s\n\n", it.id, line)
+				fl.Flush()
+			}
 		case <-ping.C:
 			io.WriteString(w, ": ping\n\n")
 			fl.Flush()
@@ -1044,6 +1072,7 @@ func (s *server) handleMessage(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "at most 10 images per message")
 		return
 	}
+	s.pushes().markOpened(t.meta.ID) // the user talks to it now: its turns notify
 	m := wireMsg{T: "user", Text: req.Text}
 	for _, im := range req.Images {
 		switch im.Mime {
@@ -1094,7 +1123,7 @@ func (s *server) handleDestroy(w http.ResponseWriter, r *http.Request) {
 // A manager or lead isn't: its project starts a new one.
 func (s *server) destroyThread(t *thread) {
 	t.mu.Lock()
-	guest, backend := t.meta.Guest, t.meta.Backend
+	guest, backend, noGuest := t.meta.Guest, t.meta.Backend, t.noGuestMadeLocked()
 	if t.cancel != nil {
 		t.cancel()
 	}
@@ -1118,6 +1147,10 @@ func (s *server) destroyThread(t *thread) {
 		if t.view().SharedGuest {
 			s.stopSharedRunner(t)
 			destroyed()
+			return
+		}
+		if noGuest {
+			destroyed() // else a manager that failed to start could never be replaced
 			return
 		}
 		if guest == "" {
@@ -1480,7 +1513,7 @@ func (s *server) provisionRox(t *thread) {
 	guest, connected := t.meta.Guest, t.meta.Connected
 	t.appendLocked("rux", 0, ruxEv("rux_guest", "name", guest))
 	if err != nil {
-		t.appendLocked("rux", 0, ruxEv("rux_error", "text", "rox up failed: "+err.Error()))
+		t.appendLocked("rux", 0, ruxEv("rux_error", "text", roxUpFailed+err.Error()))
 		parent, parentAuth := t.meta.Parent, t.meta.ParentAuthority
 		if !connected {
 			t.setStatusLocked("failed")
@@ -1616,6 +1649,21 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("DELETE /api/members/{login}", s.handleMemberRemove)
 	app.HandleFunc("PUT /api/threads/{id}/share", s.handleShare)
 	app.HandleFunc("POST /api/threads/{id}/feedback/{fid}/send", s.handleFeedbackSend)
+	app.HandleFunc("GET /manifest.json", s.handleManifest)
+	app.HandleFunc("GET /sw.js", s.handleServiceWorker)
+	app.HandleFunc("GET /icons/{file}", s.handleIcon)
+	app.HandleFunc("GET /apple-touch-icon.png", s.handleIcon)
+	app.HandleFunc("GET /apple-touch-icon-precomposed.png", s.handleIcon)
+	app.HandleFunc("GET /api/push/key", s.handlePushKey)
+	app.HandleFunc("POST /api/push/subscribe", s.handlePushSubscribe)
+	app.HandleFunc("DELETE /api/push/subscribe", s.handlePushUnsubscribe)
+	app.HandleFunc("GET /api/push/devices", s.handlePushDevices)
+	app.HandleFunc("PATCH /api/push/devices/{id}", s.handlePushDevicePatch)
+	app.HandleFunc("DELETE /api/push/devices/{id}", s.handlePushDeviceDelete)
+	app.HandleFunc("POST /api/push/test", s.handlePushTest)
+	app.HandleFunc("POST /api/push/viewing", s.handlePushViewing)
+	app.HandleFunc("GET /api/push/contact", s.handlePushContact)
+	app.HandleFunc("PUT /api/push/contact", s.handlePushContactUpdate)
 	app.HandleFunc("GET /api/threads", s.handleList)
 	app.HandleFunc("POST /api/threads", s.handleCreate)
 	app.HandleFunc("GET /api/threads/{id}", s.handleGet)
@@ -1658,6 +1706,10 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	app.HandleFunc("GET /api/overview/stream", s.handleOverviewStream)
 	app.HandleFunc("GET /api/threads/{id}/subagents/{sub}/events", s.subAgent(s.handleEvents))
 	app.HandleFunc("GET /api/threads/{id}/subagents/{sub}/events/page", s.subAgent(s.handleEventsPage))
+	app.HandleFunc("GET /api/threads/{id}/events/{ev}/img/{n}", s.handleEventImage)
+	app.HandleFunc("GET /api/threads/{id}/subagents/{sub}/events/{ev}/img/{n}", s.subAgent(s.handleEventImage))
+	app.HandleFunc("PUT /api/threads/{id}/view", s.handleView)
+	app.HandleFunc("PUT /api/threads/{id}/subagents/{sub}/view", s.subAgent(s.handleView))
 	app.HandleFunc("GET /api/persona", s.handlePersona)
 	app.HandleFunc("PUT /api/persona/name", s.handlePersonaName)
 	app.HandleFunc("POST /api/persona/mascot", s.handleMascotGenerate)

@@ -447,7 +447,7 @@ rux project zone [PROJECT] --json       the project as JSON (GET /api/projects/I
 				}},
 
 			// Authority & pack
-			{name: "authority", group: groupPack, synopsis: "rux authority start|stop|status|logs|rename|mascot|tree|caps",
+			{name: "authority", group: groupPack, synopsis: "rux authority start|stop|status|logs|rename|mascot|tree|caps|push",
 				summary: "the daemon on this machine: web app, threads in rox guests, model proxy",
 				long: `With no command: status. rux serve is a hidden alias of rux authority start --foreground.
 ` + authorityFiles,
@@ -474,6 +474,17 @@ rux project zone [PROJECT] --json       the project as JSON (GET /api/projects/I
 					{name: "caps", aliases: []string{"capabilities"}, summary: "the guest types this machine can run, and why not the rest",
 						usage: "rux authority caps [--refresh] [--json]",
 						long:  "--refresh checks again (POST /api/capabilities); --json prints the result as JSON."},
+					{name: "push", aliases: []string{"notifications"}, summary: "the devices that get Web Push notifications: list, test, revoke",
+						long: "Devices turn notifications on in the web app (settings → Notifications). See docs/rux/notifications.md.",
+						run:  authorityPush,
+						subs: []*command{
+							{name: "devices", aliases: []string{"ls", "list"}, summary: "the registered devices, their choices and last delivery", usage: "rux authority push devices [--json]"},
+							{name: "test", args: true, summary: "send a test notification to one device, or every one", usage: "rux authority push test [DEVICE]"},
+							{name: "revoke", args: true, summary: "stop notifying a device and forget it", usage: "rux authority push revoke DEVICE"},
+							{name: "contact", args: true, summary: "the contact push services see (Apple wants a mailto:)",
+								usage: "rux authority push contact                     the current one\nrux authority push contact mailto:you@example.com   set it (or an https: URL)\nrux authority push contact --reset             back to the default",
+								long:  "Stored in ~/.rux/authority.json as push_contact, and used for every push from then on."},
+						}},
 				}},
 			{name: "quorum", group: groupPack, synopsis: "rux quorum create|invite|join|leave|status|promote|policy",
 				summary: "join authorities into a pack (see docs/rux/quorum.md)",

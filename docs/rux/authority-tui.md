@@ -154,7 +154,7 @@ MONITOR has three columns in the same card style, from the same feed. `←` `→
 
 - **CLIENTS**: every UI connected to the pack right now (`clients` in the pack view): TUI or web, the device, the authority it connected through, when it connected and when it was last seen. Selecting one selects the host it came through.
 - **HOSTS**: every authority: up, down or joining, a ★ for the leader, OS, CPUs, load, guest slots used and maximum, working threads, uptime.
-- **GUESTS**: the rox VMs (`guests`) on the selected host, or on every host while CLIENTS is focused: phase, backend, CPU %, memory used and limit, and the thread using it.
+- **GUESTS**: the rox VMs (`guests`) on the selected host, or on every host while CLIENTS is focused: phase, backend, CPU %, memory used and limit, the ports its host's Tailscale serves from it (`tailnet 3000:8443/app` for [`rox serve`](../rox/funnels-and-tailscale.md#rox-serve), `public 5173:443` for `rox funnel`: guest port, then HTTPS port and path), and the thread using it.
 
 **Shell.** On a guest, `enter` runs `rox shell GUEST` (with `-S HOST` for a guest on another authority; rux's guests have no project checkout, so no directory is added). On the host this machine runs, it opens your `$SHELL`; on another host of the pack it runs `ssh <the authority URL's hostname>`, or says there's no address when the URL is only loopback. Inside Rex (`REX_BLOCK` set) the shell opens in a new pane to the right of the TUI with `rex split`, so the TUI stays live; otherwise the TUI suspends until the shell exits.
 
@@ -165,7 +165,7 @@ The TUI identifies itself to the authority with `X-Rux-Client: tui` and `X-Rux-D
 ### Settings
 
 **SETTINGS** (`,`) renames the authority, draws a new mascot (or goes back to the T-rex) and picks
-the theme, and switches the tree rendering (`focused` or `all`): `↑` `↓` to move, `enter` to change. See [settings and themes](theming.md).
+the theme, and switches the tree rendering (`focused` or `all`): `↑` `↓` to move, `enter` to change. See [settings and themes](theming.md). The web app's settings also have **App** (install it, or the iPhone steps) and **Notifications** (turn them on for this device, choose what notifies, send a test, revoke devices): see [the installed app and notifications](notifications.md).
 
 ## One API, two clients
 
@@ -182,6 +182,7 @@ The TUI keeps no state of its own and reads nothing from `~/.rux`: it is only a 
 | New thread, with `placement` | `POST /api/threads` |
 | Start a project's manager | `POST /api/projects/{id}/manager` |
 | New project | `POST /api/projects` (`{"repo"}` or `{"dir"}`), picked with `GET /api/repos` and `GET /api/fs/dirs?path=&hidden=1` |
+| Notifications (web app only; the TUI has `rux authority push`) | `GET /api/push/key`, `POST/DELETE /api/push/subscribe`, `GET /api/push/devices`, `PATCH/DELETE /api/push/devices/{id}`, `POST /api/push/test`, `POST /api/push/viewing`: see [notifications](notifications.md) |
 
 The web app has one home, the nav view (`#/`; the old `#/pack` redirects there): its bar has the name, the live status, the layout toggle, **monitor** (`m`) and **settings** (`,`). Everything else (a thread, a manager, the monitor, settings, the new thread and new project forms) opens over it with only a `‹ esc` back row, and `esc` goes back. The nav view shows the pack as a **tree** (the selected card held in the middle, the whole width to itself; drag or scroll to look around, pinch or ctrl+scroll to zoom, `+` `-` `0` or the zoom buttons too; `→` picks the child nearest the card) or a **list** (a file explorer; projects fold), switched with the toggle or `v`; `z` (or **settings → Work → tree**) switches the [tree rendering](theming.md#tree-rendering) between `all` and `focused`, which the list follows too (the list unless you pick the tree; phones get both, the tree by touch: drag to pan, pinch to zoom, tap a card to select it and tap it again to open it); on a wide screen (1100px and up) the list docks the selection's conversation (or the monitor, for the leader) in an **agent panel** on its right: `enter` talks in it, `esc` comes back to the list, `f` or **⤢ full screen** opens it over everything. Narrow screens always get the list, where tapping a thread opens it, tapping a project folds it, and its **manager** button opens the manager. Both come from the same feed: **LEADER** (name, term, vault, authorities up/total, threads working/total), **PROJECT AGENTS** (one card per project with its manager thread, `kind: "manager"`: status, workers working/total, cost; tapping it opens the manager's conversation; a project with threads but no manager says so and opens the manager composer; threads with no project are "scratch"), and **THREADS** (the selected project's workers and hand-started threads, newest first, each with status, authority, guest and a sub-agent count that opens the sub-agent's conversation; archived ones behind the *archived* toggle). `enter` (or a double click) on a card opens it full screen: a thread, a project's manager, or the monitor for the leader. `esc` (a second one, if the composer has focus) or the `‹` in the bar goes back to the tree with the same card selected; so do settings, new thread and new project. On a phone the tree goes a level at a time: the leader and projects, then a tapped project's threads with its manager on top (`‹ projects` goes back up); tapping a thread opens it. The **monitor** (`#/monitor`, `m`) is the dashboard described under [Monitor](#monitor). It no longer reads `/api/overview`. `kind`, `guests` and `clients` are optional (an older authority omits them), and `pack.clients` carries the full client list. Open `/?fixture` to render `web/fixture.json` with no authority. Anything the TUI can do is a call the web app can make, and the wire types live in `internal/rux/authapi`.
 
@@ -197,7 +198,7 @@ MONITOR (`m` from the nav view, or the pulse icon in the web app) is a dashboard
 builds (`GET /api/monitor`) as one [rux ui](rich-ui.md) spec, which the web app and the TUI each
 render, so both show the same thing:
 
-- **Summary**: hosts up, devices connected, guests running, threads working, agent turns today and this
+- **Summary**: hosts up, devices connected, guests running, ports exposed (warned when any is public), threads working, agent turns today and this
   week, and the Claude subscription's 5-hour use when it's known.
 - **Claude subscription**: a meter per limit (5-hour, weekly, weekly per model) with when it resets,
   from Anthropic's usage endpoint (what Claude Code's `/usage` shows). That needs the credential in
@@ -208,8 +209,11 @@ render, so both show the same thing:
 - **Hosts**: a card each, with CPU and memory for the last six hours and the guest slots in use,
   and what it can run (the guest types placement matches against a project's zone; `host` is marked).
   The authority samples the pack every 30 seconds and keeps a day.
-- **Guests**: a table (host, phase, backend, CPU, memory, thread) and the running guests' CPU over
+- **Guests**: a table (host, phase, backend, CPU, memory, exposed ports, thread) and the running guests' CPU over
   the last two hours.
+- **Tailscale**: every guest port a host serves to the tailnet ([`rox serve`](../rox/funnels-and-tailscale.md#rox-serve)) or the
+  internet (`rox funnel`): host, guest, `guest:https` ports (with the path when it isn't `/`), access
+  (`tailnet` or `public`) and the URL.
 
 It refreshes every ten seconds. In the TUI, `↑↓` scroll it and `g` switches to the hosts and guests
 columns, where `s`/`d` start, stop and remove a guest and `enter` opens a shell.

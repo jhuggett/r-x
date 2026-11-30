@@ -72,7 +72,7 @@ around.
 | [Creating guests](creating-guests.md) | `rox up` and `rox add`, flags and what a launch does |
 | [Managing guests](managing-guests.md) | `rox ls`, `start`, `stop`, `reconnect`, `down` |
 | [Shell, files and ports](shell-and-files.md) | `rox shell`, `open`, `add-remote-host`, `forward`, `cp` |
-| [Tailscale and funnels](funnels-and-tailscale.md) | joining a tailnet, `rox funnel` |
+| [Tailscale, serves and funnels](funnels-and-tailscale.md) | joining a tailnet, `rox serve`, `rox funnel` |
 | [Templates](templates.md) | `rox template` for the `linux` and `macos` backends |
 | [Project settings](project-settings.md) | `.rox.json`, `.rox.local.json`, `.rox.sh` |
 | [Agents](agents.md) | installing Claude Code and Codex in guests |
@@ -93,7 +93,7 @@ around.
 | `rox up`, `rox add` | [Creating guests](creating-guests.md) |
 | `rox ls`, `start`, `stop`, `reconnect`, `down` | [Managing guests](managing-guests.md) |
 | `rox shell`, `open`, `add-remote-host`, `forward`, `cp` | [Shell, files and ports](shell-and-files.md) |
-| `rox funnel` | [Tailscale and funnels](funnels-and-tailscale.md#rox-funnel) |
+| `rox serve`, `rox funnel` | [Tailscale, serves and funnels](funnels-and-tailscale.md#rox-serve) |
 | `rox template` | [Templates](templates.md) |
 | `rox config` | [Configuration](configuration.md#rox-config) |
 | `rox service` | [Keeping guests running](service.md#rox-service) |

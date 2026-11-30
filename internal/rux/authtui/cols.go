@@ -451,8 +451,12 @@ func (m *Model) monitorColumn(c int) []node {
 				if g.MemLimit > 0 {
 					mem += "/" + humanBytes(g.MemLimit)
 				}
+				usage := fmt.Sprintf("cpu %.0f%% · mem %s", g.CPU, mem)
+				for _, e := range g.Exposed {
+					usage += " · " + e.Access + " " + e.Ports()
+				}
 				out = append(out, node{kind: mcGuest, key: a.Name + "/" + g.Name, name: g.Name, guest: g, status: g.Phase,
-					body: [3]string{kind, fmt.Sprintf("cpu %.0f%% · mem %s", g.CPU, mem), thread}})
+					body: [3]string{kind, usage, thread}})
 			}
 		}
 		return out

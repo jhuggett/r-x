@@ -6,10 +6,13 @@
 <meta name="theme-color" content="#313438">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="rux">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap">
@@ -90,7 +93,7 @@ aside { display: none !important; }
 
 .hbar { flex: none; min-height: 48px; padding: 0 20px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
 body[data-view="pack"] .pane-bar { display: none; }
-.pane-bar { padding: 0; }
+.pane-bar { padding: env(safe-area-inset-top) 0 0; } /* standalone on a notched phone: below the status bar */
 .bar-in { display: flex; align-items: center; gap: 12px; min-height: 48px; }
 .btn { border: 1px solid var(--accent); color: var(--accent); padding: 3px 12px; border-radius: 8px; font-size: 13px; display: inline-flex; align-items: center; gap: 8px; min-height: 30px; }
 .btn:hover { background: var(--accent-bg); color: var(--accent); }
@@ -229,6 +232,29 @@ select.sel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px
 .zone-set label.ck { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--panel); white-space: nowrap; }
 .zone-set label.ck input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
 .zone-set label.ck.on { border-color: var(--accent); }
+/* the installed app (PWA): safe areas, the offline and update bars, notifications in settings */
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+@media (display-mode: standalone) { html, body { overscroll-behavior: none; } } /* no rubber-band pull of the whole app */
+.netbar { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 8px); display: flex; align-items: center; gap: 12px;
+  padding: 6px 14px; border-radius: 999px; font-size: 12px; background: var(--raise); color: var(--text); border: 1px solid var(--line3); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); white-space: nowrap; }
+.netbar.off { color: var(--warn); border-color: var(--warn); }
+.netbar.off::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); animation: blink 1.2s steps(2, start) infinite; }
+.netbar button { color: var(--accent); font-weight: 500; }
+.push-state { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 13px; margin: 2px 0 10px; }
+.push-state .pill { font-size: 12px; }
+.push-note { border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 8px; padding: 8px 12px; margin: 8px 0; font-size: 12px; color: var(--text); line-height: 1.6; background: var(--panel); }
+.push-note.ok { border-left-color: var(--ok); }
+.push-note b { color: var(--bright); font-weight: 500; }
+.dev-list { display: grid; gap: 8px; margin-top: 8px; }
+.dev { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--panel); }
+.dev .dv { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.dev .dv b { font-weight: 500; color: var(--bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dev .dv small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dev .dv small.err { color: var(--err); }
+.dev .this { font-size: 11px; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 0 7px; margin-left: 6px; }
+.dev button { color: var(--err); font-size: 12px; flex: none; }
+.install-steps { margin: 6px 0 0 18px; padding: 0; font-size: 12px; color: var(--text); line-height: 1.8; }
+.install-steps b { color: var(--bright); font-weight: 500; }
 .zone-set label.ck.host { border-style: dashed; }
 .zone-warn { color: var(--warn); }
 .zflag { color: var(--warn) !important; }
@@ -712,6 +738,8 @@ body[data-bar] .back::after { content: none; }
 .scard2 .wsrow .step .name { color: var(--muted); }
 .scard2 .wsrow .step .arg { color: var(--bright); }
 .tx-empty { color: var(--muted); font-size: 13.5px; padding: 18px 4px; }
+.tx-load { color: var(--muted); font-size: 13.5px; padding: 28px 4px; text-align: center; animation: txload 1.2s ease-in-out infinite alternate; }
+@keyframes txload { from { opacity: .35; } to { opacity: 1; } }
 .ubub { justify-self: end; max-width: min(860px, 88%); display: grid; gap: 6px; }
 .ubub .who { justify-self: end; font-size: 12px; color: var(--muted); }
 .ubub .user { display: block; padding: 18px 20px; border-radius: 12px; font-size: 14px; line-height: 1.75; }
@@ -1031,6 +1059,15 @@ function storeMerge(key, id, v, newer) {
 function markSeen(id, replied) {
   if (!id || !replied || seen[id] === replied) return;
   seen[id] = storeMerge("rux.seen", id, replied, (a, b) => new Date(a) > new Date(b));
+  // The authority keeps it too, so your other devices know you've read it.
+  api("PUT", `/api/threads/${encodeURIComponent(id)}/view`, { seen_reply: replied }).catch(() => {});
+}
+// mergeSeen takes the reads your other devices made (a thread's view.seen_reply) into seen.
+function mergeSeen(ts) {
+  for (const t of ts || []) {
+    const r = t.view?.seen_reply;
+    if (r && (seen[t.id] == null || new Date(r) > new Date(seen[t.id]))) seen[t.id] = r;
+  }
 }
 window.addEventListener("storage", (e) => { // another page (the panel) marked something
   if (e.key !== "rux.seen") return;
@@ -1065,7 +1102,7 @@ function renderList() {
   list.replaceChildren(...out);
 }
 async function loadList() {
-  try { [threads, projects] = await Promise.all([api("GET", "/api/threads"), api("GET", "/api/projects")]); renderList(); } catch {}
+  try { [threads, projects] = await Promise.all([api("GET", "/api/threads"), api("GET", "/api/projects")]); mergeSeen(threads); renderList(); } catch {}
 }
 if (!FIXTURE) { loadList(); setInterval(loadList, 4000); }
 
@@ -1340,6 +1377,8 @@ function showSettings(keep) {
     h("section", { class: "psec" }, h("h2", {}, "Authority"),
       h("div", { class: "field" }, h("label", {}, "name"), name, h("button", { class: "plain", onclick: saveName }, "rename")), nameMsg,
       h("div", { class: "hint", style: "margin-top:6px" }, "your agents call themselves this. An authority in a pack keeps its name.")),
+    installSection(),
+    notificationsSection(),
     h("section", { class: "psec" }, h("h2", {}, "Mascot"),
       h("div", { class: "mbox" }, logo, h("div", { class: "mside" }, h("div", { class: "field" }, h("label", {}, "describe it"), desc), mActs, mMsg))),
     h("section", { class: "psec" }, h("h2", {}, "Work"),
@@ -1547,7 +1586,7 @@ function packFeed(onChange, onLive) {
   es.addEventListener("persona", (e) => { try { const p = JSON.parse(e.data).data; if (p?.setup) { persona = p; applyPersona(); } } catch {} });
   for (const n of ["pack", "pack.delta", "thread.status", "pack.clients"]) es.addEventListener(n, (e) => { try { const ev = JSON.parse(e.data); packApply(ev.type, ev.data); ping(null); } catch {} });
   es.onopen = () => ping(true);
-  es.onerror = () => ping(false);
+  es.onerror = () => { ping(false); fetch("/api/persona", { cache: "no-store" }).catch(() => {}); }; // is it the network? (the offline bar)
   api("GET", "/api/pack").then(p => { if (!packState) { packState = p; ping(null); } }).catch(() => {});
   return () => { es.close(); packFeedOn = false; };
 }
@@ -3107,10 +3146,57 @@ function showThread(id, proj = null, sub = null) {
   let newReply = null, curEv = 0;
   // Unseen: everything Claude says or shows after the last event you saw in
   // this thread gets a marker that fades once it has been on screen.
-  const seenEv = (() => { try { return JSON.parse(store.get("rux.seenEv") || "{}"); } catch { return {}; } })();
-  let seenPtr = seenEv[id] ?? Infinity; // a thread you've never opened has nothing "new"
+  // What you've seen and where you were scrolled are kept by the authority (the page opens at
+  // them, GET …/events/page?resume=1; PUT …/view saves them), so every device opens a thread where
+  // you left it. A sub-agent is a thread of its own, with its own. This browser's old mark is the
+  // fallback for a thread the authority has none for.
+  const legacySeen = (() => { try { return JSON.parse(store.get("rux.seenEv") || "{}"); } catch { return {}; } })();
+  let seenPtr = Infinity, savedSeen = 0, resumeAt = null; // a thread you've never opened has nothing "new"
   const unseen = new Set();
-  const saveSeen = (n) => { if (seenEv[id] == null || n > seenEv[id]) seenEv[id] = storeMerge("rux.seenEv", id, n, (a, b) => a > b); };
+  const putView = (b, keepalive = false) => keepalive
+    ? fetch(`${evBase}/view`, { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).catch(() => {})
+    : api("PUT", `${evBase}/view`, b).catch(() => {});
+  let seenT = null;
+  const saveSeen = (n) => {
+    if (!(n > savedSeen)) return;
+    savedSeen = n;
+    clearTimeout(seenT); seenT = setTimeout(() => putView({ seen: savedSeen }), 400);
+  };
+  // Where you're scrolled: the first item on screen (its event) and how far it's scrolled past.
+  let posT = null, restored = false;
+  function posNow() {
+    const top = main.getBoundingClientRect().top;
+    for (const el of tx.querySelectorAll("[data-ev]")) {
+      const r = el.getBoundingClientRect();
+      if (r.height && r.bottom > top + 1) return { pos: true, ev: +el.dataset.ev, off: Math.round(top - r.top), bottom: atBottom() };
+    }
+    return null;
+  }
+  function savePos() {
+    if (!restored) return;
+    clearTimeout(posT);
+    posT = setTimeout(() => { const p = posNow(); if (p) putView(p); }, 700);
+  }
+  main.addEventListener("scroll", savePos, { passive: true });
+  // Back where you were: the item you were on, or the nearest one before it.
+  function restorePos(v) {
+    let best = null;
+    for (const el of tx.querySelectorAll("[data-ev]")) {
+      const ev = +el.dataset.ev;
+      if (ev <= v.ev && (!best || ev >= +best.dataset.ev) && el.getClientRects().length) best = el;
+    }
+    if (!best) return false;
+    const exact = +best.dataset.ev === v.ev;
+    const put = () => { main.scrollTop += best.getBoundingClientRect().top - main.getBoundingClientRect().top + (exact ? v.off : 0); };
+    put();
+    // Images and code load and grow above it: stay on it until you scroll yourself.
+    const ro = new ResizeObserver(put);
+    ro.observe(tx);
+    const stop = () => { ro.disconnect(); for (const k of ["wheel", "touchstart", "keydown", "mousedown"]) main.removeEventListener(k, stop); };
+    for (const k of ["wheel", "touchstart", "keydown", "mousedown"]) main.addEventListener(k, stop, { passive: true });
+    setTimeout(stop, 4000);
+    return true;
+  }
   // Seen once half of it is on screen, or, for something taller than that allows (a long reply,
   // a screenshot, a diff), once it fills half the screen.
   const io = new IntersectionObserver((entries) => {
@@ -3166,7 +3252,9 @@ function showThread(id, proj = null, sub = null) {
       onclick: (e) => { e.stopPropagation(); setRef({ ev, gist: el.textContent.replace(/💬/g, "").replace(/\s+/g, " ").trim().slice(0, 80) || "this" }); input.focus(); } }, "💬"));
   }
   function add(el) {
-    const stick = !caughtUp || (atBottom() && !firstUnseenBelow());
+    // While the first page renders (off screen) nothing scrolls: it lands once, when it's done.
+    const stick = caughtUp && atBottom() && !firstUnseenBelow();
+    if (el?.dataset && !el.dataset.ev) el.dataset.ev = curEv;
     (turns[0]?.work || renderInto).append(el);
     if (isGuest() && pinnable(el)) pin(el);
     if (visibleKinds(el)) markNew(el);
@@ -3177,7 +3265,8 @@ function showThread(id, proj = null, sub = null) {
     txEmpty.hidden = true;
     const work = h("div", { class: "work" });
     const el = h("div", { class: "turn" }, head, work);
-    const stick = !caughtUp || atBottom();
+    if (head?.dataset && !head.dataset.ev) head.dataset.ev = curEv;
+    const stick = caughtUp && atBottom();
     renderInto.append(el);
     turns.push({ el, work, t0: Date.now() });
     if (stick) main.scrollTop = main.scrollHeight;
@@ -3457,9 +3546,9 @@ function showThread(id, proj = null, sub = null) {
           if (!s) continue;
           setMark(s.mark, !p.is_error);
           const parts = Array.isArray(p.content) ? p.content : [];
-          for (const c of parts) if (c.type === "image" && c.source?.type === "base64" && /^image\/(png|jpeg|gif|webp)$/.test(c.source.media_type || "")) {
-            const src = `data:${c.source.media_type};base64,${c.source.data}`;
-            s.det.append(h("img", { src, onclick: () => openImage(src) }));
+          for (const c of parts) if (c.type === "image" && (c.source?.type === "base64" || c.source?.type === "url") && /^image\/(png|jpeg|gif|webp)$/.test(c.source.media_type || "")) {
+            const src = c.source.type === "url" ? c.source.url : `data:${c.source.media_type};base64,${c.source.data}`;
+            s.det.append(h("img", { src, loading: "lazy", onclick: () => openImage(src) }));
             s.el.classList.add("open"); // an image Claude looked at is worth showing
           }
           const text = textOf(parts.length ? parts.filter(c => c.type !== "image") : p.content);
@@ -3490,24 +3579,37 @@ function showThread(id, proj = null, sub = null) {
   tx.prepend(earlier);
   const olderIO = new IntersectionObserver((es) => { if (es.some(e => e.isIntersecting) && caughtUp) loadOlder(); }, { root: main, rootMargin: "800px 0px 0px 0px" });
   olderIO.observe(earlier);
-  const pageURL = (q) => `${evBase}/events/page?` + new URLSearchParams(q);
+  const pageURL = (q) => `${evBase}/events/page?` + new URLSearchParams({ slim: 1, ...q });
+  const txLoad = h("div", { class: "tx-load" }, "loading…");
+  tx.before(txLoad);
   async function loadLatest() {
     try {
-      const q = { min: 200 };
-      if (seenPtr !== Infinity) q.from = seenPtr + 1;
+      const q = { min: 150, resume: 1 };
+      const legacy = sub ? null : legacySeen[id];
       const pg = await api("GET", pageURL(q));
       if (closed) return;
-      for (const se of pg.events) { lastId = se.id; curEv = se.id; render(se.ev || {}); }
+      resumeAt = pg.view || null;
+      savedSeen = resumeAt?.seen || 0;
+      seenPtr = resumeAt?.seen || legacy || Infinity;
+      // Off screen, and a chunk at a time, so the page never hangs on a long thread.
+      const box = h("div", { class: "older" });
+      renderInto = box;
+      let n = 0;
+      for (const se of pg.events) {
+        lastId = se.id; curEv = se.id; render(se.ev || {});
+        if (++n % 40 === 0) { await new Promise(r => setTimeout(r)); if (closed) return; }
+      }
+      renderInto = tx; tx.append(box);
       firstId = pg.start;
       earlier.hidden = firstId <= 1;
-    } catch {} // the stream sends everything instead
+    } catch { renderInto = tx; } // the stream sends everything instead
     connect();
   }
   async function loadOlder() {
     if (loadingOlder || firstId <= 1 || closed) return;
     loadingOlder = true; earlier.textContent = "loading…";
     try {
-      const pg = await api("GET", pageURL({ before: firstId, min: 200 }));
+      const pg = await api("GET", pageURL({ before: firstId, min: 150 }));
       // Render the page on its own: its turns are complete, so close them all.
       const saved = { turns: turns.splice(0), setup, stderr, ws, curModel, curEv };
       const box = h("div", { class: "older" });
@@ -3528,7 +3630,7 @@ function showThread(id, proj = null, sub = null) {
 
   function connect() {
     if (closed) return;
-    es = new EventSource(`${evBase}/events?after=${lastId}`);
+    es = new EventSource(`${evBase}/events?slim=1&after=${lastId}`);
     es.onmessage = (e) => {
       const se = JSON.parse(e.data);
       if (se.id <= lastId) return;
@@ -3542,10 +3644,15 @@ function showThread(id, proj = null, sub = null) {
       if (caughtUp) return;
       caughtUp = true;
       txEmpty.hidden = !!proj || !!sub || !!tx.querySelector(".turn, .text, .asset, .ui-block, .err-line");
+      txLoad.remove();
       if (seenPtr === Infinity) { seenPtr = lastId; saveSeen(lastId); } // first visit: nothing is "new"
       const first = [...unseen].filter(el => el.isConnected).sort((a, b) => +a.dataset.ev - +b.dataset.ev)[0];
-      // Land on the first thing you haven't seen, or at the bottom.
-      if (first) first.scrollIntoView({ block: "start" }); else { main.scrollTop = main.scrollHeight; saveSeen(lastId); if (meta) markSeen(meta.id, meta.replied); }
+      // Land where you left off (on any device): where you were scrolled, if you'd scrolled up;
+      // else on the first thing you haven't seen; else at the bottom.
+      if (resumeAt?.ev && !resumeAt.bottom && restorePos(resumeAt)) { if (!first) { saveSeen(lastId); if (meta) markSeen(meta.id, meta.replied); } }
+      else if (first) first.scrollIntoView({ block: "start" });
+      else { main.scrollTop = main.scrollHeight; saveSeen(lastId); if (meta) markSeen(meta.id, meta.replied); }
+      restored = true;
       linkMark(tx, id, sub || "");
       syncPill();
       if (!earlier.hidden && main.scrollTop < 800) loadOlder();
@@ -3554,9 +3661,10 @@ function showThread(id, proj = null, sub = null) {
   async function refresh() { try { setMeta(await api("GET", `/api/threads/${id}`)); } catch {} }
   refresh(); loadLatest();
   if (wide.matches && !PANEL) input.focus();
-  const onVis = () => { if (document.visibilityState === "visible") { refresh(); if (es && es.readyState === 2) connect(); } };
+  const leave = () => { if (!restored) return; clearTimeout(posT); clearTimeout(seenT); const p = posNow(); putView({ ...(p || {}), seen: savedSeen }, true); };
+  const onVis = () => { if (document.visibilityState === "visible") { refresh(); if (es && es.readyState === 2) connect(); } else leave(); };
   document.addEventListener("visibilitychange", onVis);
-  cleanup = () => { closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
+  cleanup = () => { leave(); main.removeEventListener("scroll", savePos); closed = true; es?.close(); olderIO.disconnect(); panel?.stop(); newReply?.remove(); io.disconnect(); document.removeEventListener("visibilitychange", onVisSeen); document.removeEventListener("click", closeMenu); document.removeEventListener("visibilitychange", onVis); removeEventListener("dragover", onDragOver); removeEventListener("dragleave", onDragLeave); removeEventListener("drop", onDrop); document.body.classList.remove("dropping"); };
 }
 
 
@@ -3758,7 +3866,220 @@ function md(src) {
   return frag;
 }
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// ---------- the installed app: service worker, updates, offline, install, Web Push ----------
+// docs/rux/notifications.md. Push needs a secure context (HTTPS, e.g. tailscale serve, or
+// localhost); on iOS it needs the app added to the home screen first (iOS 16.4+).
+const pwa = { reg: null, update: false, installEvt: null, installed: false, sub: null, online: true, reloading: false };
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const pushCapable = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const b64u = (s) => { const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - s.length % 4) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+const agoT = (t) => { const a = ago(t); return a === "now" ? "just now" : a + " ago"; };
+const pwaChanged = () => { drawNetbar(); if (location.hash === "#/settings") showSettings(true); };
+
+// The bar at the top: offline (the shell came from the cache, the authority doesn't answer) or a
+// new version waiting.
+function drawNetbar() {
+  let bar = $("#netbar");
+  const off = !pwa.online, upd = pwa.update && !off;
+  if (!off && !upd) { bar?.remove(); return; }
+  if (!bar) { bar = h("div", { id: "netbar", class: "netbar", role: "status" }); document.body.append(bar); }
+  bar.className = "netbar" + (off ? " off" : "");
+  bar.replaceChildren(...(off ? [h("span", {}, "offline · reconnecting…")]
+    : [h("span", {}, "new version of rux"), h("button", { onclick: pwaReload }, "reload")]));
+}
+function netState(up) { if (pwa.online !== up) { pwa.online = up; drawNetbar(); } }
+{ // every API call and the live feed say whether the authority answers
+  const f = window.fetch.bind(window);
+  window.fetch = async (...a) => { try { const r = await f(...a); netState(true); return r; } catch (e) { if (e?.name !== "AbortError") netState(false); throw e; } };
+  addEventListener("offline", () => netState(false));
+  addEventListener("online", () => { api("GET", "/api/persona").catch(() => {}); });
+  // Offline, poll gently until the authority answers again.
+  setInterval(() => { if (!pwa.online && !FIXTURE) fetch("/api/persona", { cache: "no-store" }).catch(() => {}); }, 5000);
+}
+function pwaReload() {
+  const w = pwa.reg?.waiting;
+  if (!w) { location.reload(); return; }
+  pwa.reloading = true;
+  w.postMessage({ type: "skip-waiting" }); // controllerchange reloads
+}
+async function pwaRegister() {
+  if (!("serviceWorker" in navigator) || PANEL) return;
+  try { pwa.reg = await navigator.serviceWorker.register("sw.js", { scope: "./", updateViaCache: "none" }); } catch (e) { console.warn("service worker:", e.message); return; }
+  const watch = (w) => w?.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) { pwa.update = true; drawNetbar(); } });
+  if (pwa.reg.waiting && navigator.serviceWorker.controller) { pwa.update = true; drawNetbar(); }
+  watch(pwa.reg.installing);
+  pwa.reg.addEventListener("updatefound", () => watch(pwa.reg.installing));
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (pwa.reloading) location.reload(); });
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    if (e.data?.type === "open" && e.data.url) { if (location.hash !== e.data.url) location.hash = e.data.url; else route(); }
+  });
+  // Look for a new version now and then, and whenever the app comes back to the foreground.
+  setInterval(() => pwa.reg.update().catch(() => {}), 30 * 60e3);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pwa.reg.update().catch(() => {}); });
+  if (pushCapable()) { pwa.sub = await pwa.reg.pushManager.getSubscription().catch(() => null); pwaViewing(); }
+}
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); pwa.installEvt = e; pwaChanged(); });
+addEventListener("appinstalled", () => { pwa.installEvt = null; pwa.installed = true; pwaChanged(); });
+
+// What this device shows, so the authority doesn't notify about the conversation on screen.
+// Opening a thread also makes its finished turns notify.
+let viewBeat = 0;
+function pwaViewing() {
+  if (FIXTURE || PANEL) return;
+  const visible = document.visibilityState === "visible";
+  const route = location.hash || "#/";
+  const m = route.match(/^#\/t\/([^/]+)$/);
+  const body = { endpoint: pwa.sub?.endpoint || "", route, thread: m ? decodeURIComponent(m[1]) : "", visible };
+  if (!body.endpoint && !body.thread) return;
+  const data = JSON.stringify(body);
+  if (!visible && navigator.sendBeacon) navigator.sendBeacon("/api/push/viewing", new Blob([data], { type: "application/json" }));
+  else fetch("/api/push/viewing", { method: "POST", headers: { "Content-Type": "application/json" }, body: data, keepalive: true }).catch(() => {});
+  clearTimeout(viewBeat);
+  if (visible && body.endpoint) viewBeat = setTimeout(pwaViewing, 45e3);
+}
+document.addEventListener("visibilitychange", pwaViewing);
+addEventListener("hashchange", () => setTimeout(pwaViewing, 0));
+
+// Why push can't work here, or "" when it can.
+function pushBlocker() {
+  if (!isSecureContext) return { why: "http", text: `This page is plain http (${location.host}), and browsers only allow notifications on HTTPS or localhost. Open rux through tailscale serve — https://<machine>.<tailnet>.ts.net — and add that to your home screen.` };
+  if (isIOS() && !standalone()) return { why: "ios-install", text: "On iPhone and iPad, notifications work only in the installed app (iOS 16.4 or later): Share → Add to Home Screen, then open rux from the home screen and turn them on there." };
+  if (!pushCapable()) return { why: "unsupported", text: "This browser doesn't support Web Push." };
+  if (Notification.permission === "denied") return { why: "denied", text: "Notifications are blocked for this site. Allow them in the browser's site settings (on iOS: Settings → Notifications → rux), then come back." };
+  return null;
+}
+async function pushEnable(label) {
+  // Called straight from a tap: iOS asks for permission only from a user gesture.
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") throw new Error(perm === "denied" ? "notifications were blocked" : "no permission given");
+  const reg = pwa.reg || await navigator.serviceWorker.ready;
+  const { public_key } = await api("GET", "/api/push/key");
+  let sub = await reg.pushManager.getSubscription();
+  const same = (a) => { try { const x = new Uint8Array(a), y = b64u(public_key); return x.length === y.length && x.every((v, i) => v === y[i]); } catch { return false; } };
+  if (sub && !same(sub.options?.applicationServerKey)) { await sub.unsubscribe().catch(() => {}); sub = null; }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(public_key) });
+  pwa.sub = sub;
+  const dev = await api("POST", "/api/push/subscribe", { ...sub.toJSON(), user_agent: navigator.userAgent, label: label || undefined });
+  pwaViewing();
+  return dev;
+}
+async function pushDisable() {
+  const sub = pwa.sub;
+  if (!sub) return;
+  await api("DELETE", "/api/push/subscribe", { endpoint: sub.endpoint }).catch(() => {});
+  await sub.unsubscribe().catch(() => {});
+  pwa.sub = null;
+}
+
+// The settings sections: installing the app, and notifications.
+function installSection() {
+  const box = h("section", { class: "psec", id: "set-install" }, h("h2", {}, "App"));
+  if (standalone() || pwa.installed) {
+    box.append(h("div", { class: "push-note ok" }, h("b", {}, "installed"), " · rux runs from your home screen as its own app."));
+  } else if (isIOS()) {
+    box.append(h("div", { class: "hint" }, "Add rux to your home screen to use it as an app and get notifications:"),
+      h("ol", { class: "install-steps" }, h("li", {}, "In Safari, tap ", h("b", {}, "Share"), " (the square with an arrow)."),
+        h("li", {}, "Choose ", h("b", {}, "Add to Home Screen"), ", then ", h("b", {}, "Add"), "."),
+        h("li", {}, "Open ", h("b", {}, "rux"), " from the home screen, come back here and turn on notifications.")));
+  } else if (pwa.installEvt) {
+    box.append(h("div", { class: "hint" }, "Install rux as an app: its own window and icon, opens straight to your agents, works offline with the last view, and can get notifications."),
+      h("div", { class: "actions", style: "margin-top:10px" }, h("button", { class: "start", onclick: async () => {
+        const e = pwa.installEvt; pwa.installEvt = null;
+        e.prompt(); const c = await e.userChoice.catch(() => ({})); if (c.outcome === "accepted") pwa.installed = true; pwaChanged();
+      } }, "install app")));
+  } else {
+    box.append(h("div", { class: "hint" }, isSecureContext ? "Your browser's menu can install rux or add it to the home screen (Install app / Add to Home screen)." : "Installing needs HTTPS: open rux through tailscale serve (https://<machine>.<tailnet>.ts.net)."));
+  }
+  return box;
+}
+
+function notificationsSection() {
+  const box = h("section", { class: "psec", id: "set-push" }, h("h2", {}, "Notifications"));
+  const body = h("div", {}), msg = h("span", { class: "saved" });
+  const say = (t, err) => { msg.className = err ? "err" : "saved"; msg.textContent = t; };
+  box.append(body);
+  let devices = [], contact = null;
+  const mine = () => devices?.find(d => d.this);
+  async function load() {
+    try { devices = await api("GET", "/api/push/devices" + (pwa.sub ? "?endpoint=" + encodeURIComponent(pwa.sub.endpoint) : "")); } catch { devices = null; }
+    contact = await api("GET", "/api/push/contact").catch(() => null);
+    draw();
+  }
+  function draw() {
+    const block = pushBlocker(), me = mine();
+    const perm = pushCapable() ? Notification.permission : "unsupported";
+    const state = devices === null ? ["the authority isn't answering", "warn"] : me ? ["on for this device", "ok"] : pwa.sub ? ["subscribed, not registered here", "warn"] : perm === "denied" ? ["blocked", "err"] : ["off on this device", ""];
+    const kids = [h("div", { class: "push-state" }, h("span", { class: "pill" }, h("span", { class: "dot " + state[1] }), state[0]),
+      h("span", { class: "hint" }, "permission: " + perm), h("span", { class: "hint" }, isSecureContext ? (location.protocol === "https:" ? "secure: HTTPS" : "secure: localhost") : "not secure: plain http"))];
+    if (block) kids.push(h("div", { class: "push-note" }, block.text));
+    else if (devices === null) kids.push(h("div", { class: "hint" }, "Your devices and choices show when it's back."));
+    else if (!me) kids.push(h("div", { class: "hint" }, "Get a notification when an agent needs your input, finishes a turn or fails. Tapping one opens its conversation."),
+      h("div", { class: "actions", style: "margin-top:10px" }, h("button", { class: "start", onclick: async (e) => {
+        e.target.disabled = true; say("asking…");
+        try { await pushEnable(); say("on: try send test"); } catch (err) { say(err.message, true); }
+        load();
+      } }, "enable notifications"), msg));
+    if (me) {
+      const tog = (k, label, title) => {
+        const cb = h("input", { type: "checkbox" }); cb.checked = !!me.prefs[k];
+        const lab = h("label", { class: "ck" + (cb.checked ? " on" : ""), title }, cb, label);
+        cb.addEventListener("change", async () => { lab.classList.toggle("on", cb.checked); await savePrefs({ ...me.prefs, [k]: cb.checked }); });
+        return lab;
+      };
+      const projs = (projects || []).filter(p => !p.archived);
+      const pset = new Set(me.prefs.projects || []);
+      const pbox = projs.map(p => {
+        const cb = h("input", { type: "checkbox" }); cb.checked = pset.has(p.id);
+        const lab = h("label", { class: "ck" + (cb.checked ? " on" : "") }, cb, p.name);
+        cb.addEventListener("change", async () => { cb.checked ? pset.add(p.id) : pset.delete(p.id); lab.classList.toggle("on", cb.checked); await savePrefs({ ...me.prefs, projects: [...pset] }); });
+        return lab;
+      });
+      kids.push(h("div", { class: "field", style: "border:0;padding-bottom:0" }, h("label", {}, "notify me when")),
+        h("div", { class: "zone-set" }, tog("input", "needs input", "a question (rux ui --ask), an action to approve, or the lead or a manager ending its turn with a question"),
+          tog("finished", "finished", "a turn ends: the lead, a manager, or a thread you started or opened (a manager's own workers report to it, not you)"),
+          tog("errors", "errors", "a thread or its guest fails: rox up failing, a lost guest, the agent crashing")),
+        pbox.length ? h("div", { class: "field", style: "border:0;padding-bottom:0" }, h("label", {}, "projects")) : null,
+        pbox.length ? h("div", { class: "zone-set" }, ...pbox) : null,
+        pbox.length ? h("div", { class: "hint", style: "margin-top:4px" }, pset.size ? "only these projects (and the lead)" : "none checked: every project") : null,
+        h("div", { class: "actions", style: "margin-top:12px" },
+          h("button", { class: "start", onclick: async () => { say("sending…"); try { const r = await api("POST", "/api/push/test", { id: me.id }); const x = r[0] || {}; x.error ? say(x.error, true) : say("sent: it should arrive in a moment"); } catch (err) { say(err.message, true); } load(); } }, "send test"),
+          h("button", { class: "plain", onclick: async () => { await pushDisable(); say("off on this device"); load(); } }, "turn off here"), msg));
+    }
+    kids.push(h("div", { class: "field", style: "border:0;padding-bottom:0;margin-top:14px" }, h("label", {}, "devices")),
+      devices === null ? null : devices.length ? h("div", { class: "dev-list" }, ...devices.map(d => h("div", { class: "dev" },
+        h("div", { class: "dv" }, h("b", {}, d.label || d.id, d.this ? h("span", { class: "this" }, "this device") : null),
+          h("small", {}, `${d.service} · added ${agoT(d.created)}` + (d.last_sent ? ` · last sent ${agoT(d.last_sent)}` : "")),
+          d.last_error ? h("small", { class: "err" }, (d.failing_since ? `failing since ${agoT(d.failing_since)}, dropped after 7 days: ` : "") + d.last_error) : null),
+        h("button", { onclick: async () => { if (!confirm(`Stop notifying ${d.label || d.id}?`)) return; try { await api("DELETE", "/api/push/devices/" + encodeURIComponent(d.id)); if (d.this) await pushDisable(); } catch (err) { say(err.message, true); } load(); } }, "revoke"))))
+        : h("div", { class: "hint" }, "No device gets notifications yet."),
+      contactField(),
+      h("div", { class: "agent-tip" }, "From a terminal: ", h("code", {}, "rux authority push devices"), ", ", h("code", {}, "rux authority push test"), ", ", h("code", {}, "rux authority push revoke ID"), ", ", h("code", {}, "rux authority push contact"), "."));
+    body.replaceChildren(...kids.filter(Boolean));
+  }
+  // The contact push services see (the VAPID "sub"): Apple wants a mailto:.
+  function contactField() {
+    if (!contact) return null;
+    const inp = h("input", { value: contact.default ? "" : contact.contact, placeholder: contact.default ? contact.contact : "mailto:you@example.com", autocapitalize: "off", autocorrect: "off", spellcheck: "false", inputmode: "email" });
+    const cmsg = h("span", { class: "saved" });
+    const save = async () => {
+      try { contact = await api("PUT", "/api/push/contact", { contact: inp.value.trim() }); inp.value = contact.default ? "" : contact.contact; cmsg.className = "saved"; cmsg.textContent = contact.default ? "back to the default" : "saved"; }
+      catch (err) { cmsg.className = "err"; cmsg.textContent = err.message; }
+    };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
+    return h("div", {}, h("div", { class: "field", style: "margin-top:14px" }, h("label", {}, "contact"), inp, h("button", { class: "plain", onclick: save }, "save")), cmsg,
+      h("div", { class: "hint", style: "margin-top:6px" }, "who push services (Apple, Google) can reach about this authority's notifications: mailto:you@example.com or an https: URL. Empty: the rux project page. ", "From a terminal: ", h("code", {}, "rux authority push contact mailto:you@example.com"), "."));
+  }
+  async function savePrefs(prefs) {
+    const me = mine(); if (!me) return;
+    try { const d = await api("PATCH", "/api/push/devices/" + encodeURIComponent(me.id), { prefs }); Object.assign(me, d); say("saved"); } catch (err) { say(err.message, true); }
+  }
+  draw();
+  if (!FIXTURE) load();
+  return box;
+}
+
+pwaRegister();
 const lastMode = store.get("rux.mode");
 if (!location.hash && (lastMode === "monitor" || lastMode === "pack")) location.replace("#/" + lastMode);
 if (FIXTURE) route();

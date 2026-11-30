@@ -41,8 +41,10 @@ phone (PWA) ──HTTPS (tailscale serve)──▶ rux serve        (Mac: web ap
 - A thread starts from a repo (picked from your GitHub list, `owner/name`, or an HTTPS URL) or from a
   blank workspace (an empty git repo, for starting something new).
 - A thread's guest is stopped when it has been idle (`--sleep-after`) and started again by the next message.
-- If a guest no longer exists (`rox stop`, `rox start` or `rox exec` says "No managed workspace", for
-  example after the container host was reset), the thread becomes `lost` (event `rux_guest_lost`) and
+- If `rox up` fails before it makes a guest, the thread is `failed`. Removing it (**restart manager** for
+  a manager) needs no `rox down`, and the project's next message starts a new manager.
+- If a guest no longer exists (`rox stop`, `rox start` or `rox exec` says "No managed workspace", or that
+  its container or VM "no longer exists", for example after the container host was reset), the thread becomes `lost` (event `rux_guest_lost`) and
   isn't retried. The next message, manager wake-up or UI answer provisions a fresh guest on the same
   repo, branch, runtime and model (status `provisioning`, then `starting`), with a new agent session.
   The first message it gets starts with a recap: the original prompt and the last ~10 user and
@@ -67,7 +69,7 @@ Threads are grouped in [projects with managers](projects-and-managers.md). In a 
 | `~/.rux/authority.pid`, `authority.url` | the running daemon's pid and HTTP base URL |
 | `~/.rux/authority.sock` | the same HTTP API on a unix socket (mode 0600, trusted like loopback, so `--allow-user` doesn't apply) |
 | `~/.rux/authority.log` | output of a detached daemon |
-| `~/.rux/authority.json` | `{"name": "jarvis", "vault": "local"}`. The first-run setup sets `name` (see [below](#your-authoritys-name-and-mascot-first-run)); until then the pack uses the host name. `vault` is the default [vault source](credentials.md#the-model-proxy) |
+| `~/.rux/authority.json` | `{"name": "jarvis", "vault": "local"}`. `push_contact` is the [notifications](notifications.md#the-vapid-key-and-devices) contact. The first-run setup sets `name` (see [below](#your-authoritys-name-and-mascot-first-run)); until then the pack uses the host name. `vault` is the default [vault source](credentials.md#the-model-proxy) |
 | `~/.rux/theme.json` | the theme: `{"preset": "matrix", "colors": {"accent": "#ff8a3d"}}`; no file is the default. See [settings and themes](theming.md) |
 | `~/.rux/mascot.json` | the custom mascot, if you made one |
 
@@ -221,7 +223,7 @@ rux authority start --allow-user you@example.com   # or: rux serve --allow-user 
 tailscale serve --bg 7700       # HTTPS on your tailnet -> 127.0.0.1:7700
 ```
 
-Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → Add to Home Screen.
+Open the `https://<machine>.<tailnet>.ts.net` URL on your phone, then Share → Add to Home Screen, and turn on notifications in settings. See [the installed app and notifications](notifications.md): HTTPS is what makes installing and push work.
 
 `rux serve` flags:
 
@@ -345,5 +347,5 @@ or Codex sign-in into them (Git agent and setup sync still apply); their models 
 ## Not yet
 
 Pinning to other authorities, the pack-wide view and `vault: leader` need the quorum.
-For `rux serve` threads: push notifications, SQLite storage and a scheduler. Tools are pre-allowed
+For `rux serve` threads: SQLite storage and a scheduler. (Push notifications: see [notifications](notifications.md).) Tools are pre-allowed
 (`--allowedTools`) and anything else is denied (`--permission-prompts none`), so a thread has no approval prompts.

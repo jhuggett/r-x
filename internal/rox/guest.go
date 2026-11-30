@@ -81,14 +81,19 @@ type Project struct {
 	Phase     string `json:"phase"`
 }
 
-// Funnel is a guest port that the launcher's Tailscale serves on the internet.
-type Funnel struct {
+// Exposure is a guest port that the launcher's Tailscale serves at an https:// URL: on the internet
+// for a funnel, on the tailnet only for a serve. Funnels and serves are saved in separate lists, so
+// records from before serves load as they are, and an older rox never funnels a serve.
+type Exposure struct {
 	Port  int    `json:"port"`
 	HTTPS int    `json:"https"`
 	Path  string `json:"path"`
 	Local int    `json:"local"`
 	URL   string `json:"url"`
 }
+
+// Funnel is the older name of an Exposure, from when funnels were the only kind.
+type Funnel = Exposure
 
 // ShellWindow is a Guest tab rox up or rox add opened, for rox down to close.
 type ShellWindow struct {
@@ -119,9 +124,11 @@ type Guest struct {
 	// Prebuilt means the image already holds a prepared checkout of the first project.
 	Prebuilt bool `json:"prebuilt"`
 	// Stopped is set by rox stop, so rox and its service leave the guest stopped until rox start.
-	Stopped      bool          `json:"stopped"`
-	Projects     []*Project    `json:"projects"`
-	Funnels      []*Funnel     `json:"funnels"`
+	Stopped  bool        `json:"stopped"`
+	Projects []*Project  `json:"projects"`
+	Funnels  []*Exposure `json:"funnels"`
+	// Serves are like Funnels, but Tailscale serves them only to the tailnet.
+	Serves       []*Exposure   `json:"serves"`
 	ShellWindows []ShellWindow `json:"shell_windows"`
 	// Agents are the agent CLIs rox installed, as {agent: version}.
 	Agents map[string]string `json:"agents"`
@@ -144,7 +151,7 @@ type Guest struct {
 // NewGuest returns a guest record with Python rox's defaults.
 func NewGuest(name, backend, image, user, engine string) *Guest {
 	return &Guest{Name: name, Backend: backend, Image: image, User: user, Engine: engine, Port: 22,
-		Phase: "starting", Projects: []*Project{}, Funnels: []*Funnel{}, ShellWindows: []ShellWindow{},
+		Phase: "starting", Projects: []*Project{}, Funnels: []*Exposure{}, Serves: []*Exposure{}, ShellWindows: []ShellWindow{},
 		Agents: map[string]string{}, GitKeys: []string{}}
 }
 

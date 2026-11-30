@@ -33,8 +33,9 @@ import (
 
 // authorityConfig is ~/.rux/authority.json.
 type authorityConfig struct {
-	Name  string `json:"name,omitempty"`  // this authority's name in the pack (default: the host name)
-	Vault string `json:"vault,omitempty"` // default vault source for threads: local or leader
+	Name        string `json:"name,omitempty"`         // this authority's name in the pack (default: the host name)
+	Vault       string `json:"vault,omitempty"`        // default vault source for threads: local or leader
+	PushContact string `json:"push_contact,omitempty"` // the VAPID contact push services see: mailto: or https: (push_contact.go)
 }
 
 func authorityHome() string {
@@ -130,6 +131,8 @@ func runAuthority(args []string) {
 		authorityTree(args)
 	case "view":
 		authorityView(args)
+	case "push", "notifications":
+		authorityPush(args)
 	case "logs":
 		follow := len(args) > 0 && (args[0] == "-f" || args[0] == "--follow")
 		if err := showLogs(dir, os.Stdout, follow); err != nil {

@@ -225,6 +225,7 @@ func (s *server) localHost() authapi.HostInfo {
 			h.Load = oh.Load[0]
 		}
 	}
+	h.Disk, h.DiskFree = homeDisk()
 	// One guest per CPU, and per 4 GiB of memory (the default guest size).
 	h.GuestsMax = h.CPUs
 	if h.Mem > 0 {
@@ -340,6 +341,7 @@ func (s *server) attach(t *thread) {
 	t.mu.Lock()
 	id := t.meta.ID
 	t.onEvent = func(line []byte) {
+		s.pushObserve(t, line) // needs input, finished, errored: Web Push (push.go)
 		if !s.hub.active() {
 			return
 		}

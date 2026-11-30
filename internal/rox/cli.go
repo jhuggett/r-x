@@ -84,7 +84,7 @@ func rootCommand(version string, updater *selfupdate.Updater) *cobra.Command {
 	add("guests", upCommand(), addCommand(), lsCommand(), lifecycleCommand("reconnect", "restore access to a guest, starting it if it stopped"),
 		lifecycleCommand("start", "start a stopped guest and restore access to it"), lifecycleCommand("stop", "stop a guest and keep it stopped until rox start"),
 		downCommand())
-	add("access", shellCommandCLI(), forwardCommand(), cpCommand(), funnelCommand(), openCommand(), addRemoteHostCommand())
+	add("access", shellCommandCLI(), forwardCommand(), cpCommand(), funnelCommand(), serveCommand(), openCommand(), addRemoteHostCommand())
 	add("setup", templateCommand(), configCommand(), serviceCommand(), skillCommand(version), selfUpdateCommand(updater), rexForwarder(), keyForwarder())
 	add("machine", execCommand(), inspectCommand(), hooksCommand())
 	return root
@@ -370,44 +370,94 @@ func cpCommand() *cobra.Command {
 	return c
 }
 
-// funnelRemoveArgv builds the argv that runs funnel remove on a remote host: NAME, then PORT or --all.
-func funnelRemoveArgv(name string, port int, all bool) []string {
-	argv := []string{"funnel", "remove", name}
+// exposeRemoveArgv builds the argv that runs funnel or serve remove on a remote host: NAME, then PORT or --all.
+func exposeRemoveArgv(command, name string, port int, all bool) []string {
+	argv := []string{command, "remove", name}
 	if all {
 		return append(argv, "--all")
 	}
 	return append(argv, strconv.Itoa(port))
 }
 
-func funnelCommand() *cobra.Command {
-	c := &cobra.Command{Use: "funnel", Short: "expose ports in guests to the internet with Tailscale Funnel"}
+// exposeAddArgv builds the argv that runs funnel or serve add on a remote host.
+func exposeAddArgv(command, name, port string, https int, path string) []string {
+	return []string{command, "add", name, port, fmt.Sprintf("--https=%d", https), "--path=" + path}
+}
+
+// exposeLsArgv builds the argv that runs funnel or serve ls on a remote host.
+func exposeLsArgv(command, name string, asJSON bool) []string {
+	argv := []string{command, "ls"}
+	if name != "" {
+		argv = append(argv, name)
+	}
+	if asJSON {
+		argv = append(argv, "--json")
+	}
+	return argv
+}
+
+func funnelCommand() *cobra.Command { return exposeCommand(funnelKind) }
+
+func serveCommand() *cobra.Command { return exposeCommand(serveKind) }
+
+// exposeCommand builds rox funnel or rox serve. They take the same arguments and flags; a funnel
+// is public and must use one of Funnel's HTTPS ports, while a serve stays on the tailnet.
+func exposeCommand(k exposureKind) *cobra.Command {
+	c := &cobra.Command{Use: "funnel", Short: "expose ports in guests to the internet with Tailscale Funnel",
+		Long: "Put a guest's port on the public internet with this machine's Tailscale Funnel. Funnels are saved with the\n" +
+			"guest and come back on start, reconnect and with the service. rox serve keeps a port on the tailnet instead.",
+		Example: "  rox funnel add NAME 3000                 # https://HOST.TAILNET.ts.net/ for anyone\n" +
+			"  rox funnel add NAME 8080 --https 8443 --path /api\n" +
+			"  rox funnel ls\n" +
+			"  rox funnel remove NAME --all"}
+	addShort, removeShort, lsShort := "put a port in a guest on the internet", "take a guest's funnels off the internet", "list funnels"
+	httpsHelp, pathHelp := "public HTTPS port: 443, 8443 or 10000", "public path to serve it at"
+	if !k.public {
+		c = &cobra.Command{Use: "serve", Short: "expose ports in guests to your tailnet only with Tailscale Serve",
+			Long: "Serve a guest's port at https://HOST.TAILNET.ts.net with this machine's Tailscale, to devices on your tailnet\n" +
+				"only. Serves are saved with the guest and come back on start, reconnect and with the service, and stop on\n" +
+				"rox stop and rox down. A guest port, or an HTTPS port of this machine, is either served or funneled, not both.\n" +
+				"rox serve ls lists serves and funnels together. rox funnel puts a port on the internet instead.",
+			Example: "  rox serve add NAME 3000                  # https://HOST.TAILNET.ts.net/ on the tailnet\n" +
+				"  rox serve add NAME 8080 --https 8443 --path /api\n" +
+				"  rox serve ls                             # serves and funnels, with their access\n" +
+				"  rox serve ls NAME --json\n" +
+				"  rox serve remove NAME 3000\n" +
+				"  rox serve remove NAME --all"}
+		addShort, removeShort, lsShort = "serve a port in a guest to the tailnet", "take a guest's serves off the tailnet", "list serves and funnels"
+		httpsHelp, pathHelp = "HTTPS port on this machine's tailnet name", "path to serve it at"
+	}
 	var host string
 	var https int
 	var path string
 	addCmd := &cobra.Command{
-		Use: "add NAME PORT", Short: "put a port in a guest on the internet", Args: cobra.ExactArgs(2),
+		Use: "add NAME PORT", Short: addShort, Args: cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			port, err := portNumber(args[1])
 			if err != nil {
 				return err
 			}
-			if !containsInt(FunnelPorts, https) {
+			if k.public && !containsInt(FunnelPorts, https) {
 				return errors.New("Choose 443, 8443 or 10000 for --https")
 			}
-			if handled, err := Route("funnel", args[0], host, func(h string, _ contract.Entry) error {
-				return RunOnHost(h, []string{"funnel", "add", args[0], args[1], fmt.Sprintf("--https=%d", https), "--path=" + path}, 5*time.Minute)
+			if _, err := portNumber(strconv.Itoa(https)); err != nil {
+				return fmt.Errorf("--https: %w", err)
+			}
+			if handled, err := Route(k.command, args[0], host, func(h string, _ contract.Entry) error {
+				return RunOnHost(h, exposeAddArgv(k.command, args[0], args[1], https, path), 5*time.Minute)
 			}); handled {
 				return err
 			}
-			return AddFunnel(args[0], port, https, path)
+			_, err = addExposure(k, args[0], port, https, path)
+			return err
 		},
 	}
-	addCmd.Flags().IntVar(&https, "https", 443, "public HTTPS port: 443, 8443 or 10000")
-	addCmd.Flags().StringVar(&path, "path", "/", "public path to serve it at")
+	addCmd.Flags().IntVar(&https, "https", 443, httpsHelp)
+	addCmd.Flags().StringVar(&path, "path", "/", pathHelp)
 	addCmd.Flags().StringVarP(&host, "host", "S", "", hostHelp)
 	var all bool
 	removeCmd := &cobra.Command{
-		Use: "remove NAME [PORT|--all]", Short: "take a guest's funnels off the internet", Args: cobra.RangeArgs(1, 2),
+		Use: "remove NAME [PORT|--all]", Short: removeShort, Args: cobra.RangeArgs(1, 2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			port := 0
 			if len(args) == 2 {
@@ -419,35 +469,40 @@ func funnelCommand() *cobra.Command {
 			if (port == 0) == !all {
 				return errors.New("Name a port, or pass --all")
 			}
-			if handled, err := Route("funnel", args[0], host, func(h string, _ contract.Entry) error {
-				return RunOnHost(h, funnelRemoveArgv(args[0], port, all), 5*time.Minute)
+			if handled, err := Route(k.command, args[0], host, func(h string, _ contract.Entry) error {
+				return RunOnHost(h, exposeRemoveArgv(k.command, args[0], port, all), 5*time.Minute)
 			}); handled {
 				return err
 			}
-			return RemoveFunnels(args[0], port)
+			return removeExposures(k, args[0], port)
 		},
 	}
-	removeCmd.Flags().BoolVar(&all, "all", false, "remove every funnel of the guest")
+	removeCmd.Flags().BoolVar(&all, "all", false, "remove every "+k.noun+" of the guest")
 	removeCmd.Flags().StringVarP(&host, "host", "S", "", hostHelp)
+	var asJSON bool
 	lsCmd := &cobra.Command{
-		Use: "ls [NAME]", Short: "list funnels", Args: cobra.MaximumNArgs(1),
+		Use: "ls [NAME]", Short: lsShort, Args: cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			name := ""
 			if len(args) == 1 {
 				name = args[0]
 			}
 			if name == "" && host != "" {
-				return RunOnHost(host, []string{"funnel", "ls"}, time.Minute)
+				return RunOnHost(host, exposeLsArgv(k.command, "", asJSON), time.Minute)
 			}
-			if handled, err := Route("funnel", name, host, func(h string, _ contract.Entry) error {
-				return RunOnHost(h, []string{"funnel", "ls", name}, time.Minute)
+			if handled, err := Route(k.command, name, host, func(h string, _ contract.Entry) error {
+				return RunOnHost(h, exposeLsArgv(k.command, name, asJSON), time.Minute)
 			}); handled {
 				return err
 			}
-			return ListFunnels(name)
+			if k.public {
+				return ListFunnels(name, asJSON)
+			}
+			return ListServes(name, asJSON)
 		},
 	}
 	lsCmd.Flags().StringVarP(&host, "host", "S", "", hostHelp)
+	lsCmd.Flags().BoolVar(&asJSON, "json", false, `print {"schema": 1, "exposures": [...]} as JSON, with each one's access: public or tailnet`)
 	c.AddCommand(addCmd, removeCmd, lsCmd)
 	return c
 }

@@ -34,6 +34,8 @@ func TestWireFieldNames(t *testing.T) {
 	}{
 		{"GuestInfo", GuestInfo{Name: "g", Phase: "running", Backend: "container", MemLimit: 1, Thread: "t"},
 			[]string{"backend", "cpu", "mem_bytes", "mem_limit", "name", "phase", "thread"}},
+		{"GuestInfo exposed", GuestInfo{Exposed: []Exposure{{Port: 3000, HTTPS: 8443, Path: "/app", URL: "u", Access: "tailnet"}}}, []string{"cpu", "exposed", "mem_bytes", "name", "phase"}},
+		{"Exposure", Exposure{Port: 3000, HTTPS: 443, Path: "/", URL: "u", Access: "public"}, []string{"access", "https", "path", "port", "url"}},
 		{"GuestInfo (omitempty)", GuestInfo{Name: "g", Phase: "stopped"}, []string{"cpu", "mem_bytes", "name", "phase"}},
 		{"ClientInfo", ClientInfo{}, []string{"authority", "device", "id", "kind", "last_seen", "since"}},
 		{"Pack", Pack{}, []string{"authorities", "clients", "leader", "term", "vault_host", "vault_ok"}},

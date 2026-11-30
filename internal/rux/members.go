@@ -115,6 +115,8 @@ func (s *server) guestApp(static http.Handler) http.Handler {
 	mux.HandleFunc("GET /api/threads/{id}/events", shared(s.handleEvents))
 	mux.HandleFunc("GET /api/threads/{id}/events/page", shared(s.handleEventsPage))
 	mux.HandleFunc("GET /api/threads/{id}/assets/{file}", shared(s.handleAssetGet))
+	mux.HandleFunc("GET /api/threads/{id}/events/{ev}/img/{n}", shared(s.handleEventImage))
+	mux.HandleFunc("GET /api/threads/{id}/subagents/{sub}/events/{ev}/img/{n}", shared(s.subAgent(s.handleEventImage)))
 	mux.HandleFunc("GET /api/threads/{id}/subagents/{sub}/events", shared(s.subAgent(s.handleEvents)))
 	mux.HandleFunc("GET /api/threads/{id}/subagents/{sub}/events/page", shared(s.subAgent(s.handleEventsPage)))
 	mux.HandleFunc("POST /api/threads/{id}/feedback", shared(s.handleFeedback))
