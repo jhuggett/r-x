@@ -1715,6 +1715,8 @@ func (s *server) routes() (app, guest *http.ServeMux) {
 	guest.HandleFunc("POST /assets", s.handleAssetUpload)
 	guest.HandleFunc("/mcp", s.handleMCP)
 	guest.HandleFunc("POST /ui", s.handleUIPost)
+	guest.HandleFunc("POST /pr/target", s.handlePRTarget)
+	guest.HandleFunc("POST /pr", s.handlePR)
 	guest.HandleFunc("/settings/{path...}", s.handleGuestSettings)
 	if s.proxy != nil {
 		guest.HandleFunc("/proxy/{provider}/{path...}", s.handleProxy)

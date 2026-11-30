@@ -108,6 +108,7 @@ type pushHub struct {
 	delay   time.Duration
 	retry   time.Duration          // pushGoneRetry; tests shorten it
 	sent    func(authapi.PushNote) // tests: called after a note is delivered locally
+	sending sync.WaitGroup         // pushSend calls in flight (tests wait for them before cleanup)
 }
 
 func (s *server) pushes() *pushHub {
@@ -555,6 +556,8 @@ func (s *server) pushSend(n authapi.PushNote, to []*pushDevice) []authapi.PushRe
 	if h.key == nil || len(to) == 0 {
 		return nil
 	}
+	h.sending.Add(1)
+	defer h.sending.Done()
 	payload, _ := json.Marshal(n)
 	o := webpush.Options{Key: h.key, Subject: s.pushContact(), Urgency: webpush.UrgencyNormal, TTL: 4 * time.Hour, Topic: n.Thread, Client: h.client}
 	if n.Kind == authapi.PushInput || n.Kind == authapi.PushError {

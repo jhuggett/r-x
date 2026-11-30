@@ -78,6 +78,12 @@ func Decode(evs []json.RawMessage) Data {
 					break
 				}
 			}
+		case "rux_pr":
+			verb := "opened"
+			if ex, _ := ev["existing"].(bool); ex {
+				verb = "updated"
+			}
+			r.Add(harness.Entry{Kind: "note", Text: fmt.Sprintf("⇡ pull request %s: #%d %s · %s", verb, int(num("number")), str("title"), str("url"))})
 		case "rux_interrupt":
 			r.Add(harness.Entry{Kind: "note", Text: "Interrupted"})
 		case "rux_native":
